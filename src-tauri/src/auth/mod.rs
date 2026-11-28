@@ -4,6 +4,7 @@ mod logout;
 mod storage;
 
 use self::apps::{App, AppStatus, Connection, ConnectionState};
+use self::apps::{classroom, mia, student_connect};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -63,7 +64,7 @@ struct Inner {
     status: Option<Status>,
     generation: u64,
     revision: u64,
-    clients: HashMap<App, Connection>,
+    clients: HashMap<App, Arc<Connection>>,
     session: Option<Arc<Session>>,
     cancel: CancellationToken,
 }
@@ -543,7 +544,7 @@ fn launch_apps(app: tauri::AppHandle, id: u64) {
             }
             let (phase, message) = match result {
                 Ok(connection) => {
-                    inner.clients.insert(target, connection);
+                    inner.clients.insert(target, Arc::new(connection));
                     (ConnectionState::Connected, None)
                 }
                 Err(message) => (ConnectionState::Failed, Some(message)),
@@ -577,6 +578,131 @@ fn retry_failed(status: &mut Status) -> bool {
     }
     changed
 }
+
+#[tauri::command]
+pub async fn classroom_get_timeline(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<classroom::ClassroomTimeline> {
+    authorize(&window)?;
+    let state = app.state::<AuthState>();
+    let (id, connection, context) = app_connection(&state, App::Classroom)?;
+    let result = connection.classroom_timeline(&context).await;
+    let expired = result
+        .as_ref()
+        .is_err_and(|error| error == classroom::SESSION_EXPIRED);
+    finish_app_request(
+        &app,
+        App::Classroom,
+        id,
+        &connection,
+        expired.then_some(classroom::SESSION_EXPIRED),
+    )?;
+    result
+}
+
+#[tauri::command]
+pub async fn mia_get_dashboard(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<mia::MiaDashboard> {
+    authorize(&window)?;
+    let state = app.state::<AuthState>();
+    let (id, connection, context) = app_connection(&state, App::Mia)?;
+    let result = connection.mia_dashboard(&context).await;
+    let expired = result
+        .schedule
+        .as_ref()
+        .is_err_and(|error| error == mia::SESSION_EXPIRED)
+        || result
+            .progress
+            .as_ref()
+            .is_err_and(|error| error == mia::SESSION_EXPIRED);
+    finish_app_request(
+        &app,
+        App::Mia,
+        id,
+        &connection,
+        expired.then_some(mia::SESSION_EXPIRED),
+    )?;
+    if expired {
+        return Err(mia::SESSION_EXPIRED.into());
+    }
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn skem_get_progress(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<student_connect::SkemProgress> {
+    authorize(&window)?;
+    let state = app.state::<AuthState>();
+    let (id, connection, context) = app_connection(&state, App::Kemahasiswaan)?;
+    let result = connection.skem_progress(&context).await;
+    let expired = result
+        .as_ref()
+        .is_err_and(|error| error == student_connect::SESSION_EXPIRED);
+    finish_app_request(
+        &app,
+        App::Kemahasiswaan,
+        id,
+        &connection,
+        expired.then_some(student_connect::SESSION_EXPIRED),
+    )?;
+    result
+}
+
+fn app_connection(
+    state: &AuthState,
+    target: App,
+) -> AuthResult<(u64, Arc<Connection>, apps::Context)> {
+    let inner = state.lock();
+    if !inner.connecting(inner.generation) {
+        return Err("Sign in to load your dashboard.".into());
+    }
+    let connection = inner
+        .clients
+        .get(&target)
+        .ok_or("Connect the ITS service and retry.")?;
+    Ok((
+        inner.generation,
+        Arc::clone(connection),
+        apps::Context::new(inner.cancel.clone()),
+    ))
+}
+
+fn finish_app_request(
+    app: &tauri::AppHandle,
+    target: App,
+    id: u64,
+    connection: &Arc<Connection>,
+    expired: Option<&str>,
+) -> AuthResult<()> {
+    let state = app.state::<AuthState>();
+    let mut inner = state.lock();
+    if !inner.connecting(id)
+        || !inner
+            .clients
+            .get(&target)
+            .is_some_and(|current| Arc::ptr_eq(current, connection))
+    {
+        return Err("The ITS connection changed. Please try again.".into());
+    }
+    if let Some(message) = expired {
+        inner.clients.remove(&target);
+        let mut status = inner.status.clone().unwrap();
+        if let Some(item) = status.apps.iter_mut().find(|item| item.app == target) {
+            item.state = ConnectionState::Failed;
+            item.message = Some(message.into());
+        }
+        let status = inner.update(status);
+        drop(inner);
+        publish(app, status);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn auth_connect_apps(
     app: tauri::AppHandle,

@@ -27,7 +27,10 @@ pub fn run() {
             auth::auth_start_login,
             auth::auth_cancel_login,
             auth::auth_logout,
-            auth::auth_forget_session
+            auth::auth_forget_session,
+            auth::classroom_get_timeline,
+            auth::mia_get_dashboard,
+            auth::skem_get_progress
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

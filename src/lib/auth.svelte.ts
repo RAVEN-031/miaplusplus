@@ -1,0 +1,106 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+export const appNames = {
+  mia: "MIA",
+  classroom: "Classroom",
+  kemahasiswaan: "Kemahasiswaan",
+};
+
+type Phase =
+  | "checking"
+  | "signing_in"
+  | "signing_out"
+  | "signed_in"
+  | "signed_out"
+  | "error";
+
+type AuthStatus = {
+  state: Phase;
+  revision: number;
+  name?: string | null;
+  username?: string | null;
+  message?: string | null;
+  apps: {
+    app: keyof typeof appNames;
+    state: "checking" | "connected" | "failed";
+    message?: string | null;
+  }[];
+};
+
+type AuthCommand =
+  | "auth_get_status"
+  | "auth_start_login"
+  | "auth_cancel_login"
+  | "auth_logout"
+  | "auth_connect_apps"
+  | "auth_forget_session";
+
+export class AuthSession {
+  status = $state<AuthStatus>({ state: "checking", revision: 0, apps: [] });
+  message = $state("");
+  native = $state(false);
+  pending = $state(false);
+  busy = $derived(
+    this.pending ||
+      ["checking", "signing_in", "signing_out"].includes(this.status.state),
+  );
+  #disposed = false;
+
+  #apply(next: AuthStatus) {
+    if (this.#disposed || next.revision < this.status.revision) return;
+    this.status = next;
+    this.message = "";
+  }
+
+  async action(command: AuthCommand) {
+    if (this.pending || this.#disposed) return;
+    this.message = "";
+    if (!this.native) {
+      this.message = "Open the desktop app to sign in with your ITS account.";
+      return;
+    }
+    this.pending = true;
+    const revision = this.status.revision;
+    try {
+      this.#apply(await invoke<AuthStatus>(command));
+    } catch (error) {
+      if (this.#disposed || this.status.revision > revision) return;
+      if (command === "auth_get_status")
+        this.status = { ...this.status, state: "error" };
+      this.message =
+        typeof error === "string"
+          ? error
+          : "Could not complete this action. Please retry.";
+    } finally {
+      this.pending = false;
+    }
+  }
+
+  mount() {
+    this.native = isTauri();
+    let unlisten: (() => void) | undefined;
+    if (this.native) {
+      listen<AuthStatus>("auth:changed", ({ payload }) => this.#apply(payload))
+        .then((stop) => {
+          if (this.#disposed) stop();
+          else {
+            unlisten = stop;
+            void this.action("auth_get_status");
+          }
+        })
+        .catch(() => {
+          if (this.#disposed) return;
+          this.status = { ...this.status, state: "error" };
+          this.message =
+            "Could not connect to the desktop app. Please restart it.";
+        });
+    } else {
+      this.status = { state: "signed_out", revision: 0, apps: [] };
+    }
+    return () => {
+      this.#disposed = true;
+      unlisten?.();
+    };
+  }
+}

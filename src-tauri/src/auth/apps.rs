@@ -1,4 +1,7 @@
 //! Async SSO clients with in-memory app cookies.
+pub(super) mod classroom;
+pub(super) mod mia;
+pub(super) mod student_connect;
 use super::{AuthResult, Session};
 use reqwest::{
     Client, RequestBuilder, Response,
@@ -158,6 +161,7 @@ pub struct Connection {
     client: Client,
     jar: Arc<ScopedJar>,
     origin: Url,
+    classroom_key: Option<String>,
 }
 impl Connection {
     pub(super) fn new(session: &Session, origin: &str) -> AuthResult<Self> {
@@ -177,6 +181,7 @@ impl Connection {
             client,
             jar,
             origin: origin.parse().unwrap(),
+            classroom_key: None,
         })
     }
     fn url(&self, path: &str) -> Url {
@@ -297,7 +302,7 @@ impl Connection {
         serde_json::from_str(&read_body(response, context).await?)
             .map_err(|_| "ITS returned an invalid account response.".into())
     }
-    async fn classroom_session(&self, context: &Context) -> AuthResult<()> {
+    async fn classroom_session(&self, context: &Context) -> AuthResult<String> {
         // Read Moodle session metadata without rendering the dashboard.
         let response = self.get(self.url("/login/index.php"), context).await?;
         if response.status().as_u16() != 200 {
@@ -305,24 +310,18 @@ impl Connection {
         }
         let sesskey = moodle_sesskey(&read_body(response, context).await?)
             .ok_or("Classroom did not return its session verification key.")?;
-        let mut url = self.url("/lib/ajax/service.php");
-        url.query_pairs_mut()
-            .append_pair("info", "core_session_time_remaining")
-            .append_pair("nosessionupdate", "true")
-            .append_pair("sesskey", &sesskey);
-        let response = self.request(self.client.post(url)
-            .header("Referer", self.url("/login/index.php").as_str())
-            .header("Accept", "application/json")
-            .json(&serde_json::json!([{ "index": 0, "methodname": "core_session_time_remaining", "args": {} }])), context).await?;
-        if response.status().as_u16() != 200 {
-            return Err(LOGIN_REQUIRED.into());
-        }
-        let body: serde_json::Value = serde_json::from_str(&read_body(response, context).await?)
-            .map_err(|_| "Classroom returned an invalid session response.")?;
+        let body = self
+            .classroom_ajax(
+                &sesskey,
+                "core_session_time_remaining",
+                serde_json::json!({}),
+                context,
+            )
+            .await?;
         if !moodle_session_valid(&body) {
             return Err("Classroom did not confirm an active student session.".into());
         }
-        Ok(())
+        Ok(sesskey)
     }
     pub async fn connect(
         app: App,
@@ -331,7 +330,7 @@ impl Connection {
         cancel: CancellationToken,
     ) -> AuthResult<Self> {
         let context = &Context::new(cancel);
-        let connection = Self::new(session, app.origin())?;
+        let mut connection = Self::new(session, app.origin())?;
         let first = match app {
             App::Mia => {
                 // Bootstrap MIA's CSRF and routing cookies.
@@ -392,7 +391,7 @@ impl Connection {
                 return Err("MIA did not confirm the signed-in ITS account.".into());
             }
         } else if app == App::Classroom {
-            connection.classroom_session(context).await?;
+            connection.classroom_key = Some(connection.classroom_session(context).await?);
         } else {
             // StudentConnect redirects anonymous users from this protected route.
             let probe = connection
@@ -509,17 +508,23 @@ fn moodle_session_valid(body: &serde_json::Value) -> bool {
                     .is_some_and(|seconds| seconds > 0)
         })
 }
-pub(super) async fn read_body(mut response: Response, context: &Context) -> AuthResult<String> {
-    const MAX_BODY: usize = 128 * 1024;
+pub(super) async fn read_body(response: Response, context: &Context) -> AuthResult<String> {
+    read_body_with_limit(response, context, 128 * 1024).await
+}
+async fn read_body_with_limit(
+    mut response: Response,
+    context: &Context,
+    max_body: usize,
+) -> AuthResult<String> {
     if response
         .content_length()
-        .is_some_and(|length| length > MAX_BODY as u64)
+        .is_some_and(|length| length > max_body as u64)
     {
         return Err("Authentication response is too large.".into());
     }
     let mut body = Vec::new();
     while let Some(chunk) = context.wait(response.chunk()).await? {
-        if body.len() + chunk.len() > MAX_BODY {
+        if body.len() + chunk.len() > max_body {
             return Err("Authentication response is too large.".into());
         }
         body.extend_from_slice(&chunk);

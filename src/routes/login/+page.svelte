@@ -1,271 +1,282 @@
-<script lang="ts">
+﻿<script lang="ts">
+  import { goto } from "$app/navigation";
   import { onMount } from "svelte";
-  import { invoke, isTauri } from "@tauri-apps/api/core";
-  import { listen } from "@tauri-apps/api/event";
-  import { Badge, Button, Dialog, Icon } from "$lib/ui";
-  type Phase =
-    | "checking"
-    | "signing_in"
-    | "signing_out"
-    | "signed_in"
-    | "signed_out"
-    | "error";
-  type AuthStatus = {
-    state: Phase;
-    revision: number;
-    name?: string | null;
-    username?: string | null;
-    message?: string | null;
-    apps: {
-      app: "mia" | "classroom" | "kemahasiswaan";
-      state: "checking" | "connected" | "failed";
-      message?: string | null;
-    }[];
-  };
-  type AuthCommand =
-    | "auth_get_status"
-    | "auth_start_login"
-    | "auth_cancel_login"
-    | "auth_logout"
-    | "auth_connect_apps"
-    | "auth_forget_session";
-  let status = $state<AuthStatus>({ state: "checking", revision: 0, apps: [] });
-  const appNames = {
-    mia: "MIA",
-    classroom: "Classroom",
-    kemahasiswaan: "Kemahasiswaan",
-  };
-  const connectionLabels = {
-    checking: "Connecting...",
-    connected: "Authenticated",
-    failed: "Connection failed",
-  };
-  const connecting = $derived(
-    status.apps.some((app) => app.state === "checking"),
-  );
-  let message = $state("");
-  let native = $state(false);
-  let pending = $state(false);
-  let logoutOpen = $state(false);
-  let disposed = false;
-  let request = 0;
-  const busy = $derived(
-    pending || ["checking", "signing_in", "signing_out"].includes(status.state),
-  );
-  function apply(next: AuthStatus) {
-    // Ignore stale IPC replies.
-    if (!disposed && next.revision >= status.revision) {
-      status = next;
-      message = "";
-      if (next.state !== "signed_in") logoutOpen = false;
-    }
-  }
-  async function action(command: AuthCommand) {
-    if (pending || disposed) return;
-    message = "";
-    if (!native) {
-      message =
-        "Open the desktop app to sign in and securely remember your ITS account.";
-      return;
-    }
-    pending = true;
-    const attempt = ++request;
-    const revision = status.revision;
+  import { AuthSession } from "$lib/auth.svelte";
+  import { ArrowRight, MapPin } from "@lucide/svelte";
+  import Brand from "$lib/ui/Brand.svelte";
+  import { Button } from "$lib/ui";
+
+  const auth = new AuthSession();
+  let navigationError = $state("");
+  onMount(() => auth.mount());
+
+  async function openDashboard() {
+    navigationError = "";
     try {
-      const next = await invoke<AuthStatus>(command);
-      if (attempt === request) apply(next);
-    } catch (error) {
-      if (disposed || attempt !== request || status.revision > revision) return;
-      if (command === "auth_get_status") status = { ...status, state: "error" };
-      message =
-        typeof error === "string"
-          ? error
-          : "Could not complete this action. Please retry.";
-    } finally {
-      if (attempt === request) pending = false;
+      await goto("/dashboard", { replaceState: true });
+    } catch {
+      navigationError = "Could not open your dashboard. Please try again.";
     }
   }
-  onMount(() => {
-    const root = document.documentElement;
-    const previous = root.dataset.theme;
-    const appearance = matchMedia("(prefers-color-scheme: dark)");
-    const sync = () =>
-      (root.dataset.theme = appearance.matches ? "dark" : "light");
-    sync();
-    appearance.addEventListener("change", sync);
-    native = isTauri();
-    disposed = false;
-    let unlisten: (() => void) | undefined;
-    if (native) {
-      listen<AuthStatus>("auth:changed", (e) => {
-        apply(e.payload);
-      })
-        .then((stop) => {
-          if (disposed) stop();
-          else {
-            unlisten = stop;
-            void action("auth_get_status");
-          }
-        })
-        .catch(() => {
-          if (disposed) return;
-          status = { ...status, state: "error" };
-          message = "Could not connect to the desktop app. Please restart it.";
-        });
-    } else status = { state: "signed_out", revision: 0, apps: [] };
-    return () => {
-      disposed = true;
-      unlisten?.();
-      appearance.removeEventListener("change", sync);
-      if (previous === undefined) delete root.dataset.theme;
-      else root.dataset.theme = previous;
-    };
+
+  $effect(() => {
+    if (auth.status.state === "signed_in") void openDashboard();
   });
 </script>
 
-<svelte:head
-  ><title>Login - MIA++</title><meta
-    name="description"
-    content="Sign in to MIA++ with your ITS account."
-  /></svelte:head
->
-<main>
-  <section aria-labelledby="login-heading">
-    {#if status.state === "signed_in" || status.state === "signing_out"}
-      <h1 id="login-heading">You're signed in</h1>
-      <p>{status.name || status.username}</p>
-      <p class="description">Your ITS account is connected.</p>
-      <ul
-        class="mb-6 divide-y divide-border text-left text-sm"
-        aria-label="ITS app connections"
-        aria-live="polite"
+<svelte:head>
+  <title>Sign in · MIA++</title>
+  <meta name="description" content="Sign in to MIA++ with your ITS account." />
+</svelte:head>
+
+<main class="entry">
+  <div class="entry-body">
+    <header><Brand /></header>
+    <section aria-labelledby="login-heading">
+      <h1 id="login-heading">Your study desk<span>.</span></h1>
+      <p class="description">
+        Your class timetable, Classroom deadlines and academic progress at ITS,
+        together in one place.
+      </p>
+      <div class="actions">
+        {#if auth.status.state === "signed_in"}
+          <Button size="lg" onclick={openDashboard}
+            >Open dashboard <ArrowRight aria-hidden="true" /></Button
+          >
+        {:else if !auth.native && auth.status.state === "signed_out"}
+          <Button size="lg" href="/dashboard"
+            >View sample dashboard <ArrowRight aria-hidden="true" /></Button
+          >
+          <p class="hint">
+            Sign in with myITS in the desktop app to see your own schedule.
+          </p>
+        {:else}
+          <Button
+            size="lg"
+            disabled={auth.busy}
+            loading={auth.busy}
+            onclick={() => auth.action("auth_start_login")}
+          >
+            Sign in with myITS {#if !auth.busy}<ArrowRight
+                aria-hidden="true"
+              />{/if}
+          </Button>
+        {/if}
+        {#if auth.status.state === "error" && auth.native}
+          <Button
+            variant="ghost"
+            onclick={() => auth.action("auth_forget_session")}
+            >Reset saved sign-in</Button
+          >
+        {:else if auth.status.state === "signing_in"}
+          <Button
+            variant="ghost"
+            onclick={() => auth.action("auth_cancel_login")}
+            >Cancel sign-in</Button
+          >
+        {/if}
+      </div>
+      <p
+        class="status"
+        class:error={auth.status.state === "error" || !!navigationError}
+        role="status"
       >
-        {#each status.apps as app (app.app)}
-          <li class="flex flex-wrap items-center justify-between gap-2 py-3">
-            <span>{appNames[app.app]}</span>
-            <Badge
-              tone={app.state === "failed"
-                ? "danger"
-                : app.state === "connected"
-                  ? "info"
-                  : ""}
-            >
-              {#if app.state === "checking"}<span class="spinner"
-                  ><Icon name="spinner" /></span
-                >{/if}
-              {connectionLabels[app.state]}
-            </Badge>
-            {#if app.message}<p
-                class="w-full text-xs leading-relaxed text-muted-foreground"
-              >
-                {app.message}
-              </p>{/if}
-          </li>
-        {/each}
-      </ul>
-      {#if status.apps.some((app) => app.state === "failed") && status.state === "signed_in"}
-        <Button
-          class="w-full"
-          variant="ghost"
-          disabled={connecting}
-          onclick={() => action("auth_connect_apps")}>Retry connections</Button
-        >
-      {/if}
-      <Button
-        class="w-full"
-        variant="secondary"
-        disabled={busy}
-        loading={status.state === "signing_out"}
-        onclick={() => (logoutOpen = true)}
-        >{status.state === "signing_out" ? "Signing out..." : "Log out"}</Button
+        {navigationError ||
+          auth.message ||
+          auth.status.message ||
+          (auth.status.state === "checking"
+            ? "Checking your saved session…"
+            : auth.status.state === "signing_in"
+              ? "Continue in the ITS sign-in window."
+              : "")}
+      </p>
+    </section>
+    <footer>Independent student project</footer>
+  </div>
+  <figure>
+    <picture>
+      <source
+        media="(prefers-color-scheme: dark)"
+        srcset="/its-library-evening.webp"
+      />
+      <img
+        src="/its-library.webp"
+        alt="The ITS central library in Surabaya"
+        width="1023"
+        height="614"
+      />
+    </picture>
+    <figcaption>
+      <span><MapPin size={14} aria-hidden="true" /> Sukolilo, Surabaya</span>
+      <strong>ITS Library</strong>
+      <a href="/its-library-credit.txt" target="_blank" rel="noreferrer"
+        >Photo credit</a
       >
-    {:else}
-      <h1 id="login-heading">Welcome to MIA++</h1>
-      <p class="description">unified app for all ITS student things</p>
-      <Button
-        class="w-full"
-        disabled={busy}
-        loading={busy}
-        onclick={() => action("auth_start_login")}
-        >Login with an ITS student account</Button
-      >
-      {#if status.state === "error" && native}<Button
-          variant="ghost"
-          class="w-full"
-          onclick={() => action("auth_forget_session")}
-          >Reset saved sign-in</Button
-        >{/if}
-      {#if status.state === "signing_in"}<Button
-          class="w-full"
-          variant="ghost"
-          onclick={() => action("auth_cancel_login")}>Cancel sign-in</Button
-        >{/if}
-      <p class="hint">Not affiliated with ITS</p>
-    {/if}
-    <p class="status" role="status" aria-live="polite">
-      {message ||
-        status.message ||
-        (status.state === "checking"
-          ? "Checking your saved session..."
-          : status.state === "signing_in"
-            ? "Continue in the ITS sign-in window."
-            : "")}
-    </p>
-  </section>
+    </figcaption>
+  </figure>
 </main>
 
-<Dialog
-  bind:open={logoutOpen}
-  title="Log out of MIA++?"
-  description="This ends your current myITS SSO session and removes your saved sign-in from this device."
->
-  <div class="flex flex-wrap justify-end gap-3 pt-4">
-    <Button variant="secondary" onclick={() => (logoutOpen = false)}
-      >Cancel</Button
-    >
-    <Button
-      variant="destructive"
-      disabled={busy}
-      onclick={() => {
-        logoutOpen = false;
-        void action("auth_logout");
-      }}>Log out</Button
-    >
-  </div>
-</Dialog>
-
 <style>
-  main {
-    min-height: 100dvh;
+  .entry {
     display: grid;
-    place-items: center;
-    padding: 1.5rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(1.5rem, 4vw, 4rem);
+    max-width: 100rem;
+    margin: auto;
+    padding: clamp(1rem, 2.1vw, 2rem);
+    min-height: 100dvh;
+  }
+  .entry-body {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    padding: clamp(0.75rem, 3vw, 3rem);
+    min-width: 0;
   }
   section {
-    width: 100%;
-    max-width: 25rem;
-    text-align: center;
+    align-self: center;
+    max-width: 32rem;
+    margin-block: 3rem;
   }
   h1 {
-    font-size: 1.5rem;
+    font: 400 clamp(3.65rem, 6.5vw, 6.7rem)/1.04 var(--display);
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  h1 span {
+    color: var(--primary);
   }
   .description {
+    max-width: 31ch;
+    margin: 1.15rem 0 1.8rem;
     color: var(--muted-foreground);
-    margin: 0.75rem 0 1.75rem;
+    font-size: clamp(0.95rem, 1.3vw, 1.15rem);
+    line-height: 1.6;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.85rem;
+  }
+  .actions :global(.mia-button) {
+    justify-content: space-between;
+    gap: 1.75rem;
   }
   .hint,
-  .status {
-    font-size: 0.8125rem;
+  .status,
+  footer {
+    font-size: 0.8rem;
     color: var(--muted-foreground);
-    line-height: 1.5;
+  }
+  .hint {
+    max-width: 35ch;
+    flex-basis: 100%;
+  }
+  .status:not(:empty) {
     margin-top: 1rem;
+    padding-left: 0.7rem;
+    border-left: 2px solid var(--primary);
   }
-  .status:empty {
-    display: none;
+  .error {
+    color: var(--destructive);
   }
-  @media (max-width: 30rem) {
-    main {
+  footer {
+    border-top: 1px solid var(--border);
+    padding-top: 1rem;
+  }
+  figure {
+    margin: 0;
+    position: relative;
+    isolation: isolate;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: var(--radius-panel);
+    background: var(--pine);
+    color: var(--on-pine);
+  }
+  figure img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 52% 50%;
+    filter: saturate(0.78);
+  }
+  figure::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      0deg,
+      rgba(8, 31, 23, 0.96) 0%,
+      rgba(8, 31, 23, 0.78) 17%,
+      transparent 48%
+    );
+    pointer-events: none;
+  }
+  figcaption {
+    position: absolute;
+    inset: auto clamp(1.25rem, 3vw, 3.5rem) clamp(1.25rem, 3vw, 3.5rem);
+    z-index: 1;
+    display: grid;
+    gap: 0.4rem;
+    color: #fff;
+  }
+  figcaption span {
+    display: flex;
+    gap: 0.3rem;
+    align-items: center;
+    font-size: 0.8rem;
+  }
+  figcaption strong {
+    font: 400 clamp(2.1rem, 4.5vw, 5rem)/1.15 var(--display);
+    letter-spacing: -0.04em;
+  }
+  figcaption a {
+    justify-self: start;
+    color: inherit;
+    font-size: 0.75rem;
+    text-underline-offset: 3px;
+    text-decoration: underline;
+  }
+  @media (max-width: 42.99rem) {
+    .entry {
+      grid-template-columns: minmax(0, 1fr);
+      min-height: 100dvh;
+      grid-template-rows: auto 1fr;
+      gap: 0.75rem;
       padding: 1rem;
+    }
+    .entry-body {
+      padding: 0.45rem 0.25rem 0.6rem;
+    }
+    section {
+      margin: 2.35rem 0 1.75rem;
+    }
+    h1 {
+      font-size: clamp(3.2rem, 11vw, 4.5rem);
+    }
+    .description {
+      margin: 0.8rem 0 1.2rem;
+    }
+    figure {
+      min-height: 13rem;
+    }
+    figure img {
+      object-position: 50% 52%;
+    }
+  }
+  @media (prefers-color-scheme: dark) {
+    figure img {
+      object-position: 60% 50%;
+    }
+  }
+  @media (forced-colors: active) {
+    figure figcaption {
+      background: Canvas;
+      color: CanvasText;
+      padding: 0.5rem;
     }
   }
 </style>
