@@ -16,12 +16,14 @@
     now,
     onselect,
     onday,
+    compact = false,
   }: {
     events: AgendaEvent[];
     start: string;
     now: number;
     onselect: (event: AgendaEvent) => void;
     onday: (date: string) => void;
+    compact?: boolean;
   } = $props();
 
   const days = $derived(Array.from({ length: 7 }, (_, i) => addDays(start, i)));
@@ -41,7 +43,7 @@
     (Math.min(Math.max(minutes, range.start), range.end) - range.start) / 60;
 </script>
 
-<div class="week" style:--hours={(range.end - range.start) / 60}>
+<div class="week" class:compact style:--hours={(range.end - range.start) / 60}>
   <div class="corner" aria-hidden="true"></div>
   {#each days as day, index (day)}
     <button
@@ -128,6 +130,10 @@
     grid-template-rows: auto calc(var(--hour) * var(--hours));
     column-gap: 2px;
     margin-top: var(--space-2);
+  }
+  .week.compact {
+    --hour: calc(var(--compact-grid-height, 20rem) / var(--hours));
+    margin-bottom: 0.6rem;
   }
   ol {
     margin: 0;

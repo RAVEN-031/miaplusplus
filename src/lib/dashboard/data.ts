@@ -53,6 +53,13 @@ export type MiaProgress = {
 export type MiaDashboard = {
   schedule: ServiceResult<MiaCourse[]>;
   progress: ServiceResult<MiaProgress | null>;
+  history?: ServiceResult<StudyTerm[]>;
+  teaching_week?: number | null;
+};
+
+export type StudyTerm = {
+  semester_tempuh: number | null;
+  ips: number | null;
 };
 
 export function jakartaToday(now = new Date()): string {
@@ -315,12 +322,8 @@ export const itsApps = [
 ] as const;
 
 export const academicSample = {
-  ipk: "3.65",
+  ipk: 3.65,
   earnedSks: 108,
-  takenSks: 129,
-  skemStatus: "In progress",
-  skemCredits: "112.50",
-  ipSkem: "3.20",
 };
 
 export function createSampleEvents(today: string): AgendaEvent[] {

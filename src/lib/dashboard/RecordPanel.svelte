@@ -1,115 +1,123 @@
 <script lang="ts">
-  import { ArrowUpRight } from "@lucide/svelte";
-  import type { MiaProgress } from "./data";
+  import IpsChart from "./IpsChart.svelte";
+  import type { MiaProgress, StudyTerm } from "./data";
 
-  type Skem = {
-    credits: number | null;
-    ipk: number | null;
-    complete: boolean | null;
-  };
   let {
     demo,
     sample,
     progress,
+    history,
     progressNote,
-    skem,
-    skemNote,
-    skemUrl,
-    onopen,
   }: {
     demo: boolean;
     sample: {
-      ipk: string;
+      ipk: number;
       earnedSks: number;
-      takenSks: number;
-      skemStatus: string;
-      skemCredits: string;
-      ipSkem: string;
     };
     progress: MiaProgress | null;
+    history?: StudyTerm[];
     progressNote: string;
-    skem: Skem | null;
-    skemNote: string;
-    skemUrl: string;
-    onopen: (event: MouseEvent, url: string) => void;
   } = $props();
 
-  const ipk = $derived(demo ? sample.ipk : progress?.ipk?.toFixed(2));
+  const ipkMaximum = 4;
+  const creditTarget = 144;
+  const ipk = $derived.by(() => {
+    const value = demo ? sample.ipk : progress?.ipk;
+    return value != null && value >= 0 && value <= ipkMaximum ? value : null;
+  });
+  const points = $derived.by(() => {
+    const grades = new Map<number, number>();
+    if (demo) {
+      [3.4, 3.55, 3.36, 3.82, 3.71, 3.91].forEach((ips, index) =>
+        grades.set(index + 1, ips),
+      );
+    } else {
+      for (const { semester_tempuh: term, ips } of history ?? []) {
+        if (
+          term != null &&
+          Number.isInteger(term) &&
+          term > 0 &&
+          ips != null &&
+          ips >= 0 &&
+          ips <= ipkMaximum
+        )
+          grades.set(term, ips);
+      }
+    }
+    return [...grades]
+      .sort(([a], [b]) => a - b)
+      .map(([term, ips]) => ({ label: `Semester ${term}`, ips }));
+  });
   const earned = $derived(demo ? sample.earnedSks : progress?.sks_lulus);
-  const taken = $derived(demo ? sample.takenSks : progress?.sks_tempuh);
-  const skemCredits = $derived(
-    demo ? sample.skemCredits : skem?.credits?.toString(),
-  );
-  const ipSkem = $derived(demo ? sample.ipSkem : skem?.ipk?.toFixed(2));
-  const skemStatus = $derived(
-    demo
-      ? sample.skemStatus
-      : skem?.complete === true
-        ? "Complete"
-        : skem?.complete === false
-          ? "In progress"
-          : undefined,
+  const earnedTowardTarget = $derived(
+    earned != null && Number.isFinite(earned) && earned >= 0
+      ? Math.min(earned, creditTarget)
+      : null,
   );
 </script>
 
 <section class="record" id="record" aria-labelledby="record-heading">
-  <h2 id="record-heading">Record</h2>
+  <h2 id="record-heading">Academic record</h2>
+  <figure class="ipk">
+    <figcaption>
+      <span>IPK</span>
+      <strong class="num">
+        {#if ipk != null}
+          {ipk.toFixed(2)} <span class="of">/ {ipkMaximum.toFixed(2)}</span>
+        {:else}
+          Not loaded
+        {/if}
+      </strong>
+    </figcaption>
+    <p class="chart-label">IPS by semester{demo ? " (sample)" : ""}</p>
+    {#if points.length}
+      <IpsChart {points} />
+    {:else}
+      <p class="note">
+        {history
+          ? "No semester grades available."
+          : "Semester grades are unavailable."}
+      </p>
+    {/if}
+  </figure>
   <dl>
-    <div>
-      <dt>IPK</dt>
-      <dd class="num">{ipk ?? "Not loaded"}</dd>
-    </div>
     <div>
       <dt>SKS earned</dt>
       <dd>
-        {#if earned != null}
+        {#if earnedTowardTarget != null}
           <span class="num">{earned}</span>
-          {#if taken != null}<span class="of"
-              >of <span class="num">{taken}</span> taken</span
-            >{/if}
+          <span class="of">/ <span class="num">{creditTarget}</span></span>
         {:else}Not loaded{/if}
       </dd>
     </div>
   </dl>
-  {#if progressNote}<p class="note" role="status">{progressNote}</p>{/if}
-
-  <div class="sub">
-    <h3>SKEM</h3>
-    <a
-      href={skemUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      onclick={(event) => onopen(event, skemUrl)}
-      >Open Kemahasiswaan<ArrowUpRight size={14} aria-hidden="true" /></a
+  {#if earnedTowardTarget != null}
+    <div
+      class="credit-meter"
+      role="meter"
+      aria-label="SKS earned toward the credit target"
+      aria-valuemin={0}
+      aria-valuemax={creditTarget}
+      aria-valuenow={earnedTowardTarget}
+      aria-valuetext={`${earned} SKS earned, target ${creditTarget}`}
     >
-  </div>
-  <dl>
-    <div>
-      <dt>Credits</dt>
-      <dd class="num">{skemCredits ?? "Not loaded"}</dd>
+      <span style:--ratio={earnedTowardTarget / creditTarget}></span>
     </div>
-    <div>
-      <dt>IPK SKEM</dt>
-      <dd class="num">{ipSkem ?? "Not loaded"}</dd>
-    </div>
-    <div>
-      <dt>Status</dt>
-      <dd>{skemStatus ?? "Not loaded"}</dd>
-    </div>
-  </dl>
-  {#if skemNote}<p class="note" role="status">{skemNote}</p>{/if}
+  {/if}
+  {#if progressNote}<p class="note" role="status">{progressNote}</p>{/if}
 </section>
 
 <style>
   .record {
     display: grid;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
   dl {
     display: grid;
     margin: 0;
   }
-  dl > div {
+  dl > div,
+  figcaption {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
@@ -120,7 +128,8 @@
   dl > div:last-child {
     border-bottom: 0;
   }
-  dt {
+  dt,
+  figcaption > span {
     color: var(--muted-foreground);
     font-size: var(--text-sm);
   }
@@ -134,24 +143,47 @@
     font-weight: 400;
     font-size: var(--text-sm);
   }
-  .sub {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-3);
-    flex-wrap: wrap;
-    margin-top: var(--space-3);
+  .ipk {
+    margin: 0;
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--border);
   }
-  h3 {
-    font-size: var(--text-lg);
+  figcaption {
+    border: 0;
   }
-  .sub a {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.125rem;
-    min-height: 2.25rem;
+  .chart-label {
+    margin-block: var(--space-2);
+    color: var(--muted-foreground);
     font-size: var(--text-sm);
     font-weight: 600;
+  }
+  .ipk .note {
+    margin-top: var(--space-1);
+  }
+  .credit-meter {
+    overflow: hidden;
+    height: 0.55rem;
+    margin-top: calc(-1 * var(--space-2));
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background: var(--muted);
+  }
+  .credit-meter span {
+    transform: scaleX(var(--ratio));
+    transform-origin: left;
+    transition: transform var(--dur-slow) var(--ease-out);
+  }
+  .credit-meter span {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--class-ink);
+  }
+  @media (forced-colors: active) {
+    .credit-meter span {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
   }
   .note {
     color: var(--muted-foreground);

@@ -29,13 +29,7 @@
     color: var(--primary);
     margin-left: 0.04em;
   }
-  @media (min-width: 48rem) and (max-width: 79.99rem) {
-    .compact .brand-name {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
+  .compact .brand-name {
+    display: none;
   }
 </style>

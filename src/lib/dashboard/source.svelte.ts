@@ -11,13 +11,13 @@ export class DashboardSource<T> {
     private service: string,
   ) {}
 
-  async load() {
+  async load(args?: Record<string, unknown>) {
     if (this.loading) return;
     const revision = ++this.#revision;
     this.loading = true;
     this.error = "";
     try {
-      const data = await invoke<T>(this.command);
+      const data = await invoke<T>(this.command, args);
       if (revision === this.#revision) this.data = data;
     } catch (error) {
       if (revision === this.#revision) {

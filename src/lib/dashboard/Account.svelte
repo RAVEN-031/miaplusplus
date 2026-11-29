@@ -6,7 +6,12 @@
   let {
     auth,
     placement = "rail",
-  }: { auth: AuthSession; placement?: "rail" | "header" } = $props();
+    compact = false,
+  }: {
+    auth: AuthSession;
+    placement?: "rail" | "header";
+    compact?: boolean;
+  } = $props();
   let open = $state(false);
   let confirmLogout = $state(false);
   const account = $derived(
@@ -31,6 +36,7 @@
   type="button"
   class="account-trigger"
   class:header={placement === "header"}
+  class:compact
   class:attention={auth.status.apps.some((app) => app.state === "failed")}
   aria-label={`Account and connections for ${account}`}
   onclick={() => {
@@ -184,22 +190,17 @@
   li strong :global(svg) {
     color: var(--primary);
   }
-  @media (min-width: 48rem) and (max-width: 79.99rem) {
-    .account-trigger {
-      flex-direction: column;
-      gap: 0.125rem;
-      min-width: 4rem;
-      padding: var(--space-2) var(--space-1);
-      font-size: var(--text-xs);
-      text-align: center;
-    }
-    .account-trigger span {
-      max-width: 4rem;
-    }
-    .account-trigger.attention::after {
-      left: auto;
-      right: 1.1rem;
-    }
+  .account-trigger.compact {
+    justify-content: center;
+    width: 2.75rem;
+    padding-inline: 0;
+  }
+  .account-trigger.compact span {
+    display: none;
+  }
+  .account-trigger.compact.attention::after {
+    left: auto;
+    right: 0.4rem;
   }
   @media (max-width: 47.99rem) {
     .account-trigger {

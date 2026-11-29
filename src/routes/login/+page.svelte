@@ -209,6 +209,19 @@
     margin: 0;
     padding: var(--space-8) clamp(var(--space-6), 4vw, var(--space-12)) 0;
     background: var(--rail);
+    background-image:
+      radial-gradient(
+        ellipse at 100% 0%,
+        var(--schedule-glow),
+        transparent 65%
+      ),
+      repeating-radial-gradient(
+        ellipse at 115% -15%,
+        transparent 0 27px,
+        var(--schedule-rule) 28px 29px,
+        transparent 30px 45px
+      );
+    background-blend-mode: soft-light, normal;
     color: var(--rail-ink);
     overflow: hidden;
   }
@@ -222,6 +235,11 @@
   }
   figcaption strong {
     font: 600 var(--text-lg) / 1.2 var(--font-display);
+  }
+  @media (forced-colors: active) {
+    .preview {
+      background-image: none;
+    }
   }
   figcaption span {
     color: var(--rail-muted);

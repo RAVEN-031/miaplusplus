@@ -345,7 +345,7 @@
     border-width: 2px;
     padding: calc(var(--space-2) - 1px) calc(var(--space-3) - 1px);
     background: var(--surface);
-    box-shadow: 0 2px 8px oklch(0.47 0.15 262 / 14%);
+    box-shadow: 0 2px 8px rgb(38 32 24 / 14%);
   }
   .block.ended {
     border-color: var(--control-border);

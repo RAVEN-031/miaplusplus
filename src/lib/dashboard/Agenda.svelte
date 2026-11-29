@@ -267,7 +267,7 @@
   }
   .strip {
     display: grid;
-    grid-template-columns: repeat(7, minmax(2.5rem, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: var(--space-1);
     flex: 1 1 20rem;
     max-width: 26rem;
@@ -275,6 +275,7 @@
   .strip button {
     position: relative;
     display: grid;
+    min-height: 2.75rem;
     justify-items: center;
     gap: 0;
     padding: var(--space-1) 0 var(--space-2);

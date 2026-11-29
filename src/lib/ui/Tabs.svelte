@@ -74,7 +74,7 @@
     color: var(--foreground);
     box-shadow:
       0 0 0 1px var(--border),
-      0 1px 2px oklch(0.25 0.03 262 / 8%);
+      0 1px 2px rgb(38 32 24 / 8%);
   }
   @media (pointer: coarse) {
     .tab-bar :global([role="tab"]) {

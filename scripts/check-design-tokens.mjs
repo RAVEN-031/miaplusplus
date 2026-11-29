@@ -93,6 +93,9 @@ for (const [name, theme] of Object.entries({
   }
   check(theme, name, "--primary-foreground", "--primary", 4.5);
   check(theme, name, "--action-foreground", "--action", 4.5, "action labels");
+  check(theme, name, "--muted-foreground", "--schedule-paper", 4.5);
+  check(theme, name, "--deadline-ink", "--surface", 3, "deadline chart bars");
+  check(theme, name, "--class-ink", "--muted", 3, "SKS meter fill");
   // Agenda surfaces: class blocks, deadline pins and the now marker.
   check(theme, name, "--class-ink", "--class-tint", 4.5);
   check(theme, name, "--foreground", "--class-tint", 4.5);

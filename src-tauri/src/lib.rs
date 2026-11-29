@@ -30,6 +30,7 @@ pub fn run() {
             auth::auth_forget_session,
             auth::classroom_get_timeline,
             auth::mia_get_dashboard,
+            auth::mia_get_attendance,
             auth::skem_get_progress
         ])
         .run(tauri::generate_context!())

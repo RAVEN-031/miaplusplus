@@ -1,13 +1,15 @@
 <script lang="ts">
   import { page } from "$app/state";
   import {
-    CalendarClock,
-    CalendarDays,
+    ClipboardList,
     CalendarRange,
     GraduationCap,
     LayoutGrid,
     LogOut,
+    PanelLeftClose,
+    PanelLeftOpen,
   } from "@lucide/svelte";
+  import { dashboardView } from "./views";
   import type { AuthSession } from "$lib/auth.svelte";
   import Brand from "$lib/ui/Brand.svelte";
   import Account from "./Account.svelte";
@@ -16,54 +18,82 @@
     auth,
     demo,
     ready,
-    view,
+    collapsed,
+    ontoggle,
   }: {
     auth: AuthSession;
     demo: boolean;
     ready: boolean;
-    view: string;
+    collapsed: boolean;
+    ontoggle: () => void;
   } = $props();
-
   const sections = [
-    { id: "agenda", label: "Today", icon: CalendarDays, mobile: true },
-    { id: "week", label: "Week", icon: CalendarRange, mobile: true },
-    { id: "due", label: "Due", icon: CalendarClock, mobile: true },
-    { id: "record", label: "Record", icon: GraduationCap, mobile: true },
-    { id: "services", label: "Services", icon: LayoutGrid, mobile: true },
+    { id: "dashboard", label: "Dashboard", short: "Home", icon: LayoutGrid },
+    {
+      id: "presensi",
+      label: "Presensi",
+      short: "Presensi",
+      icon: CalendarRange,
+    },
+    {
+      id: "assignments",
+      label: "Assignments",
+      short: "Tasks",
+      icon: ClipboardList,
+    },
+    { id: "skem", label: "SKEM", short: "SKEM", icon: GraduationCap },
   ];
-  const current = $derived.by(() => {
-    const hash = page.url.hash.slice(1);
-    if (!hash || hash === "agenda" || hash === "week" || hash === "dashboard")
-      return view === "week" ? "week" : "agenda";
-    return hash;
-  });
+  const current = $derived(dashboardView(page.url.hash));
 </script>
 
-<header class="rail">
-  <a class="home" href="#dashboard" aria-label="MIA++, go to the top"
-    ><Brand compact /></a
-  >
+<header class="rail" class:collapsed>
+  <div class="rail-header">
+    <a class="home" href="#dashboard" aria-label="MIA++, Dashboard"
+      ><Brand compact={collapsed} /></a
+    >
+    <button
+      type="button"
+      class="rail-toggle"
+      aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      aria-expanded={!collapsed}
+      onclick={ontoggle}
+    >
+      {#if collapsed}<PanelLeftOpen
+          size={19}
+          aria-hidden="true"
+        />{:else}<PanelLeftClose size={19} aria-hidden="true" />{/if}
+    </button>
+  </div>
   {#if ready}
     <nav aria-label="Dashboard">
       {#each sections as item (item.id)}
         <a
           href={"#" + item.id}
-          class:desktop-only={!item.mobile}
-          aria-current={current === item.id ? "location" : undefined}
+          aria-current={current === item.id ? "page" : undefined}
+          aria-label={item.label}
+          title={item.label}
         >
           <item.icon size={20} strokeWidth={1.75} aria-hidden="true" />
-          <span>{item.label}</span>
+          <span class="full">{item.label}</span><span
+            class="short"
+            aria-hidden="true">{item.short}</span
+          >
         </a>
       {/each}
     </nav>
   {/if}
   <div class="session">
     {#if demo}
-      <a class="leave" href="/login"
+      <a
+        class="leave"
+        href="/login"
+        aria-label="Leave sample"
+        title="Leave sample"
         ><LogOut size={18} aria-hidden="true" /><span>Leave sample</span></a
       >
     {:else if ready}
-      <Account {auth} />
+      <Account {auth} compact={collapsed} />
     {/if}
   </div>
 </header>
@@ -91,6 +121,9 @@
   }
   .home :global(.plus) {
     color: var(--rail-muted);
+  }
+  .short {
+    display: none;
   }
   nav {
     display: grid;
@@ -127,20 +160,44 @@
     border-top: 1px solid var(--rail-line);
   }
 
-  /* Mid widths: icon rail with short labels underneath. */
-  @media (min-width: 48rem) and (max-width: 79.99rem) {
-    .rail {
-      padding-inline: var(--space-2);
+  .rail-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .rail-toggle {
+    display: grid;
+    place-items: center;
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+    border-radius: var(--radius-control);
+    color: var(--rail-ink);
+  }
+  .rail-toggle:hover {
+    background: var(--rail-line);
+  }
+  @media (min-width: 48rem) {
+    .rail.collapsed {
+      padding-inline: 0.75rem;
       align-items: center;
+      gap: var(--space-4);
     }
-    nav a,
-    .leave {
+    .collapsed .rail-header {
       flex-direction: column;
-      gap: 0.125rem;
-      min-width: 4rem;
-      padding: var(--space-2) var(--space-1);
-      font-size: var(--text-xs);
-      text-align: center;
+    }
+    .collapsed .home {
+      padding-inline: 0;
+    }
+    .collapsed nav a,
+    .collapsed .leave {
+      width: 2.75rem;
+      justify-content: center;
+      padding-inline: 0;
+    }
+    .collapsed .full,
+    .collapsed .leave span {
+      display: none;
     }
   }
 
@@ -157,8 +214,12 @@
         calc(var(--space-1) + env(safe-area-inset-bottom));
       border-top: 1px solid var(--rail-line);
     }
-    .home {
+    .rail-header,
+    .full {
       display: none;
+    }
+    .short {
+      display: inline;
     }
     nav {
       flex: 1;
@@ -174,9 +235,6 @@
       min-height: 3.25rem;
       padding: var(--space-1);
       font-size: var(--text-xs);
-    }
-    .desktop-only {
-      display: none !important;
     }
     /* On phones, Account and Leave sample live in the page header. */
     .session {
