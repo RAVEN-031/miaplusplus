@@ -15,8 +15,8 @@
 <ShadcnCard
   {...rest}
   class={cn(
-    "card block min-w-0 gap-0 overflow-visible border border-border p-6 text-base shadow-none ring-0",
-    tone === "info" && "bg-accent",
+    "card block min-w-0 gap-0 overflow-visible rounded-[var(--radius-panel)] border border-border p-6 text-base shadow-none ring-0",
+    tone === "info" && "border-transparent bg-class-tint",
     tone === "danger" && "border-destructive",
     className,
   )}>{@render children?.()}</ShadcnCard

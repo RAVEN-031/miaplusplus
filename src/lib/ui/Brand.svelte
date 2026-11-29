@@ -3,35 +3,33 @@
 </script>
 
 <span class="brand" class:compact>
-  <img src="/favicon.png" width="36" height="36" alt="" />
-  <span class="brand-name">MIA<span>++</span></span>
+  <img src="/favicon.png" width="32" height="32" alt="" />
+  <span class="brand-name">MIA<span class="plus">++</span></span>
 </span>
 
 <style>
   .brand {
     display: inline-flex;
     align-items: center;
-    gap: 0.65rem;
+    gap: var(--space-2);
     white-space: nowrap;
     color: inherit;
   }
   img {
-    width: 2.25rem;
-    height: 2.25rem;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.5rem;
   }
   .brand-name {
-    font-size: 1.3rem;
-    font-weight: 740;
-    line-height: 1;
-    letter-spacing: -0.055em;
+    font: 700 1.25rem/1 var(--font-display);
+    font-variation-settings: "opsz" 32;
+    letter-spacing: -0.03em;
   }
-  .brand-name > span {
-    font-size: 0.75em;
-    vertical-align: top;
-    letter-spacing: -0.07em;
-    margin-left: 0.05em;
+  .plus {
+    color: var(--primary);
+    margin-left: 0.04em;
   }
-  @media (min-width: 43rem) and (max-width: 69.99rem) {
+  @media (min-width: 48rem) and (max-width: 79.99rem) {
     .compact .brand-name {
       position: absolute;
       width: 1px;

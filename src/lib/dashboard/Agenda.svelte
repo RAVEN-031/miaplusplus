@@ -1,16 +1,15 @@
 <script lang="ts">
-  import {
-    CalendarCheck2,
-    ChevronLeft,
-    ChevronRight,
-    MapPin,
-  } from "@lucide/svelte";
-  import { Badge, Button, Card, Tabs, TabPanel } from "$lib/ui";
+  import { ChevronLeft, ChevronRight, MapPin } from "@lucide/svelte";
+  import { MediaQuery } from "svelte/reactivity";
+  import { Button, Tabs, TabPanel } from "$lib/ui";
+  import DayAxis from "./DayAxis.svelte";
+  import WeekGrid from "./WeekGrid.svelte";
   import { addDays, formatDay, mondayOf, type AgendaEvent } from "./data";
 
   let {
     events,
     today,
+    now,
     firstDate,
     lastDate,
     selected = $bindable(),
@@ -20,6 +19,7 @@
   }: {
     events: AgendaEvent[];
     today: string;
+    now: number;
     firstDate?: string;
     lastDate?: string;
     selected: string;
@@ -27,310 +27,398 @@
     unavailable?: boolean;
     onselect: (event: AgendaEvent) => void;
   } = $props();
-  const start = $derived(view === "week" ? mondayOf(selected) : selected);
+
+  const wide = new MediaQuery("min-width: 64rem");
+  const monday = $derived(mondayOf(selected));
+  const start = $derived(view === "week" ? monday : selected);
   const step = $derived(view === "week" ? 7 : 1);
+  const inRange = (date: string) =>
+    (!firstDate || date >= firstDate) && (!lastDate || date <= lastDate);
   const previousAvailable = $derived(
     !firstDate || addDays(start, -1) >= firstDate,
   );
   const nextAvailable = $derived(!lastDate || addDays(start, step) <= lastDate);
-  const days = $derived(
-    Array.from({ length: view === "week" ? 7 : 1 }, (_, i) =>
-      addDays(start, i),
-    ),
+  const week = $derived(
+    Array.from({ length: 7 }, (_, i) => {
+      const date = addDays(monday, i);
+      return {
+        date,
+        count: events.filter((event) => event.date === date).length,
+        due: events.some(
+          (event) => event.date === date && event.kind === "deadline",
+        ),
+      };
+    }),
   );
   const heading = $derived(
     view === "week"
-      ? `${formatDay(start, { day: "numeric", month: "short" })} – ${formatDay(addDays(start, 6), { day: "numeric", month: "short", year: "numeric" })}`
-      : formatDay(selected, {
-          weekday: "long",
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        }),
+      ? `${formatDay(monday, { day: "numeric", month: "short" })} to ${formatDay(addDays(monday, 6), { day: "numeric", month: "short" })}`
+      : selected === today
+        ? "Today"
+        : selected === addDays(today, 1)
+          ? "Tomorrow"
+          : selected === addDays(today, -1)
+            ? "Yesterday"
+            : formatDay(selected, { weekday: "long" }),
+  );
+  const subheading = $derived(
+    view === "week"
+      ? formatDay(monday, { year: "numeric" })
+      : formatDay(selected, { weekday: "long", day: "numeric", month: "long" }),
   );
 </script>
 
-<Card class="p-0">
-  <div class="agenda-header">
-    <Tabs
-      bind:value={view}
-      label="Agenda view"
-      items={[
-        { value: "today", label: "Day" },
-        { value: "week", label: "Week" },
-      ]}
-    >
-      {#snippet leading()}<div class="section-title">
-          <h2>Agenda</h2>
-          <span>WIB</span>
-        </div>{/snippet}
-      {#each ["today", "week"] as tab}
-        <TabPanel value={tab} class="pt-2">
-          {#if view === tab}
-            <div class="navigation">
-              <p aria-live="polite">{heading}</p>
-              <div class="navigation-buttons">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Previous ${view === "week" ? "week" : "day"}`}
-                  disabled={!previousAvailable}
-                  onclick={() => (selected = addDays(selected, -step))}
-                  ><ChevronLeft size={18} aria-hidden="true" /></Button
-                >
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onclick={() => (selected = today)}
-                  >{view === "week" ? "This week" : "Today"}</Button
-                >
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Next ${view === "week" ? "week" : "day"}`}
-                  disabled={!nextAvailable}
-                  onclick={() => (selected = addDays(selected, step))}
-                  ><ChevronRight size={18} aria-hidden="true" /></Button
-                >
-              </div>
-            </div>
-            {#if unavailable}
-              <p class="empty">
-                Agenda events will appear as your ITS services connect.
-              </p>
-            {:else}
-              <div class="days">
-                {#each days as day (day)}
-                  {@const dayEvents = events.filter(
-                    (event) => event.date === day,
-                  )}
-                  <section
-                    class="day"
-                    class:single-day={view === "today"}
-                    aria-label={formatDay(day, {
-                      weekday: "long",
-                      month: "long",
-                      day: "numeric",
-                    })}
+<section class="agenda" aria-labelledby="agenda-heading">
+  <Tabs
+    bind:value={view}
+    label="Agenda view"
+    items={[
+      { value: "today", label: "Day" },
+      { value: "week", label: "Week" },
+    ]}
+  >
+    {#snippet leading()}
+      <div class="title">
+        <h2 id="agenda-heading" aria-live="polite">{heading}</h2>
+        <p>
+          {subheading}{#if view === "today"}, WIB{/if}
+        </p>
+      </div>
+    {/snippet}
+    <div class="controls">
+      {#if view === "today"}
+        <div class="strip" role="group" aria-label="Choose a day">
+          {#each week as day (day.date)}
+            <button
+              type="button"
+              aria-pressed={selected === day.date}
+              aria-current={day.date === today ? "date" : undefined}
+              aria-label={`${formatDay(day.date, { weekday: "long", day: "numeric", month: "long" })}, ${day.count} ${day.count === 1 ? "item" : "items"}${day.due ? ", includes a deadline" : ""}`}
+              disabled={!inRange(day.date)}
+              onclick={() => (selected = day.date)}
+            >
+              <span>{formatDay(day.date, { weekday: "narrow" })}</span>
+              <strong class="num"
+                >{formatDay(day.date, { day: "numeric" })}</strong
+              >
+              <i
+                class:has={day.count > 0}
+                class:due={day.due}
+                aria-hidden="true"
+              ></i>
+            </button>
+          {/each}
+        </div>
+      {/if}
+      <div class="step">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Previous ${view === "week" ? "week" : "day"}`}
+          disabled={!previousAvailable}
+          onclick={() => (selected = addDays(selected, -step))}
+          ><ChevronLeft size={18} aria-hidden="true" /></Button
+        >
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={view === "week"
+            ? monday === mondayOf(today)
+            : selected === today}
+          onclick={() => (selected = today)}
+          >{view === "week" ? "This week" : "Today"}</Button
+        >
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Next ${view === "week" ? "week" : "day"}`}
+          disabled={!nextAvailable}
+          onclick={() => (selected = addDays(selected, step))}
+          ><ChevronRight size={18} aria-hidden="true" /></Button
+        >
+      </div>
+    </div>
+
+    <TabPanel value="today" class="pt-1">
+      {#if view === "today"}
+        {#if unavailable}
+          <p class="note">
+            Your classes and deadlines appear here once MIA and Classroom
+            connect.
+          </p>
+        {:else if !inRange(selected)}
+          <p class="note">
+            This day is outside the range synced from Classroom.
+          </p>
+        {:else}
+          <DayAxis
+            {events}
+            date={selected}
+            {now}
+            {onselect}
+            label={`Schedule for ${subheading}`}
+          />
+        {/if}
+      {/if}
+    </TabPanel>
+    <TabPanel value="week" class="pt-1">
+      {#if view === "week"}
+        {#if unavailable}
+          <p class="note">
+            Your classes and deadlines appear here once MIA and Classroom
+            connect.
+          </p>
+        {:else if wide.current}
+          <WeekGrid
+            {events}
+            start={monday}
+            {now}
+            {onselect}
+            onday={(date) => {
+              selected = date;
+              view = "today";
+            }}
+          />
+        {:else}
+          <ol class="week-list">
+            {#each week as day (day.date)}
+              {@const dayEvents = events.filter(
+                (event) => event.date === day.date,
+              )}
+              <li class:current={day.date === today}>
+                <h3>
+                  <span>{formatDay(day.date, { weekday: "short" })}</span>
+                  <strong class="num"
+                    >{formatDay(day.date, { day: "numeric" })}</strong
                   >
-                    {#if view === "week"}<div
-                        class="day-heading"
-                        class:current={day === today}
-                      >
-                        <h3>
-                          {formatDay(day, { weekday: "short" })}<span
-                            >{formatDay(day, { day: "numeric" })}</span
-                          >
-                        </h3>
-                        {#if day === today}<span class="today-label">Today</span
-                          >{/if}
-                      </div>{/if}
-                    <div class="day-events">
-                      {#each dayEvents as event (event.id)}
+                </h3>
+                {#if dayEvents.length}
+                  <ul>
+                    {#each dayEvents as event (event.id)}
+                      <li>
                         <button
-                          class="event"
+                          type="button"
+                          class="row"
                           class:due={event.kind === "deadline"}
                           onclick={() => onselect(event)}
                         >
-                          <span class="event-time"
-                            >{event.time}{#if event.endTime}<span
-                                >– {event.endTime}</span
-                              >{/if}</span
+                          <time class="num"
+                            >{event.kind === "deadline"
+                              ? `Due ${event.time}`
+                              : event.time}</time
                           >
-                          <span class="event-body">
-                            <span class="event-title">{event.title}</span>
-                            <span class="event-meta"
-                              >{#if event.kind === "class" && event.location}<MapPin
-                                  size={12}
-                                  aria-hidden="true"
-                                />{event.location}{:else}{event.course}{/if}</span
+                          <span class="row-title">{event.title}</span>
+                          {#if event.kind === "class" && event.location}
+                            <span class="row-meta"
+                              ><MapPin
+                                size={12}
+                                aria-hidden="true"
+                              />{event.location}</span
                             >
-                          </span>
-                          <Badge tone={event.kind === "deadline" ? "info" : ""}
-                            >{event.kind === "class" ? "Class" : "Due"}</Badge
-                          >
+                          {:else}
+                            <span class="row-meta">{event.course}</span>
+                          {/if}
                         </button>
-                      {:else}<p class="empty">
-                          {#if view === "today"}<CalendarCheck2
-                              size={21}
-                              strokeWidth={1.4}
-                              aria-hidden="true"
-                            />{/if}
-                          {(firstDate && day < firstDate) ||
-                          (lastDate && day > lastDate)
-                            ? "Outside the synced range"
-                            : "No scheduled events"}
-                        </p>{/each}
-                    </div>
-                  </section>
-                {/each}
-              </div>
-            {/if}
-          {/if}
-        </TabPanel>
-      {/each}
-    </Tabs>
-  </div>
-</Card>
+                      </li>
+                    {/each}
+                  </ul>
+                {:else}
+                  <p class="empty">
+                    {inRange(day.date)
+                      ? "Nothing scheduled"
+                      : "Outside the synced range"}
+                  </p>
+                {/if}
+              </li>
+            {/each}
+          </ol>
+        {/if}
+      {/if}
+    </TabPanel>
+  </Tabs>
+</section>
 
 <style>
-  .agenda-header {
-    padding: 1.1rem 1.15rem;
+  .agenda {
+    min-width: 0;
   }
-  .section-title {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
+  .title {
+    display: grid;
+    gap: 0.125rem;
+    margin-inline-end: auto;
   }
   h2 {
-    font: 400 1.6rem/1.25 var(--display);
-    letter-spacing: -0.035em;
+    font-size: var(--text-3xl);
+    font-variation-settings: "opsz" 48;
   }
-  .section-title > span {
-    margin-left: auto;
+  .title p {
     color: var(--muted-foreground);
-    font: 0.72rem var(--font-code);
+    font-size: var(--text-sm);
   }
-  .navigation {
+  .controls {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-bottom: 0.4rem;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--border);
   }
-  .navigation > p {
-    font-weight: 600;
-    font-size: 0.8125rem;
-  }
-  .navigation-buttons {
-    display: flex;
-    align-items: center;
-    gap: 0.125rem;
-  }
-  .day {
+  .strip {
     display: grid;
-    grid-template-columns: 4.25rem minmax(0, 1fr);
-    border-top: 1px solid var(--border);
-    padding: 0.5rem 0;
-    gap: 0.5rem;
+    grid-template-columns: repeat(7, minmax(2.5rem, 1fr));
+    gap: var(--space-1);
+    flex: 1 1 20rem;
+    max-width: 26rem;
   }
-  .single-day {
-    grid-template-columns: minmax(0, 1fr);
-    padding-bottom: 0;
-  }
-  .day-heading {
-    padding-top: 0.375rem;
+  .strip button {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 0;
+    padding: var(--space-1) 0 var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: none;
     color: var(--muted-foreground);
+    font-size: var(--text-xs);
   }
-  h3 {
-    display: flex;
-    flex-direction: column;
-    font-size: 0.75rem;
-    font-weight: 500;
-    gap: 0.125rem;
+  .strip strong {
+    color: var(--foreground);
+    font-size: var(--text-md);
+    line-height: 1.3;
   }
-  h3 > span {
-    font-size: 1.25rem;
-    font-weight: 600;
+  .strip button:hover:not(:disabled):not([aria-pressed="true"]) {
+    background: var(--muted);
   }
-  .current {
+  .strip button[aria-current="date"] strong {
     color: var(--primary);
   }
-  .today-label {
-    font-size: 0.6875rem;
-    font-weight: 600;
+  .strip button[aria-pressed="true"] {
+    background: var(--primary);
+    color: var(--primary-foreground);
   }
-  .day-events {
-    min-width: 0;
-    display: grid;
-    gap: 0.375rem;
+  .strip button[aria-pressed="true"] strong {
+    color: var(--primary-foreground);
   }
-  .event {
-    width: 100%;
+  .strip button:disabled {
+    opacity: 0.45;
+  }
+  .strip i {
+    position: absolute;
+    bottom: 0.25rem;
+    width: 0.25rem;
+    height: 0.25rem;
+    border-radius: 50%;
+  }
+  .strip i.due {
+    width: 0.375rem;
+    height: 0.375rem;
+    background: var(--signal) !important;
+  }
+  .strip i.has {
+    background: currentColor;
+  }
+  .step {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    text-align: left;
-    border: 1px solid transparent;
-    border-inline-start: 3px solid var(--primary);
-    background: var(--accent-soft);
-    padding: 0.65rem 0.7rem;
-    border-radius: 0.6rem;
+    gap: var(--space-1);
+    margin-inline-start: auto;
   }
-  .event.due {
-    border-inline-start-color: var(--deadline-ink);
-    background: var(--deadline-surface);
-  }
-  .event:hover {
-    border-color: var(--control-border);
-  }
-  .event-time {
-    flex: 0 0 3.65rem;
-    border-inline-end: 1px solid var(--border);
-    font-size: 0.75rem;
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-  }
-  .event-time > span {
-    display: block;
+  .note {
+    margin-top: var(--space-6);
+    padding: var(--space-6);
+    border-radius: var(--radius-panel);
+    background: var(--muted);
     color: var(--muted-foreground);
-    font-size: 0.6875rem;
-    font-weight: 500;
+    text-align: center;
   }
-  .event-body {
-    flex: 1;
-    min-width: 0;
+  .week-list {
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    list-style: none;
   }
-  .event-title {
-    display: block;
-    font-size: 0.8125rem;
+  .week-list > li {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .week-list h3 {
+    display: grid;
+    align-content: start;
+    font: 500 var(--text-xs) / 1.2 var(--font-body);
+    letter-spacing: 0;
+    color: var(--muted-foreground);
+  }
+  .week-list h3 strong {
+    color: var(--foreground);
+    font: 600 var(--text-xl) / 1.1 var(--font-display);
+  }
+  .week-list > li.current h3,
+  .week-list > li.current h3 strong {
+    color: var(--primary);
+  }
+  .week-list ul {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 4.25rem minmax(0, 1fr);
+    column-gap: var(--space-2);
+    width: 100%;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--class-edge);
+    border-radius: var(--radius-control);
+    background: var(--class-tint);
+    color: var(--foreground);
+    text-align: start;
+    font-size: var(--text-sm);
+  }
+  .row time {
+    grid-row: span 2;
+    color: var(--class-ink);
+    font-weight: 700;
+  }
+  .row.due {
+    border-color: color-mix(in oklch, var(--deadline-ink), transparent 55%);
+    background: var(--deadline-tint);
+  }
+  .row.due time {
+    color: var(--deadline-ink);
+  }
+  .row-title {
     font-weight: 600;
     overflow-wrap: anywhere;
   }
-  .event-meta {
-    display: flex;
+  .row-meta {
+    display: inline-flex;
     align-items: center;
     gap: 0.25rem;
     color: var(--muted-foreground);
-    font-size: 0.75rem;
-    margin-top: 0.25rem;
-    overflow-wrap: anywhere;
+    font-size: var(--text-xs);
   }
   .empty {
-    padding: 0.625rem 0.5rem;
+    align-self: center;
     color: var(--muted-foreground);
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
   }
-  .single-day .empty {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.6rem;
-    padding: 1.45rem 0.5rem;
-    background: var(--background);
-    border-radius: 0.6rem;
-  }
-  @media (max-width: 480px) {
-    .agenda-header {
-      padding: 1rem;
+  @media (max-width: 40rem) {
+    h2 {
+      font-size: var(--text-2xl);
     }
-    .day:not(.single-day) {
-      grid-template-columns: 2.75rem minmax(0, 1fr);
-      gap: 0.25rem;
-    }
-    .event {
-      flex-wrap: wrap;
-      gap: 0.375rem;
-    }
-    .event-time {
+    .strip {
+      max-width: none;
       flex-basis: 100%;
-      display: flex;
-      gap: 0.25rem;
-      border-inline-end: 0;
     }
-    .event-time > span {
-      font-size: 0.75rem;
+    .step {
+      margin-inline-start: 0;
     }
   }
 </style>

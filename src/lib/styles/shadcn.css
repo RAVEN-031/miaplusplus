@@ -3,7 +3,7 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Bridge shadcn's semantic palette to the existing mia++ design tokens. */
+/* Bridge shadcn's semantic palette to the MIA++ colour roles in system.css. */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -11,7 +11,6 @@
   --color-card-foreground: var(--foreground);
   --color-popover: var(--surface);
   --color-popover-foreground: var(--foreground);
-  --color-brand: var(--brand);
   --color-action: var(--action);
   --color-action-foreground: var(--action-foreground);
   --color-primary: var(--primary);
@@ -20,14 +19,19 @@
   --color-secondary-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent-soft);
-  --color-accent-foreground: var(--primary);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--foreground);
+  --color-class-tint: var(--class-tint);
+  --color-class-ink: var(--class-ink);
+  --color-deadline-tint: var(--deadline-tint);
+  --color-deadline-ink: var(--deadline-ink);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--control-border);
   --color-ring: var(--primary);
   --font-sans: var(--font-body);
   --font-mono: var(--font-code);
+  --font-display: var(--font-display);
   --radius-sm: var(--radius-control);
   --radius-md: var(--radius-control);
   --radius-lg: var(--radius-panel);

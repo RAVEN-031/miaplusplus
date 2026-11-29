@@ -44,7 +44,7 @@
     ["Background", "--background"],
     ["Text", "--foreground"],
     ["Primary", "--primary"],
-    ["Bookmark", "--brand"],
+    ["Now line", "--signal"],
     ["Secondary text", "--muted-foreground"],
     ["Border", "--border"],
   ];
@@ -241,8 +241,10 @@
       <div class="foundation-details">
         <div>
           <h3>Typography</h3>
-          <p class="type-sample">Gloock</p>
-          <p class="type-body">Inter for controls and body text</p>
+          <p class="type-sample">Bricolage Grotesque</p>
+          <p class="type-body">
+            Atkinson Hyperlegible Next for controls and body text
+          </p>
           <code>System mono for values</code>
         </div>
         <div>
@@ -258,7 +260,7 @@
         <div>
           <h3>Shape</h3>
           <p class="shape-sample">
-            <span>8px controls</span><span>16px panels</span>
+            <span>8px controls</span><span>14px panels</span>
           </p>
         </div>
       </div>

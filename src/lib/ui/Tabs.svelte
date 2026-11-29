@@ -52,23 +52,29 @@
     min-height: 0;
     height: auto;
     background: var(--muted);
-    border: 1px solid var(--border);
-    border-radius: 0.6rem;
-    padding: 0.15rem;
-    gap: 0.15rem;
+    border-radius: var(--radius-control);
+    padding: 0.1875rem;
+    gap: 0.125rem;
   }
   .tab-bar :global([role="tab"]) {
     height: auto;
-    min-height: 1.9rem;
-    padding: 0.25rem 0.7rem;
-    border-radius: 0.42rem;
-    font-size: 0.78rem;
+    min-height: 2rem;
+    padding: 0.25rem 0.875rem;
+    border: 0;
+    border-radius: 0.375rem;
+    font-size: var(--text-sm);
+    font-weight: 600;
     color: var(--muted-foreground);
+  }
+  .tab-bar :global([role="tab"]:hover:not([aria-selected="true"])) {
+    color: var(--foreground);
   }
   .tab-bar :global([role="tab"][aria-selected="true"]) {
     background: var(--surface);
-    color: var(--primary);
-    box-shadow: 0 1px 3px rgb(22 45 28 / 12%);
+    color: var(--foreground);
+    box-shadow:
+      0 0 0 1px var(--border),
+      0 1px 2px oklch(0.25 0.03 262 / 8%);
   }
   @media (pointer: coarse) {
     .tab-bar :global([role="tab"]) {

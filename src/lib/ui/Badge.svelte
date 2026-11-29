@@ -16,8 +16,8 @@
   {...rest}
   variant={tone === "danger" ? "destructive" : "outline"}
   class={cn(
-    "badge h-auto whitespace-normal rounded-md px-2 py-1 font-sans text-xs font-normal",
-    tone === "info" && "border-transparent bg-accent text-primary",
+    "badge h-auto whitespace-normal rounded-md px-2 py-0.5 font-sans text-xs font-semibold",
+    tone === "info" && "border-transparent bg-class-tint text-class-ink",
     className,
   )}>{@render children?.()}</ShadcnBadge
 >

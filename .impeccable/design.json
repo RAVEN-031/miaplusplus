@@ -1,0 +1,742 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-28T16:14:54.694Z",
+  "title": "Design System: MIA++",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "cssVar": "--background",
+        "canonical": "oklch(0.975 0.005 255)",
+        "dark": "oklch(0.2 0.018 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.004 255)",
+          "oklch(0.27 0.004 255)",
+          "oklch(0.39 0.007 255)",
+          "oklch(0.51 0.009 255)",
+          "oklch(0.63 0.008 255)",
+          "oklch(0.75 0.006 255)",
+          "oklch(0.86 0.004 255)",
+          "oklch(0.95 0.004 255)"
+        ]
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Sheet",
+        "cssVar": "--surface",
+        "canonical": "oklch(0.995 0.002 255)",
+        "dark": "oklch(0.235 0.02 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.004 255)",
+          "oklch(0.27 0.004 255)",
+          "oklch(0.39 0.007 255)",
+          "oklch(0.51 0.009 255)",
+          "oklch(0.63 0.008 255)",
+          "oklch(0.75 0.006 255)",
+          "oklch(0.86 0.004 255)",
+          "oklch(0.95 0.004 255)"
+        ]
+      },
+      "mist": {
+        "role": "neutral",
+        "displayName": "Mist",
+        "cssVar": "--muted",
+        "canonical": "oklch(0.945 0.01 258)",
+        "dark": "oklch(0.28 0.022 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.004 258)",
+          "oklch(0.27 0.005 258)",
+          "oklch(0.39 0.008 258)",
+          "oklch(0.51 0.011 258)",
+          "oklch(0.63 0.010 258)",
+          "oklch(0.75 0.007 258)",
+          "oklch(0.86 0.005 258)",
+          "oklch(0.95 0.004 258)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "cssVar": "--foreground",
+        "canonical": "oklch(0.25 0.03 262)",
+        "dark": "oklch(0.95 0.008 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.006 262)",
+          "oklch(0.27 0.013 262)",
+          "oklch(0.39 0.020 262)",
+          "oklch(0.51 0.028 262)",
+          "oklch(0.63 0.025 262)",
+          "oklch(0.75 0.018 262)",
+          "oklch(0.86 0.011 262)",
+          "oklch(0.95 0.006 262)"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Ink Muted",
+        "cssVar": "--muted-foreground",
+        "canonical": "oklch(0.47 0.03 260)",
+        "dark": "oklch(0.77 0.02 258)",
+        "tonalRamp": [
+          "oklch(0.15 0.006 260)",
+          "oklch(0.27 0.013 260)",
+          "oklch(0.39 0.020 260)",
+          "oklch(0.51 0.028 260)",
+          "oklch(0.63 0.025 260)",
+          "oklch(0.75 0.018 260)",
+          "oklch(0.86 0.011 260)",
+          "oklch(0.95 0.006 260)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "cssVar": "--border",
+        "canonical": "oklch(0.9 0.012 258)",
+        "dark": "oklch(0.33 0.022 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.004 258)",
+          "oklch(0.27 0.007 258)",
+          "oklch(0.39 0.010 258)",
+          "oklch(0.51 0.014 258)",
+          "oklch(0.63 0.013 258)",
+          "oklch(0.75 0.009 258)",
+          "oklch(0.86 0.006 258)",
+          "oklch(0.95 0.004 258)"
+        ]
+      },
+      "control-edge": {
+        "role": "neutral",
+        "displayName": "Control Edge",
+        "cssVar": "--control-border",
+        "canonical": "oklch(0.6 0.025 258)",
+        "dark": "oklch(0.6 0.025 258)",
+        "tonalRamp": [
+          "oklch(0.15 0.005 258)",
+          "oklch(0.27 0.011 258)",
+          "oklch(0.39 0.017 258)",
+          "oklch(0.51 0.023 258)",
+          "oklch(0.63 0.021 258)",
+          "oklch(0.75 0.015 258)",
+          "oklch(0.86 0.010 258)",
+          "oklch(0.95 0.005 258)"
+        ]
+      },
+      "sukolilo-blue": {
+        "role": "primary",
+        "displayName": "Sukolilo Blue",
+        "cssVar": "--primary / --action",
+        "canonical": "oklch(0.47 0.15 262)",
+        "dark": "oklch(0.79 0.11 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.030 262)",
+          "oklch(0.27 0.066 262)",
+          "oklch(0.39 0.102 262)",
+          "oklch(0.51 0.138 262)",
+          "oklch(0.63 0.126 262)",
+          "oklch(0.75 0.090 262)",
+          "oklch(0.86 0.057 262)",
+          "oklch(0.95 0.030 262)"
+        ]
+      },
+      "on-blue": {
+        "role": "primary",
+        "displayName": "On Blue",
+        "cssVar": "--primary-foreground",
+        "canonical": "oklch(0.99 0.004 255)",
+        "dark": "oklch(0.2 0.03 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.004 255)",
+          "oklch(0.27 0.004 255)",
+          "oklch(0.39 0.007 255)",
+          "oklch(0.51 0.009 255)",
+          "oklch(0.63 0.008 255)",
+          "oklch(0.75 0.006 255)",
+          "oklch(0.86 0.004 255)",
+          "oklch(0.95 0.004 255)"
+        ]
+      },
+      "navy-deep": {
+        "role": "primary",
+        "displayName": "Navy Deep",
+        "cssVar": "--primary-deep",
+        "canonical": "oklch(0.3 0.09 264)",
+        "dark": "oklch(0.16 0.03 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.018 264)",
+          "oklch(0.27 0.040 264)",
+          "oklch(0.39 0.061 264)",
+          "oklch(0.51 0.083 264)",
+          "oklch(0.63 0.076 264)",
+          "oklch(0.75 0.054 264)",
+          "oklch(0.86 0.034 264)",
+          "oklch(0.95 0.018 264)"
+        ]
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Danger",
+        "cssVar": "--destructive",
+        "canonical": "oklch(0.52 0.18 27)",
+        "dark": "oklch(0.77 0.13 27)",
+        "tonalRamp": [
+          "oklch(0.15 0.036 27)",
+          "oklch(0.27 0.079 27)",
+          "oklch(0.39 0.122 27)",
+          "oklch(0.51 0.166 27)",
+          "oklch(0.63 0.151 27)",
+          "oklch(0.75 0.108 27)",
+          "oklch(0.86 0.068 27)",
+          "oklch(0.95 0.036 27)"
+        ]
+      },
+      "class-tint": {
+        "role": "secondary",
+        "displayName": "Class Tint",
+        "cssVar": "--class-tint",
+        "canonical": "oklch(0.93 0.04 258)",
+        "dark": "oklch(0.32 0.06 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.024 258)",
+          "oklch(0.27 0.053 258)",
+          "oklch(0.39 0.082 258)",
+          "oklch(0.51 0.110 258)",
+          "oklch(0.63 0.101 258)",
+          "oklch(0.75 0.072 258)",
+          "oklch(0.86 0.046 258)",
+          "oklch(0.95 0.024 258)"
+        ]
+      },
+      "class-ink": {
+        "role": "secondary",
+        "displayName": "Class Ink",
+        "cssVar": "--class-ink",
+        "canonical": "oklch(0.4 0.14 262)",
+        "dark": "oklch(0.89 0.06 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.028 262)",
+          "oklch(0.27 0.062 262)",
+          "oklch(0.39 0.095 262)",
+          "oklch(0.51 0.129 262)",
+          "oklch(0.63 0.118 262)",
+          "oklch(0.75 0.084 262)",
+          "oklch(0.86 0.053 262)",
+          "oklch(0.95 0.028 262)"
+        ]
+      },
+      "class-edge": {
+        "role": "secondary",
+        "displayName": "Class Edge",
+        "cssVar": "--class-edge",
+        "canonical": "oklch(0.55 0.15 262)",
+        "dark": "oklch(0.7 0.12 258)",
+        "tonalRamp": [
+          "oklch(0.15 0.030 262)",
+          "oklch(0.27 0.066 262)",
+          "oklch(0.39 0.102 262)",
+          "oklch(0.51 0.138 262)",
+          "oklch(0.63 0.126 262)",
+          "oklch(0.75 0.090 262)",
+          "oklch(0.86 0.057 262)",
+          "oklch(0.95 0.030 262)"
+        ]
+      },
+      "deadline-tint": {
+        "role": "tertiary",
+        "displayName": "Deadline Tint",
+        "cssVar": "--deadline-tint",
+        "canonical": "oklch(0.95 0.05 78)",
+        "dark": "oklch(0.31 0.05 65)",
+        "tonalRamp": [
+          "oklch(0.15 0.024 78)",
+          "oklch(0.27 0.053 78)",
+          "oklch(0.39 0.082 78)",
+          "oklch(0.51 0.110 78)",
+          "oklch(0.63 0.101 78)",
+          "oklch(0.75 0.072 78)",
+          "oklch(0.86 0.046 78)",
+          "oklch(0.95 0.024 78)"
+        ]
+      },
+      "deadline-ink": {
+        "role": "tertiary",
+        "displayName": "Deadline Ink",
+        "cssVar": "--deadline-ink",
+        "canonical": "oklch(0.46 0.11 55)",
+        "dark": "oklch(0.87 0.09 78)",
+        "tonalRamp": [
+          "oklch(0.15 0.022 55)",
+          "oklch(0.27 0.048 55)",
+          "oklch(0.39 0.075 55)",
+          "oklch(0.51 0.101 55)",
+          "oklch(0.63 0.092 55)",
+          "oklch(0.75 0.066 55)",
+          "oklch(0.86 0.042 55)",
+          "oklch(0.95 0.022 55)"
+        ]
+      },
+      "now-amber": {
+        "role": "tertiary",
+        "displayName": "Now Amber",
+        "cssVar": "--signal",
+        "canonical": "oklch(0.64 0.17 48)",
+        "dark": "oklch(0.8 0.15 70)",
+        "tonalRamp": [
+          "oklch(0.15 0.034 48)",
+          "oklch(0.27 0.075 48)",
+          "oklch(0.39 0.116 48)",
+          "oklch(0.51 0.156 48)",
+          "oklch(0.63 0.143 48)",
+          "oklch(0.75 0.102 48)",
+          "oklch(0.86 0.065 48)",
+          "oklch(0.95 0.034 48)"
+        ]
+      },
+      "on-amber": {
+        "role": "tertiary",
+        "displayName": "On Amber",
+        "cssVar": "--signal-ink",
+        "canonical": "oklch(0.2 0.03 50)",
+        "dark": "oklch(0.21 0.03 60)",
+        "tonalRamp": [
+          "oklch(0.15 0.006 50)",
+          "oklch(0.27 0.013 50)",
+          "oklch(0.39 0.020 50)",
+          "oklch(0.51 0.028 50)",
+          "oklch(0.63 0.025 50)",
+          "oklch(0.75 0.018 50)",
+          "oklch(0.86 0.011 50)",
+          "oklch(0.95 0.006 50)"
+        ]
+      },
+      "rail": {
+        "role": "neutral",
+        "displayName": "Navy Rail",
+        "cssVar": "--rail",
+        "canonical": "oklch(0.3 0.09 264)",
+        "dark": "oklch(0.16 0.025 262)",
+        "tonalRamp": [
+          "oklch(0.15 0.018 264)",
+          "oklch(0.27 0.040 264)",
+          "oklch(0.39 0.061 264)",
+          "oklch(0.51 0.083 264)",
+          "oklch(0.63 0.076 264)",
+          "oklch(0.75 0.054 264)",
+          "oklch(0.86 0.034 264)",
+          "oklch(0.95 0.018 264)"
+        ]
+      },
+      "rail-ink": {
+        "role": "neutral",
+        "displayName": "Rail Ink",
+        "cssVar": "--rail-ink",
+        "canonical": "oklch(0.97 0.01 255)",
+        "dark": "oklch(0.95 0.008 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.004 255)",
+          "oklch(0.27 0.004 255)",
+          "oklch(0.39 0.007 255)",
+          "oklch(0.51 0.009 255)",
+          "oklch(0.63 0.008 255)",
+          "oklch(0.75 0.006 255)",
+          "oklch(0.86 0.004 255)",
+          "oklch(0.95 0.004 255)"
+        ]
+      },
+      "rail-muted": {
+        "role": "neutral",
+        "displayName": "Rail Muted",
+        "cssVar": "--rail-muted",
+        "canonical": "oklch(0.83 0.04 258)",
+        "dark": "oklch(0.76 0.02 258)",
+        "tonalRamp": [
+          "oklch(0.15 0.008 258)",
+          "oklch(0.27 0.018 258)",
+          "oklch(0.39 0.027 258)",
+          "oklch(0.51 0.037 258)",
+          "oklch(0.63 0.034 258)",
+          "oklch(0.75 0.024 258)",
+          "oklch(0.86 0.015 258)",
+          "oklch(0.95 0.008 258)"
+        ]
+      },
+      "rail-line": {
+        "role": "neutral",
+        "displayName": "Rail Line",
+        "cssVar": "--rail-line",
+        "canonical": "oklch(0.42 0.08 264)",
+        "dark": "oklch(0.3 0.025 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.016 264)",
+          "oklch(0.27 0.035 264)",
+          "oklch(0.39 0.054 264)",
+          "oklch(0.51 0.074 264)",
+          "oklch(0.63 0.067 264)",
+          "oklch(0.75 0.048 264)",
+          "oklch(0.86 0.030 264)",
+          "oklch(0.95 0.016 264)"
+        ]
+      },
+      "rail-active": {
+        "role": "neutral",
+        "displayName": "Rail Active",
+        "cssVar": "--rail-active",
+        "canonical": "oklch(0.93 0.04 258)",
+        "dark": "oklch(0.32 0.06 260)",
+        "tonalRamp": [
+          "oklch(0.15 0.008 258)",
+          "oklch(0.27 0.018 258)",
+          "oklch(0.39 0.027 258)",
+          "oklch(0.51 0.037 258)",
+          "oklch(0.63 0.034 258)",
+          "oklch(0.75 0.024 258)",
+          "oklch(0.86 0.015 258)",
+          "oklch(0.95 0.008 258)"
+        ]
+      },
+      "rail-active-ink": {
+        "role": "neutral",
+        "displayName": "Rail Active Ink",
+        "cssVar": "--rail-active-ink",
+        "canonical": "oklch(0.27 0.09 264)",
+        "dark": "oklch(0.95 0.02 255)",
+        "tonalRamp": [
+          "oklch(0.15 0.018 264)",
+          "oklch(0.27 0.040 264)",
+          "oklch(0.39 0.061 264)",
+          "oklch(0.51 0.083 264)",
+          "oklch(0.63 0.076 264)",
+          "oklch(0.75 0.054 264)",
+          "oklch(0.86 0.034 264)",
+          "oklch(0.95 0.018 264)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Sign-in headline only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Agenda date heading and default page h1."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Side-column section headings and the dashboard page heading."
+      },
+      "title-sm": {
+        "displayName": "Title small",
+        "purpose": "h3 sub-sections such as SKEM."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "MIA++ beside the app icon."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running copy."
+      },
+      "body-sm": {
+        "displayName": "Body small",
+        "purpose": "Course names, captions, labels in definition lists."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Sentence-case group headings inside panels, tabs, rail items."
+      },
+      "time": {
+        "displayName": "Time",
+        "purpose": "Every clock time, hour label, due time and the now label; tabular figures."
+      }
+    },
+    "themes": {
+      "source": "src/lib/styles/system.css",
+      "modes": [
+        "light (:root)",
+        "dark (:root[data-theme=dark])",
+        "high contrast (@media prefers-contrast: more)",
+        "forced colours (@media forced-colors: active, system colours)"
+      ],
+      "highContrastOverrides": {
+        "light": {
+          "--border": "oklch(0.55 0.02 258)",
+          "--control-border": "oklch(0.4 0.02 258)",
+          "--muted-foreground": "oklch(0.36 0.02 260)",
+          "--class-edge": "oklch(0.42 0.15 262)"
+        },
+        "dark": {
+          "--border": "oklch(0.72 0.02 258)",
+          "--control-border": "oklch(0.8 0.02 258)",
+          "--muted-foreground": "oklch(0.9 0.01 258)",
+          "--class-edge": "oklch(0.82 0.1 258)"
+        }
+      },
+      "verifier": "node scripts/check-design-tokens.mjs (text >= 4.5:1, boundaries >= 3:1)"
+    },
+    "shadows": [
+      {
+        "name": "shadow-overlay",
+        "value": "0 1px 2px oklch(0.25 0.03 262 / 8%), 0 16px 48px oklch(0.25 0.03 262 / 18%)",
+        "dark": "0 1px 2px oklch(0 0 0 / 30%), 0 16px 48px oklch(0 0 0 / 45%)",
+        "purpose": "Dialogs and popovers only."
+      },
+      {
+        "name": "segment-selected",
+        "value": "0 0 0 1px var(--border), 0 1px 2px oklch(0.25 0.03 262 / 8%)",
+        "purpose": "Selected item of a segmented control."
+      },
+      {
+        "name": "class-live",
+        "value": "0 2px 8px oklch(0.47 0.15 262 / 14%)",
+        "purpose": "The class happening now, with a 2px class edge on Sheet."
+      },
+      {
+        "name": "scrim",
+        "value": "oklch(0.2 0.03 262 / 55%)",
+        "purpose": "Solid dialog overlay background."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The single easing curve for all transitions."
+      },
+      {
+        "name": "dur-fast",
+        "value": "120ms",
+        "purpose": "Colour, background and border changes on controls and links."
+      },
+      {
+        "name": "dur",
+        "value": "200ms",
+        "purpose": "Default state transitions."
+      },
+      {
+        "name": "dur-slow",
+        "value": "320ms",
+        "purpose": "Now line and elapsed-hours wash moving down the axis."
+      },
+      {
+        "name": "spin",
+        "value": "900ms linear infinite",
+        "purpose": "Refresh and loading spinners."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "transition: none; animation: none",
+        "purpose": "prefers-reduced-motion removes all motion."
+      }
+    ],
+    "axis": [
+      {
+        "name": "hour",
+        "value": "4rem",
+        "purpose": "Default hour height on the Day axis."
+      },
+      {
+        "name": "hour-dashboard",
+        "value": "3.5rem",
+        "purpose": "Hour height inside the dashboard panel and under 40rem."
+      },
+      {
+        "name": "hour-week",
+        "value": "3.25rem",
+        "purpose": "Week grid and the sign-in preview."
+      },
+      {
+        "name": "gutter",
+        "value": "3.25rem",
+        "purpose": "Hour label gutter (2.75rem under 40rem and in Week)."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "axis-compact",
+        "value": "40rem",
+        "purpose": "Tighter axis gutter and block padding below."
+      },
+      {
+        "name": "phone",
+        "value": "48rem",
+        "purpose": "Rail becomes a bottom tab bar below; Account moves to the header."
+      },
+      {
+        "name": "login-stack",
+        "value": "56rem",
+        "purpose": "Sign-in columns stack below."
+      },
+      {
+        "name": "single-column",
+        "value": "64rem",
+        "purpose": "Side column moves under the agenda below."
+      },
+      {
+        "name": "full-rail",
+        "value": "80rem",
+        "purpose": "240px labelled rail at and above; 88px icon rail below."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action per view.",
+      "html": "<button class=\"ds-btn-primary\">Sign in with myITS</button>",
+      "css": ".ds-btn-primary{min-height:40px;padding:10px 16px;border:0;border-radius:var(--radius-control,8px);background:var(--primary,oklch(0.47 0.15 262));color:var(--primary-foreground,oklch(0.99 0.004 255));font:600 0.875rem/1.3 var(--font-body,'Atkinson Hyperlegible Next',system-ui,sans-serif);cursor:pointer;transition:background-color 120ms cubic-bezier(0.16,1,0.3,1)}.ds-btn-primary:hover{background:color-mix(in oklch,var(--primary,oklch(0.47 0.15 262)),black 12%)}.ds-btn-primary:focus-visible{outline:2px solid var(--primary,oklch(0.47 0.15 262));outline-offset:3px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Quiet actions such as Today or Leave sample.",
+      "html": "<button class=\"ds-btn-secondary\">Today</button>",
+      "css": ".ds-btn-secondary{min-height:40px;padding:10px 16px;border:1px solid var(--control-border,oklch(0.6 0.025 258));border-radius:var(--radius-control,8px);background:var(--surface,oklch(0.995 0.002 255));color:var(--foreground,oklch(0.25 0.03 262));font:600 0.875rem/1.3 var(--font-body,'Atkinson Hyperlegible Next',system-ui,sans-serif);cursor:pointer;transition:background-color 120ms cubic-bezier(0.16,1,0.3,1)}.ds-btn-secondary:hover{background:var(--muted,oklch(0.945 0.01 258))}.ds-btn-secondary:focus-visible{outline:2px solid var(--primary,oklch(0.47 0.15 262));outline-offset:3px}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "text-field",
+      "description": "Single-line input on Paper with a 3:1 edge.",
+      "html": "<input class=\"ds-input\" placeholder=\"Search courses\">",
+      "css": ".ds-input{min-height:44px;padding:10px 12px;border:1px solid var(--control-border,oklch(0.6 0.025 258));border-radius:var(--radius-control,8px);background:var(--background,oklch(0.975 0.005 255));color:var(--foreground,oklch(0.25 0.03 262));font:400 0.875rem/1.5 var(--font-body,'Atkinson Hyperlegible Next',system-ui,sans-serif)}.ds-input:focus-visible{outline:2px solid var(--primary,oklch(0.47 0.15 262));outline-offset:3px}"
+    },
+    {
+      "name": "Day / Week Segmented Control",
+      "kind": "chip",
+      "refersTo": "segmented-control",
+      "description": "Mist track with a Sheet selected segment.",
+      "html": "<div class=\"ds-seg\" role=\"tablist\"><button class=\"ds-seg-item\" aria-selected=\"true\">Day</button><button class=\"ds-seg-item\" aria-selected=\"false\">Week</button></div>",
+      "css": ".ds-seg{display:inline-flex;gap:2px;padding:3px;border-radius:var(--radius-control,8px);background:var(--muted,oklch(0.945 0.01 258))}.ds-seg-item{min-height:32px;padding:4px 14px;border:0;border-radius:6px;background:none;color:var(--muted-foreground,oklch(0.47 0.03 260));font:600 0.875rem/1.3 var(--font-body,'Atkinson Hyperlegible Next',system-ui,sans-serif);cursor:pointer}.ds-seg-item:hover{color:var(--foreground,oklch(0.25 0.03 262))}.ds-seg-item[aria-selected=true]{background:var(--surface,oklch(0.995 0.002 255));color:var(--foreground,oklch(0.25 0.03 262));box-shadow:0 0 0 1px var(--border,oklch(0.9 0.012 258)),0 1px 2px oklch(0.25 0.03 262 / 8%)}.ds-seg-item:focus-visible{outline:2px solid var(--primary,oklch(0.47 0.15 262));outline-offset:3px}"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Sheet on Paper, hairline, 14px radius, no shadow.",
+      "html": "<section class=\"ds-panel\"><h2 class=\"ds-panel-title\">Record</h2><p class=\"ds-panel-row\"><span>IPK</span><strong>3.65</strong></p></section>",
+      "css": ".ds-panel{padding:24px;border:1px solid var(--border,oklch(0.9 0.012 258));border-radius:var(--radius-panel,14px);background:var(--surface,oklch(0.995 0.002 255));color:var(--foreground,oklch(0.25 0.03 262));font-family:var(--font-body,'Atkinson Hyperlegible Next',system-ui,sans-serif)}.ds-panel-title{margin:0 0 12px;font:600 1.375rem/1.15 var(--font-display,'Bricolage Grotesque',system-ui,sans-serif);letter-spacing:-0.02em}.ds-panel-row{display:flex;justify-content:space-between;margin:0;padding:8px 0;font-variant-numeric:tabular-nums}.ds-panel-row span{color:var(--muted-foreground,oklch(0.47 0.03 260));font-size:0.875rem}"
+    },
+    {
+      "name": "Class Block",
+      "kind": "custom",
+      "refersTo": "class-block",
+      "description": "A class on the hour axis: pale blue fill, full blue edge.",
+      "html": "<button class=\"ds-class\"><span class=\"ds-class-title\">Kecerdasan Buatan</span><span class=\"ds-class-meta\"><time>13:00–15:30</time><span>IF-103</span></span></button>",
+      "css": ".ds-class{display:flex;flex-direction:column;gap:4px;width:260px;height:120px;padding:8px 12px;border:1px solid var(--class-edge,oklch(0.55 0.15 262));border-radius:var(--radius-control,8px);background:var(--class-tint,oklch(0.93 0.04 258));color:var(--class-ink,oklch(0.4 0.14 262));text-align:start;font-family:var(--font-body,'Atkinson Hyperlegible Next',system-ui,sans-serif);cursor:pointer}.ds-class:hover{background:color-mix(in oklch,var(--class-tint,oklch(0.93 0.04 258)),var(--class-edge,oklch(0.55 0.15 262)) 14%)}.ds-class:focus-visible{outline:2px solid var(--primary,oklch(0.47 0.15 262));outline-offset:3px}.ds-class-title{font-weight:700;font-size:0.875rem;line-height:1.25;color:var(--foreground,oklch(0.25 0.03 262))}.ds-class-meta{display:flex;gap:12px;font-size:0.8125rem;font-weight:600;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Deadline Pin",
+      "kind": "custom",
+      "refersTo": "deadline-pin",
+      "description": "An assignment pinned at its due minute on the axis.",
+      "html": "<button class=\"ds-pin\"><time>Due 12:00</time><span>Usability study proposal</span></button>",
+      "css": ".ds-pin{display:grid;width:220px;padding:4px 8px;border:1px solid color-mix(in oklch,var(--deadline-ink,oklch(0.46 0.11 55)),transparent 55%);border-radius:var(--radius-control,8px);background:var(--deadline-tint,oklch(0.95 0.05 78));color:var(--deadline-ink,oklch(0.46 0.11 55));text-align:start;font:0.8125rem/1.4 var(--font-body,'Atkinson Hyperlegible Next',system-ui,sans-serif);cursor:pointer}.ds-pin:hover{border-color:var(--deadline-ink,oklch(0.46 0.11 55))}.ds-pin:focus-visible{outline:2px solid var(--primary,oklch(0.47 0.15 262));outline-offset:3px}.ds-pin time{font-weight:700;font-variant-numeric:tabular-nums}.ds-pin span{color:var(--foreground,oklch(0.25 0.03 262));font-weight:600}"
+    },
+    {
+      "name": "Now Line",
+      "kind": "custom",
+      "refersTo": "now-label",
+      "description": "Burnt-amber live time marker crossing the axis.",
+      "html": "<div class=\"ds-now\"><span>10:40</span></div>",
+      "css": ".ds-now{position:relative;width:320px;height:0;margin:16px 0 16px 52px;border-top:2px solid var(--signal,oklch(0.64 0.17 48))}.ds-now::before{content:'';position:absolute;left:-5px;top:-6.5px;width:11px;height:11px;border-radius:50%;background:var(--signal,oklch(0.64 0.17 48))}.ds-now span{position:absolute;left:-52px;top:-10px;padding:0 4px;border-radius:4px;background:var(--signal,oklch(0.64 0.17 48));color:var(--signal-ink,oklch(0.2 0.03 50));font:700 0.8125rem/1.3rem var(--font-body,'Atkinson Hyperlegible Next',system-ui,sans-serif);font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Navigation Rail",
+      "kind": "nav",
+      "refersTo": "rail",
+      "description": "Navy shell field with a pale blue active pill.",
+      "html": "<nav class=\"ds-rail\"><span class=\"ds-rail-mark\">MIA<span>++</span></span><a class=\"ds-rail-item\" aria-current=\"page\" href=\"#\">Today</a><a class=\"ds-rail-item\" href=\"#\">Week</a><a class=\"ds-rail-item\" href=\"#\">Due</a></nav>",
+      "css": ".ds-rail{display:grid;gap:4px;width:240px;padding:24px 12px;background:var(--rail,oklch(0.3 0.09 264));color:var(--rail-ink,oklch(0.97 0.01 255));font-family:var(--font-body,'Atkinson Hyperlegible Next',system-ui,sans-serif)}.ds-rail-mark{margin:0 8px 24px;font:700 1.25rem/1 var(--font-display,'Bricolage Grotesque',system-ui,sans-serif);letter-spacing:-0.03em}.ds-rail-mark span{color:var(--rail-muted,oklch(0.83 0.04 258))}.ds-rail-item{display:flex;align-items:center;min-height:44px;padding:8px 12px;border-radius:var(--radius-control,8px);color:var(--rail-muted,oklch(0.83 0.04 258));font-size:0.875rem;font-weight:600;text-decoration:none}.ds-rail-item:hover:not([aria-current]){background:var(--rail-line,oklch(0.42 0.08 264));color:var(--rail-ink,oklch(0.97 0.01 255))}.ds-rail-item[aria-current]{background:var(--rail-active,oklch(0.93 0.04 258));color:var(--rail-active-ink,oklch(0.27 0.09 264))}.ds-rail-item:focus-visible{outline:2px solid var(--rail-ink,oklch(0.97 0.01 255));outline-offset:3px}"
+    },
+    {
+      "name": "Info Badge",
+      "kind": "chip",
+      "refersTo": "badge-info",
+      "description": "Sentence-case status tag in the class family.",
+      "html": "<span class=\"ds-badge\">Connected</span>",
+      "css": ".ds-badge{display:inline-flex;padding:2px 8px;border-radius:var(--radius-control,8px);background:var(--class-tint,oklch(0.93 0.04 258));color:var(--class-ink,oklch(0.4 0.14 262));font:600 0.8125rem/1.4 var(--font-body,'Atkinson Hyperlegible Next',system-ui,sans-serif)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Day, Drawn to Scale",
+    "overview": "MIA++ is a student's timetable laid out as a measured drawing. Today's classes sit on a vertical hour axis at their real start and length; deadlines are pinned at their due minute; a burnt-amber now line crosses the axis and the hours above it are washed grey. Everything else on the screen (date heading, week strip, Due soon, Record, Services) is quieter than that axis and exists to explain it. The axis is the signature, and it reappears wherever the product needs to show itself, including the sign-in screen, where a live sample axis stands in for any marketing image.\n\nThe world is a cool, blue-tinted paper (hue about 258 in OKLCH) with one saturated \"Sukolilo blue\" for classes, actions, focus and the current date, and one warm family, amber, that means only \"due\" or \"now\". A deep navy rail on the left is the shell's single committed field of colour. Surfaces are separated by tone and hairlines, not shadows. Type is two voices: Bricolage Grotesque, a characterful grotesque with optical sizes, for headings and the wordmark; Atkinson Hyperlegible Next, built for low-vision legibility, for everything a student reads at a glance, with tabular figures for every time.\n\nDensity is calm-practical: a laptop-at-a-lecture-hall glance must answer \"what's next, where, what's due\" in about a second, so labels are sentence case, meta is short, and nothing decorative competes with the axis.",
+    "keyCharacteristics": [
+      "A proportional hour axis (one hour = 3.25 to 4rem) is the primary layout device for any single day.",
+      "Cool blue-grey paper, one blue, one amber family, one navy rail.",
+      "Tone-separated flat surfaces; shadows only for overlays and two small state cues.",
+      "Bricolage for headings only; Atkinson with tabular figures for all interface text.",
+      "Light, dark, high-contrast and forced-colours themes are all first-class and contrast-verified."
+    ],
+    "rules": [
+      {
+        "name": "The One Blue Rule",
+        "body": "Sukolilo blue marks a class, an action, focus or \"today\". It is never used as decoration, as a heading colour or as a background wash outside the class family.",
+        "section": "colors"
+      },
+      {
+        "name": "The Amber Means Due Rule",
+        "body": "Amber tint and ink appear only on deadlines. The burnt-amber signal appears only on the now line, due dots and the attention dot. If something is warm, a student should be able to read it as \"due\" or \"now\".",
+        "section": "colors"
+      },
+      {
+        "name": "The One Field Rule",
+        "body": "Navy is the shell's single committed colour field: the rail on the dashboard and the preview panel on sign-in. Content areas stay on Paper and Sheet.",
+        "section": "colors"
+      },
+      {
+        "name": "The Every-Theme Rule",
+        "body": "A new colour role is not done until it has a light value, a dark value, a `prefers-contrast: more` override where it draws a boundary, a forced-colours system-colour mapping, and a passing run of `scripts/check-design-tokens.mjs`.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Voices Rule",
+        "body": "Bricolage is for headings and the wordmark only. Small group headings inside a panel switch to Atkinson Label, never a smaller Bricolage.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Time Rule",
+        "body": "Every time and every number (hours, IPK, SKS) uses tabular figures (`time` and `.num` set `font-variant-numeric: tabular-nums`), so columns of times align.",
+        "section": "typography"
+      },
+      {
+        "name": "The Sentence Case Rule",
+        "body": "No uppercase labels, no letter-spaced eyebrows above headings, no middle-dot meta strings. Meta is a short sentence or a pair of separate spans spaced by a gap.",
+        "section": "typography"
+      },
+      {
+        "name": "The Drawn-to-Scale Rule",
+        "body": "A single day is shown on a proportional hour axis: class blocks are positioned and sized by real start and duration (`top = hour × start`, `height = hour × span`), overlapping classes split into lanes, deadlines pin at their due minute in a right-hand column (min 8.5rem or 34%), and the now line sits at the true current minute. Never render a day as equal-height list cards.",
+        "section": "layout"
+      },
+      {
+        "name": "The Tone Not Shadow Rule",
+        "body": "Panels, cards, rows and pins never carry a resting shadow. Separate them with a Sheet-on-Paper step, a hairline or a tint.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** draw any single day on the proportional hour axis, with classes at their real time and length, deadlines pinned at their due minute and a live now line.",
+      "**Do** keep Sukolilo blue (`--primary`) to classes, actions, focus and today, and amber to deadlines and now.",
+      "**Do** separate surfaces by tone: Sheet panels on Paper with a 1px Hairline, Mist for tracks and past time.",
+      "**Do** use 8px radius for controls and 14px for panels; 6px only inside dense week grids.",
+      "**Do** set every time and number in Atkinson with tabular figures.",
+      "**Do** give every new colour role light, dark, high-contrast and forced-colours values and re-run `scripts/check-design-tokens.mjs` (4.5:1 text, 3:1 boundaries).",
+      "**Do** label sample data as sample wherever it appears, including the sign-in preview.",
+      "**Do** keep controls at 40px minimum height, 44px on coarse pointers, with a 2px focus outline offset 3px."
+    ],
+    "donts": [
+      "**Don't** replace the axis with a greeting header plus a grid of equal stat cards or list cards.",
+      "**Don't** add resting shadows to panels, cards, rows or pins; the overlay shadow is for dialogs and popovers.",
+      "**Don't** use Bricolage below title size or for interface labels; small headings inside panels are Atkinson 600.",
+      "**Don't** use uppercase labels, letter-spaced eyebrows above headings, middle-dot meta strings, or buttons with a trailing arrow glyph. An outward-arrow icon on a link that leaves the app is allowed.",
+      "**Don't** mark classes with a thick coloured left stripe; class blocks carry a full 1px border.",
+      "**Don't** introduce a second accent hue or use warm colours for anything that is not due or now.",
+      "**Don't** bring back the retired pine, cream or Gloock serif look."
+    ]
+  }
+}

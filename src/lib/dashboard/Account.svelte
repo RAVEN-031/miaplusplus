@@ -3,11 +3,17 @@
   import { appNames, type AuthSession } from "$lib/auth.svelte";
   import { Badge, Button, Dialog } from "$lib/ui";
 
-  let { auth }: { auth: AuthSession } = $props();
+  let {
+    auth,
+    placement = "rail",
+  }: { auth: AuthSession; placement?: "rail" | "header" } = $props();
   let open = $state(false);
   let confirmLogout = $state(false);
   const account = $derived(
     auth.status.name || auth.status.username || "ITS account",
+  );
+  const firstName = $derived(
+    auth.status.name?.trim().split(/\s+/)[0] || "Account",
   );
   const icons = {
     mia: GraduationCap,
@@ -24,14 +30,15 @@
 <button
   type="button"
   class="account-trigger"
-  aria-label="Account"
-  title="Account"
+  class:header={placement === "header"}
+  class:attention={auth.status.apps.some((app) => app.state === "failed")}
+  aria-label={`Account and connections for ${account}`}
   onclick={() => {
     confirmLogout = false;
     open = true;
   }}
 >
-  <UserRound size={18} aria-hidden="true" /><span>Account</span>
+  <UserRound size={18} aria-hidden="true" /><span>{firstName}</span>
 </button>
 
 <Dialog
@@ -110,40 +117,106 @@
 
 <style>
   .account-trigger {
+    position: relative;
     display: flex;
     align-items: center;
-    justify-content: flex-start;
-    gap: 0.7rem;
-    border: 1px solid rgb(255 255 255 / 30%);
-    border-radius: 0.55rem;
-    color: var(--on-pine);
-    padding: 0.6rem 0.75rem;
-    font-size: 0.85rem;
+    gap: var(--space-3);
+    width: 100%;
     min-height: 2.75rem;
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--rail-ink);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-align: start;
+  }
+  .account-trigger span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .account-trigger:hover {
-    background: rgb(255 255 255 / 10%);
+    background: var(--rail-line);
+  }
+  .account-trigger.attention::after {
+    content: "";
+    position: absolute;
+    top: 0.5rem;
+    left: 1.75rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--signal);
+    box-shadow: 0 0 0 2px var(--rail);
+  }
+  /* Header placement: on the page canvas, used on phones. */
+  .account-trigger.header,
+  .account-trigger.header:hover {
+    flex-direction: row;
+    gap: var(--space-2);
+    width: auto;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--control-border);
+    background: var(--surface);
+    color: var(--foreground);
+    font-size: var(--text-sm);
+  }
+  .account-trigger.header.attention::after {
+    left: 1.6rem;
+    right: auto;
+    box-shadow: 0 0 0 2px var(--surface);
   }
   h3 {
-    font-size: 0.75rem;
+    margin-top: var(--space-2);
+    font: 600 var(--text-sm) / 1.3 var(--font-body);
+    letter-spacing: 0;
     color: var(--muted-foreground);
-    font-weight: 600;
   }
   li strong {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
+    gap: var(--space-2);
   }
   li strong :global(svg) {
     color: var(--primary);
   }
-  @media (min-width: 43rem) and (max-width: 69.99rem) {
+  @media (min-width: 48rem) and (max-width: 79.99rem) {
+    .account-trigger {
+      flex-direction: column;
+      gap: 0.125rem;
+      min-width: 4rem;
+      padding: var(--space-2) var(--space-1);
+      font-size: var(--text-xs);
+      text-align: center;
+    }
     .account-trigger span {
-      position: absolute;
-      clip-path: inset(50%);
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
+      max-width: 4rem;
+    }
+    .account-trigger.attention::after {
+      left: auto;
+      right: 1.1rem;
+    }
+  }
+  @media (max-width: 47.99rem) {
+    .account-trigger {
+      flex-direction: column;
+      justify-content: center;
+      gap: 0.125rem;
+      min-height: 3.25rem;
+      min-width: 3.75rem;
+      padding: var(--space-1);
+      font-size: var(--text-xs);
+    }
+    .account-trigger span {
+      max-width: 4rem;
+    }
+    .account-trigger.attention::after {
+      left: auto;
+      right: 1rem;
     }
   }
 
@@ -153,9 +226,9 @@
     list-style: none;
   }
   li {
-    padding: 0.75rem 0;
+    padding: var(--space-3) 0;
     border-bottom: 1px solid var(--border);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
   }
   li > div,
   .actions {
@@ -170,8 +243,8 @@
     margin-top: 1rem;
   }
   p {
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     color: var(--muted-foreground);
-    margin-top: 0.375rem;
+    margin-top: var(--space-2);
   }
 </style>

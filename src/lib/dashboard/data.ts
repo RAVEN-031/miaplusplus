@@ -97,6 +97,72 @@ export function formatJakartaTime(date: Date) {
   }).format(date);
 }
 
+/** Minutes since midnight for an "HH:MM" string. */
+export function minutesOf(time: string): number {
+  const [hours, minutes] = time.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+export type AxisRange = { start: number; end: number };
+
+/** Whole-hour window that fits every class; 07:00–18:00 at minimum. */
+export function axisRange(events: AgendaEvent[]): AxisRange {
+  let start = 7 * 60;
+  let end = 18 * 60;
+  for (const event of events) {
+    if (event.kind !== "class") continue;
+    const from = minutesOf(event.time);
+    const to = event.endTime ? minutesOf(event.endTime) : from + 50;
+    start = Math.min(start, Math.floor(from / 60) * 60);
+    end = Math.max(end, Math.ceil(to / 60) * 60);
+  }
+  return { start, end: Math.min(end, 24 * 60) };
+}
+
+export type PlacedEvent = {
+  event: AgendaEvent;
+  start: number;
+  end: number;
+  lane: number;
+  lanes: number;
+};
+
+/** Place classes on the time axis, splitting overlapping ones into lanes. */
+export function layoutLanes(events: AgendaEvent[]): PlacedEvent[] {
+  const placed = events
+    .filter((event) => event.kind === "class")
+    .map((event) => {
+      const start = minutesOf(event.time);
+      const end = event.endTime ? minutesOf(event.endTime) : start + 50;
+      return {
+        event,
+        start,
+        end: Math.max(end, start + 30),
+        lane: 0,
+        lanes: 1,
+      };
+    })
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+  let cluster: PlacedEvent[] = [];
+  let clusterEnd = -1;
+  const close = () => {
+    const lanes = Math.max(1, ...cluster.map((item) => item.lane + 1));
+    for (const item of cluster) item.lanes = lanes;
+    cluster = [];
+  };
+  for (const item of placed) {
+    if (item.start >= clusterEnd) close();
+    const taken = new Set(
+      cluster.filter((other) => other.end > item.start).map((o) => o.lane),
+    );
+    while (taken.has(item.lane)) item.lane++;
+    cluster.push(item);
+    clusterEnd = Math.max(clusterEnd, item.end);
+  }
+  close();
+  return placed;
+}
+
 export function assignmentEvents(timeline: ClassroomTimeline): AgendaEvent[] {
   return timeline.assignments.map(({ id, title, course, dueAt, url }) => {
     const due = new Date(dueAt * 1000);
@@ -206,7 +272,9 @@ export function classEvents(
           id: `mia-${course.kode_mk}-${course.kelas}-${kind}-${index}`,
           kind: "class",
           title: course.nama_mk,
-          course: [course.kode_mk, course.kelas].filter(Boolean).join(" · "),
+          course: course.kelas
+            ? `${course.kode_mk} class ${course.kelas}`
+            : course.kode_mk,
           date,
           time,
           endTime,
@@ -261,42 +329,92 @@ export function createSampleEvents(today: string): AgendaEvent[] {
     {
       offset: 0,
       course: "Rekayasa Perangkat Lunak",
-      time: "08:00",
-      endTime: "10:30",
-      location: "IF · Room 201",
+      time: "07:30",
+      endTime: "10:00",
+      location: "IF-101",
+    },
+    {
+      offset: 0,
+      course: "Probabilitas dan Statistika",
+      time: "13:00",
+      endTime: "14:40",
+      location: "IF-105",
     },
     {
       offset: 1,
       course: "Jaringan Komputer",
       time: "10:00",
       endTime: "12:30",
-      location: "IF · Room 102",
+      location: "IF-102",
+    },
+    {
+      offset: 1,
+      course: "Praktikum Jaringan Komputer",
+      time: "15:00",
+      endTime: "17:30",
+      location: "Lab NCC",
     },
     {
       offset: 2,
       course: "Interaksi Manusia dan Komputer",
       time: "09:00",
       endTime: "11:30",
-      location: "IF · Room 203",
+      location: "IF-203",
+    },
+    {
+      offset: 2,
+      course: "Kewarganegaraan",
+      time: "10:30",
+      endTime: "12:10",
+      location: "Tower 2 Room 4",
+    },
+    {
+      offset: 2,
+      course: "Basis Data Lanjut",
+      time: "13:30",
+      endTime: "16:00",
+      location: "IF-105",
     },
     {
       offset: 3,
       course: "Manajemen Proyek Perangkat Lunak",
+      time: "08:00",
+      endTime: "10:30",
+      location: "IF-201",
+    },
+    {
+      offset: 3,
+      course: "Kecerdasan Buatan",
       time: "13:00",
       endTime: "15:30",
-      location: "IF · Room 201",
+      location: "IF-103",
     },
     {
       offset: 4,
       course: "Keamanan Informasi",
       time: "08:00",
       endTime: "10:30",
-      location: "IF · Room 102",
+      location: "IF-102",
+    },
+    {
+      offset: 5,
+      course: "Praktikum Basis Data",
+      time: "08:00",
+      endTime: "11:00",
+      location: "Lab RPL",
+    },
+    {
+      offset: 4,
+      course: "Bahasa Inggris",
+      time: "13:00",
+      endTime: "14:40",
+      location: "Research Center 201",
     },
   ];
   const deadlines = [
     {
       offset: -1,
+      time: "23:59",
       title: "Network analysis report",
       course: "Jaringan Komputer",
       description:
@@ -304,20 +422,30 @@ export function createSampleEvents(today: string): AgendaEvent[] {
     },
     {
       offset: 0,
+      time: "12:00",
       title: "Usability study proposal",
       course: "Interaksi Manusia dan Komputer",
       description:
         "Outline your research question, participant criteria, and usability testing plan.",
     },
     {
+      offset: 0,
+      time: "23:59",
+      title: "Quiz 4: hypothesis testing",
+      course: "Probabilitas dan Statistika",
+      description: "Online quiz on Classroom. One attempt, 30 minutes.",
+    },
+    {
       offset: 2,
-      title: "Sprint review & documentation",
+      time: "17:00",
+      title: "Sprint review and documentation",
       course: "Rekayasa Perangkat Lunak",
       description:
         "Prepare the sprint review, update the project documentation, and summarize your team's progress.",
     },
     {
       offset: 5,
+      time: "23:59",
       title: "Project risk assessment",
       course: "Manajemen Proyek Perangkat Lunak",
       description:
@@ -342,7 +470,6 @@ export function createSampleEvents(today: string): AgendaEvent[] {
       id: `deadline-${index}`,
       kind: "deadline",
       date: addDays(today, item.offset),
-      time: "23:59",
     })),
   ].sort((a, b) => eventTimestamp(a) - eventTimestamp(b));
 }
