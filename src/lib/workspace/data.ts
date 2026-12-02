@@ -493,6 +493,8 @@ export type AttendanceStats = {
 export type Attendance = {
   courses: AttendanceCourse[];
   stats: AttendanceStats | null;
+  /** Every class's totals, when requested with `allStats`. */
+  all?: { id_kelas: string; stats: ServiceResult<AttendanceStats> }[];
 };
 
 const sampleCourseNames = [

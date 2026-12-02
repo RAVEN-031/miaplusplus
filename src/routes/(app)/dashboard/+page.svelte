@@ -30,7 +30,6 @@
   import IpsChart from "$lib/workspace/record/IpsChart.svelte";
   import {
     academicRecord,
-    creditTarget,
     ipkMaximum,
     ipsSummary,
   } from "$lib/workspace/record/record";
@@ -40,6 +39,9 @@
   import Departures from "$lib/workspace/today/Departures.svelte";
   import Timeline from "$lib/workspace/schedule/Timeline.svelte";
   import DueSoon from "$lib/workspace/today/DueSoon.svelte";
+  import AttendanceWatch from "$lib/workspace/today/AttendanceWatch.svelte";
+  import FreeTime from "$lib/workspace/today/FreeTime.svelte";
+  import { settings } from "$lib/workspace/settings.svelte";
   import { getWorkspace } from "$lib/workspace/workspace.svelte";
 
   const ws = getWorkspace();
@@ -292,6 +294,7 @@
             {/each}
           </div>
         {:else if todayItems.length}
+          <FreeTime events={todayItems} />
           <Departures
             events={todayItems}
             now={ws.now}
@@ -365,7 +368,7 @@
       {/if}
     </section>
 
-    <aside class="rail" aria-label="Deadlines and record">
+    <aside class="rail" aria-label="Deadlines, attendance and record">
       <section class="block" aria-labelledby="due-title">
         <header class="block-head">
           <h2 id="due-title">Due this week</h2>
@@ -408,6 +411,8 @@
         {/if}
       </section>
 
+      <AttendanceWatch />
+
       <section class="block" aria-labelledby="record-title">
         <header class="block-head">
           <h2 id="record-title">Record</h2>
@@ -438,16 +443,18 @@
               <dd class="num">
                 {#if record.earned != null}<CountUp
                     value={record.earned}
-                  />{:else}—{/if}<span class="of">/ {creditTarget}</span>
+                  />{:else}—{/if}<span class="of"
+                  >/ {settings.creditTarget}</span
+                >
               </dd>
             </div>
           </dl>
           {#if record.earned != null}
             <Meter
               value={record.earned}
-              max={creditTarget}
+              max={settings.creditTarget}
               label="SKS earned"
-              valueText={`${record.earned} of ${creditTarget} SKS`}
+              valueText={`${record.earned} of ${settings.creditTarget} SKS`}
             />
           {/if}
           {#if record.points.length > 1}
@@ -661,18 +668,19 @@
     font-weight: 600;
     letter-spacing: -0.02em;
   }
-  .block {
+  /* Global within Today so rail sections in their own components match. */
+  .today :global(.block) {
     display: grid;
     gap: var(--space-2);
     min-width: 0;
   }
-  .block-head {
+  .today :global(.block-head) {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: var(--space-3);
   }
-  .block-head h2 {
+  .today :global(.block-head h2) {
     margin: 0;
     font-size: var(--text-sm);
     font-weight: 600;
@@ -681,7 +689,7 @@
     color: var(--fg-muted);
     font-size: var(--text-xs);
   }
-  .more,
+  .today :global(.more),
   .past-link {
     display: inline-flex;
     align-items: center;
@@ -690,7 +698,7 @@
     font-size: var(--text-xs);
     font-weight: 500;
   }
-  .more:hover,
+  .today :global(.more:hover),
   .past-link:hover {
     color: var(--fg);
   }

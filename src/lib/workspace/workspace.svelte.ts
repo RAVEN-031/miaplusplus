@@ -8,6 +8,8 @@ import { AuthSession } from "$lib/auth.svelte";
 import { registerCourses } from "$lib/components/course/courses.svelte";
 import { DashboardSource } from "./source.svelte";
 import { courseOf, endTimestamp } from "./format";
+import { attendanceRisk, type AttendanceRisk } from "./presensi/presensi";
+import { settings } from "./settings.svelte";
 import {
   addDays,
   assignmentEvents,
@@ -19,6 +21,7 @@ import {
   sampleAttendanceStats,
   type AgendaEvent,
   type Attendance,
+  type AttendanceCourse,
   type AttendanceStats,
   type ClassroomTimeline,
   type MiaDashboard,
@@ -256,6 +259,7 @@ export class Workspace {
         } catch {
           // Keep the default layout.
         }
+        settings.load();
         const timer = setInterval(() => (this.now = Date.now()), 30_000);
         return () => {
           this.#clearSources();
@@ -339,17 +343,50 @@ export class Workspace {
       untrack(() => void this.skem.load());
   }
 
-  /** Load the Presensi course list the first time it is needed. */
+  /** Load the Presensi course list, with every class's totals, the first
+   *  time it is needed. */
   ensureAttendance() {
     if (this.signedIn && this.miaState === "connected" && !this.attendance.data)
-      untrack(() => void this.attendance.load());
+      untrack(() => void this.attendance.load({ allStats: true }));
   }
+
+  /** Totals from the bulk load, keyed by class id. */
+  bulkAttendance = $derived(
+    new Map(
+      (this.attendance.data?.all ?? []).flatMap((item) =>
+        "Ok" in item.stats ? [[String(item.id_kelas), item.stats.Ok]] : [],
+      ),
+    ),
+  );
 
   attendanceDetail(id: string): AttendanceDetail | undefined {
     if (this.demo)
       return { loading: false, error: "", stats: sampleAttendanceStats(id) };
-    return this.attendanceDetails.get(id);
+    const own = this.attendanceDetails.get(id);
+    if (own?.stats || own?.loading || own?.error) return own;
+    const bulk = this.bulkAttendance.get(id);
+    return bulk ? { loading: false, error: "", stats: bulk } : own;
   }
+
+  /** Each required course's distance from the attendance minimum. */
+  attendanceRisks = $derived.by(() => {
+    const courses = this.demo
+      ? sampleAttendance
+      : (this.attendance.data?.courses ?? []);
+    const out: { course: AttendanceCourse; risk: AttendanceRisk }[] = [];
+    for (const course of courses) {
+      if (course.is_wajib_presensi === false) continue;
+      const stats = this.attendanceDetail(String(course.id_kelas))?.stats;
+      if (!stats) continue;
+      out.push({
+        course,
+        risk: attendanceRisk(stats, settings.attendanceMinimum, {
+          countExcused: settings.countExcused,
+        }),
+      });
+    }
+    return out;
+  });
 
   async loadAttendanceDetail(id: string, force = false) {
     if (this.demo || !this.signedIn || this.miaState !== "connected") return;
@@ -390,7 +427,7 @@ export class Workspace {
     if (this.miaState === "connected") {
       void this.academic.load();
       if (this.attendance.data || this.attendance.error)
-        void this.attendance.load();
+        void this.attendance.load({ allStats: true });
       for (const id of this.attendanceDetails.keys())
         void this.loadAttendanceDetail(id, true);
     }

@@ -1,46 +1,83 @@
 <script lang="ts">
   import { lineStyle } from "$lib/components/course/courses.svelte";
   import { addDays, formatDay, mondayOf, type AgendaEvent } from "../data";
-  import { courseOf } from "../format";
+  import { courseOf, formatMinutes } from "../format";
+  import { byDate, dayLoad, repeatWeekly } from "./workload";
 
   /**
-   * Three weeks of deadlines on a calendar, one mark per deadline in its
-   * course colour, so crowded days stand out while there is time to plan.
+   * Six weeks of deadlines on a calendar, one mark per deadline in its
+   * course colour, over a neutral shade for how heavy each day is (deadlines
+   * plus time in class), so crunch weeks stand out while there is time.
    */
   let {
     deadlines,
+    classes = [],
     today,
     selectedId,
+    selectedDay,
     onselect,
+    onday,
   }: {
     deadlines: AgendaEvent[];
+    classes?: AgendaEvent[];
     today: string;
     selectedId?: string;
+    selectedDay?: string;
     onselect: (event: AgendaEvent) => void;
+    onday?: (day: string) => void;
   } = $props();
 
+  const weeks = [0, 1, 2, 3, 4, 5];
   const start = $derived(mondayOf(today));
   const days = $derived(
-    Array.from({ length: 21 }, (_, index) => addDays(start, index)),
+    Array.from({ length: weeks.length * 7 }, (_, index) =>
+      addDays(start, index),
+    ),
   );
-  const byDay = $derived.by(() => {
-    const map = new Map<string, AgendaEvent[]>();
-    for (const event of deadlines) {
-      const list = map.get(event.date) ?? [];
-      list.push(event);
-      map.set(event.date, list);
-    }
-    return map;
-  });
+  const byDay = $derived(byDate(deadlines));
+  const classDays = $derived(
+    byDate(repeatWeekly(classes, today, weeks.length)),
+  );
+  const loads = $derived(
+    new Map(
+      days.map((day) => [
+        day,
+        dayLoad([...(byDay.get(day) ?? []), ...(classDays.get(day) ?? [])]),
+      ]),
+    ),
+  );
   const busiest = $derived(
     Math.max(0, ...days.map((day) => byDay.get(day)?.length ?? 0)),
   );
+  /** The week with the most deadlines, when it stands out. */
+  const crunch = $derived.by(() => {
+    let best = -1;
+    let score = 0;
+    for (const week of weeks) {
+      const total = days
+        .slice(week * 7, week * 7 + 7)
+        .reduce((sum, day) => sum + (byDay.get(day)?.length ?? 0), 0);
+      if (total > score) {
+        score = total;
+        best = week;
+      }
+    }
+    return score >= 3 ? { week: best, deadlines: score } : null;
+  });
+  const describe = (day: string, due: number, minutes: number) =>
+    `${formatDay(day, { weekday: "long", day: "numeric", month: "long" })}: ${due} due${minutes ? `, ${formatMinutes(minutes)} of class` : ""}`;
 </script>
 
 <section class="workload" aria-labelledby="workload-title">
   <header>
-    <h3 id="workload-title">Next three weeks</h3>
-    {#if busiest > 1}<span class="note">Up to {busiest} due on one day</span
+    <h3 id="workload-title">Next six weeks</h3>
+    {#if crunch}<span class="note"
+        >Busiest: week of {formatDay(addDays(start, crunch.week * 7), {
+          day: "numeric",
+          month: "short",
+        })}, <span class="num">{crunch.deadlines}</span> due</span
+      >{:else if busiest > 1}<span class="note"
+        >Up to <span class="num">{busiest}</span> due on one day</span
       >{/if}
   </header>
   <div class="grid" role="grid" aria-labelledby="workload-title">
@@ -49,19 +86,36 @@
         <span role="columnheader">{formatDay(day, { weekday: "narrow" })}</span>
       {/each}
     </div>
-    {#each [0, 1, 2] as week (week)}
+    {#each weeks as week (week)}
       <div class="row" role="row">
         {#each days.slice(week * 7, week * 7 + 7) as day (day)}
           {@const items = byDay.get(day) ?? []}
+          {@const load = loads.get(day)}
+          {@const summary = describe(
+            day,
+            items.length,
+            load?.classMinutes ?? 0,
+          )}
           <div
-            class="cell"
+            class={["cell", `level-${load?.level ?? 0}`]}
             class:today={day === today}
             class:past={day < today}
-            class:busy={items.length > 1}
+            class:chosen={day === selectedDay}
             role="gridcell"
-            aria-label={`${formatDay(day, { weekday: "long", day: "numeric", month: "long" })}: ${items.length} due`}
+            aria-label={summary}
           >
-            <span class="date num">{formatDay(day, { day: "numeric" })}</span>
+            {#if onday}
+              <button
+                type="button"
+                class="date num day-button"
+                aria-pressed={day === selectedDay}
+                aria-label={`Show only ${summary}`}
+                onclick={() => onday(day)}
+                >{formatDay(day, { day: "numeric" })}</button
+              >
+            {:else}
+              <span class="date num">{formatDay(day, { day: "numeric" })}</span>
+            {/if}
             <span class="marks">
               {#each items as item (item.id)}
                 <button
@@ -125,13 +179,35 @@
     display: grid;
     align-content: space-between;
     gap: var(--space-1);
-    min-height: 3rem;
+    min-height: 2.5rem;
     padding: var(--space-1) var(--space-1-5) 0;
     border-radius: var(--radius-sm);
     background: var(--surface-2);
   }
-  .cell.busy {
+  /* A single neutral ramp for load; colour stays with the course marks. */
+  .cell.level-1 {
     background: var(--hover);
+  }
+  .cell.level-2 {
+    background: var(--active);
+  }
+  .cell.level-3 {
+    background: var(--line-strong);
+  }
+  .cell.chosen {
+    box-shadow: inset 0 0 0 1.5px var(--fg);
+  }
+  .day-button {
+    justify-self: start;
+    padding: 0 0.125rem;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: none;
+    cursor: pointer;
+  }
+  .day-button:hover {
+    color: var(--fg);
+    text-decoration: underline;
   }
   .cell.today {
     box-shadow: inset 0 0 0 1.5px var(--accent);

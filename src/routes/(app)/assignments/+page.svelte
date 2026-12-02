@@ -6,6 +6,7 @@
   import Button from "$lib/components/ui/Button.svelte";
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
+  import Notice from "$lib/components/ui/Notice.svelte";
   import SearchField from "$lib/components/ui/SearchField.svelte";
   import Segmented from "$lib/components/ui/Segmented.svelte";
   import {
@@ -35,11 +36,14 @@
   );
   let query = $state("");
   let search = $state<HTMLInputElement>();
+  /** A day picked on the workload calendar narrows the list to it. */
+  let day = $state<string>();
 
   const words = $derived(
     query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean),
   );
   const matchesQuery = (event: AgendaEvent) =>
+    (!day || event.date === day) &&
     words.every((word) =>
       `${event.title} ${event.course}`.toLocaleLowerCase().includes(word),
     );
@@ -209,6 +213,20 @@
 
 <div class="content">
   <SyncNotices services={["classroom"]} />
+  {#if day}
+    <Notice tone="neutral" icon="calendar-blank">
+      Showing deadlines on {formatDay(day, {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+      })}.
+      {#snippet action()}
+        <Button size="sm" variant="ghost" onclick={() => (day = undefined)}
+          >Show all days</Button
+        >
+      {/snippet}
+    </Notice>
+  {/if}
 
   {#if loading}
     <div class="list" role="status" aria-label="Loading deadlines">
@@ -346,9 +364,12 @@
           {/key}
           <Workload
             deadlines={ws.deadlines}
+            classes={ws.classes}
             today={ws.today}
             selectedId={selected.id}
+            selectedDay={day}
             onselect={(item) => (chosenId = item.id)}
+            onday={(picked) => (day = day === picked ? undefined : picked)}
           />
         </aside>
       {/if}

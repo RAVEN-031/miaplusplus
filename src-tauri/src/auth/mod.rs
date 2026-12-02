@@ -636,12 +636,13 @@ pub async fn mia_get_attendance(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     class_id: Option<String>,
+    all_stats: Option<bool>,
 ) -> AuthResult<mia::Attendance> {
     authorize(&window)?;
     let state = app.state::<AuthState>();
     let (id, connection, context) = app_connection(&state, App::Mia)?;
     let result = connection
-        .mia_attendance(class_id.as_deref(), &context)
+        .mia_attendance(class_id.as_deref(), all_stats.unwrap_or(false), &context)
         .await;
     let expired = result
         .as_ref()

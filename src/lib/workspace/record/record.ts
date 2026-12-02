@@ -73,3 +73,73 @@ export function ipsSummary(points: IpsPoint[]) {
     lowest,
   };
 }
+
+export type Graduation = {
+  earned: number;
+  target: number;
+  remaining: number;
+  /** Semesters with a recorded IPS, used as the pace sample. */
+  semesters: number;
+  /** Mean SKS earned per completed semester, or null without history. */
+  pace: number | null;
+  /** Semesters still needed at the current pace. */
+  semestersLeft: number | null;
+  /** The semester number the student is projected to finish in. */
+  finishSemester: number | null;
+};
+
+/** Progress toward the SKS needed to graduate, and a projection at the
+ *  student's own pace so far. */
+export function graduation(
+  earned: number,
+  target: number,
+  completedSemesters: number,
+): Graduation {
+  const remaining = Math.max(0, target - earned);
+  const pace =
+    completedSemesters > 0 && earned > 0 ? earned / completedSemesters : null;
+  const semestersLeft =
+    remaining === 0 ? 0 : pace ? Math.ceil(remaining / pace) : null;
+  return {
+    earned,
+    target,
+    remaining,
+    semesters: completedSemesters,
+    pace: pace == null ? null : Math.round(pace * 10) / 10,
+    semestersLeft,
+    finishSemester:
+      semestersLeft == null ? null : completedSemesters + semestersLeft,
+  };
+}
+
+export type IpsRequirement =
+  | { kind: "reached" }
+  | { kind: "possible"; ips: number }
+  | { kind: "out_of_reach"; best: number };
+
+/**
+ * The average IPS needed over the remaining SKS to finish with `targetIpk`.
+ * IPK is weighted by SKS, so the target total grade points are
+ * `targetIpk × (earned + remaining)`.
+ */
+export function requiredIps(
+  ipk: number,
+  earned: number,
+  targetIpk: number,
+  remaining: number,
+): IpsRequirement {
+  if (remaining <= 0 || earned < 0) {
+    return ipk >= targetIpk
+      ? { kind: "reached" }
+      : { kind: "out_of_reach", best: ipk };
+  }
+  const needed = (targetIpk * (earned + remaining) - ipk * earned) / remaining;
+  if (needed <= 0) return { kind: "reached" };
+  if (needed > ipkMaximum) {
+    const best = (ipk * earned + ipkMaximum * remaining) / (earned + remaining);
+    return { kind: "out_of_reach", best: Math.floor(best * 100) / 100 };
+  }
+  // Round away float noise first so an exact 3.60 is not ceiled to 3.61.
+  const cents = Math.ceil(Math.round(needed * 1e6) / 1e4);
+  return { kind: "possible", ips: cents / 100 };
+}
