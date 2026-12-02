@@ -26,7 +26,7 @@
   const ws = getWorkspace();
 
   const due = $derived(eventTimestamp(event));
-  const passed = $derived(due < ws.now);
+  const passed = $derived(!event.dateless && due < ws.now);
   const url = $derived(event.url || itsApps[2].url);
   const badge = $derived(submissionBadge(event.submission, passed));
   const key = $derived(courseKey(courseOf(event)));
@@ -52,32 +52,34 @@
       <span>{event.course || "Classroom"}</span>
     </span>
     <h2 id="deadline-title">{event.title}</h2>
-    <Badge
-      tone={passed
-        ? "neutral"
-        : due - ws.now < 86_400_000
-          ? "accent"
-          : "neutral"}
-      dot
-    >
-      {passed
-        ? `Passed ${relativeTime(due, ws.now)}`
-        : `Due ${relativeTime(due, ws.now)}`}
-    </Badge>
+    {#if event.dateless}<Badge tone="neutral">No due date</Badge>{:else}<Badge
+        tone={passed
+          ? "neutral"
+          : due - ws.now < 86_400_000
+            ? "accent"
+            : "neutral"}
+        dot
+      >
+        {passed
+          ? `Passed ${relativeTime(due, ws.now)}`
+          : `Due ${relativeTime(due, ws.now)}`}
+      </Badge>{/if}
   </header>
 
   <dl>
     <div>
       <dt><Icon name="clock" size={16} />Due</dt>
       <dd>
-        {#if event.undated}End of this week{:else}{formatDay(
+        {#if event.dateless}No due date{:else}{formatDay(
             event.date,
             longDate,
           )}{/if}
         <span class="sub num"
-          >{event.undated
-            ? `No due date in Classroom. Shown as due ${formatDay(event.date, { weekday: "long" })}, ${event.time} WIB.`
-            : `${event.time} WIB`}</span
+          >{event.dateless
+            ? "Classroom shows no due date or opening date."
+            : event.undated
+              ? `${event.time} WIB. No due date in Classroom: due at the end of the week it opened.`
+              : `${event.time} WIB`}</span
         >
       </dd>
     </div>

@@ -57,10 +57,10 @@ struct Deadline {
     submission: Submission,
     /// Classroom gives no due date; due at the end of the week it opened.
     undated: bool,
-    /// For undated work with no opening date: the "Pertemuan N" section it
-    /// sits in, so the app can date it by that meeting in MIA.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    meeting: Option<u32>,
+    /// Undated, and Moodle shows no opening date either: there is no date
+    /// to show, so `due_at` means nothing.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    dateless: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -323,7 +323,6 @@ impl Connection {
         known: &[KnownAssignment],
         context: &Context,
     ) -> AuthResult<ClassroomSubmissions> {
-        let now = timestamp()?;
         // Dated assignments the frontend shows, by module id.
         let dated: Vec<(u64, u64)> = known
             .iter()
@@ -384,9 +383,8 @@ impl Connection {
                 {
                     return None;
                 }
-                // Due at the end of the week it opened; with no opening date,
-                // at the end of this week, and the app may move it to the
-                // week of the meeting its section names.
+                // Due at the end of the week Moodle says it opened. With no
+                // opening date there is no date at all, and none is made up.
                 let opened = fact.opened.or(item.opened);
                 Some(Deadline {
                     // Above any calendar event id, and still exact as a
@@ -394,7 +392,7 @@ impl Connection {
                     id: UNDATED_ID_BASE + item.module,
                     title: item.name,
                     course,
-                    due_at: end_of_week(opened.unwrap_or(now)),
+                    due_at: opened.map_or(0, end_of_week),
                     url: format!(
                         "{}mod/assign/view.php?id={}",
                         self.origin.as_str(),
@@ -403,7 +401,7 @@ impl Connection {
                     kind: Kind::Assign,
                     submission: fact.submission,
                     undated: true,
-                    meeting: if opened.is_none() { item.meeting } else { None },
+                    dateless: opened.is_none(),
                 })
             })
             .collect();
@@ -715,8 +713,6 @@ struct CourseAssignment {
     opened: Option<u64>,
     /// The course page shows a due date for it.
     dated: bool,
-    /// The meeting its section is named for ("Pertemuan 15: …").
-    meeting: Option<u32>,
 }
 
 pub(super) struct CoursePage {
@@ -779,7 +775,6 @@ fn course_assignment_facts(html: &Html, origin: &Url) -> Vec<CourseAssignment> {
             name,
             opened,
             dated,
-            meeting: section_meeting(activity),
         });
     }
     if out.is_empty() {
@@ -790,41 +785,10 @@ fn course_assignment_facts(html: &Html, origin: &Url) -> Vec<CourseAssignment> {
                 name,
                 opened: None,
                 dated: false,
-                meeting: None,
             })
             .collect();
     }
     out
-}
-
-/// The meeting a weekly section stands for, from its name.
-fn section_meeting(activity: ElementRef) -> Option<u32> {
-    let section = activity
-        .ancestors()
-        .filter_map(ElementRef::wrap)
-        .find(|el| {
-            el.value().name() == "li" && el.value().classes().any(|class| class == "section")
-        })?;
-    let name = section
-        .select(&selector(".sectionname"))
-        .next()
-        .map(visible_text)
-        .or_else(|| section.value().attr("aria-label").map(str::to_string))?;
-    meeting_number(&name)
-}
-
-/// "Pertemuan 15: Final Project" or "Week 3" to the meeting number.
-fn meeting_number(name: &str) -> Option<u32> {
-    let lower = name.to_lowercase();
-    let mut words = lower
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty());
-    words.position(|word| ["pertemuan", "minggu", "pekan", "week", "meeting"].contains(&word))?;
-    let number = match words.next()? {
-        "ke" => words.next()?,
-        word => word,
-    };
-    number.parse().ok().filter(|n| (1..=32).contains(n))
 }
 
 /// The deadline window: the past 14 days to the next 6 weeks, from midnight
@@ -1056,7 +1020,7 @@ impl CalendarEvent {
                 Submission::NotApplicable
             },
             undated: false,
-            meeting: None,
+            dateless: false,
         })
     }
 }
@@ -1654,44 +1618,19 @@ mod tests {
                     module: 51,
                     name: "Tugas 1".into(),
                     opened: Some(1_794_934_800),
-                    dated: false,
-                    meeting: None
+                    dated: false
                 },
                 CourseAssignment {
                     module: 52,
                     name: "Tugas 2".into(),
                     opened: None,
-                    dated: true,
-                    meeting: None
+                    dated: true
                 },
             ]
         );
         // Without an activity list, links are still found.
         let bare = r#"<a href="/mod/assign/view.php?id=60">Lone</a>"#;
         assert_eq!(CoursePage::parse(bare, &origin()).assignments[0].module, 60);
-    }
-
-    #[test]
-    fn course_pages_give_the_meeting_of_each_section() {
-        // Weekly sections named for meetings, as Classroom's theme renders them.
-        let body = r##"<ul class="topics">
-            <li id="section-0" class="card section main"><h3 class="sectionname">General</h3>
-              <ul class="section img-text"><li class="activity assign modtype_assign">
-                <a href="/mod/assign/view.php?id=70">Kontrak</a></li></ul></li>
-            <li id="section-15" class="card section main"><h3 class="sectionname card-title"><a href="#sectionwrapper-15">Pertemuan 15: Final Project: Perbandingan Lima Algoritma</a></h3>
-              <ul class="section img-text"><li class="activity assign modtype_assign">
-                <a href="/mod/assign/view.php?id=71">Final Project</a></li></ul></li>
-        </ul>"##;
-        let meetings: Vec<_> = CoursePage::parse(body, &origin())
-            .assignments
-            .iter()
-            .map(|item| (item.module, item.meeting))
-            .collect();
-        assert_eq!(meetings, vec![(70, None), (71, Some(15))]);
-        assert_eq!(meeting_number("Week 3 - Datacenter"), Some(3));
-        assert_eq!(meeting_number("Minggu ke-2"), Some(2));
-        assert_eq!(meeting_number("Materi Tambahan"), None);
-        assert_eq!(meeting_number("Pertemuan 99"), None);
     }
 
     #[test]

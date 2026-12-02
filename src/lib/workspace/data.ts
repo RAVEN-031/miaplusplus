@@ -23,6 +23,8 @@ export type AgendaEvent = {
   classLetter?: string;
   /** Classroom gave no due date; due at the end of the week it opened. */
   undated?: boolean;
+  /** Undated with no opening date either: `date` and `time` mean nothing. */
+  dateless?: boolean;
   title: string;
   course: string;
   date: string;
@@ -43,8 +45,7 @@ export type ClassroomDeadline = {
   kind: ActivityKind;
   submission: Submission;
   undated?: boolean;
-  /** Undated with no opening date: the meeting its course section names. */
-  meeting?: number;
+  dateless?: boolean;
 };
 
 /** One enrolled Classroom course and its course page. */
@@ -256,14 +257,11 @@ export function layoutLanes(events: AgendaEvent[]): PlacedEvent[] {
 /**
  * Classroom deadlines as agenda events: the timeline first, with statuses
  * and undated assignments merged in once known, then finished work.
- * Undated work in a "Pertemuan N" section is due at the end of the week of
- * that meeting, when `meetingDate` knows it.
  */
 export function assignmentEvents(
   timeline: ClassroomTimeline,
   submissions?: ClassroomSubmissions | null,
   finished?: ClassroomFinished | null,
-  meetingDate?: (course: string, meeting: number) => string | undefined,
 ): AgendaEvent[] {
   const statuses = new Map(
     (submissions?.statuses ?? []).map((item) => [item.id, item.submission]),
@@ -278,17 +276,25 @@ export function assignmentEvents(
     ...(finished?.finished ?? []),
   ].filter((item) => !seen.has(item.id) && seen.add(item.id));
   return all.map(
-    ({ id, title, course, dueAt, url, kind, submission, undated, meeting }) => {
-      const held = meeting ? meetingDate?.(course, meeting) : undefined;
-      const due = held
-        ? new Date(`${addDays(mondayOf(held), 6)}T23:59:00+07:00`)
-        : new Date(dueAt * 1000);
+    ({
+      id,
+      title,
+      course,
+      dueAt,
+      url,
+      kind,
+      submission,
+      undated,
+      dateless,
+    }) => {
+      const due = new Date(dueAt * 1000);
       return {
         id: `classroom-${id}`,
         kind: "deadline",
         activity: kind,
         submission,
         undated,
+        dateless,
         title,
         course,
         date: jakartaToday(due),
@@ -539,6 +545,7 @@ export function createSampleEvents(today: string): AgendaEvent[] {
     activity: ActivityKind;
     submission: Submission;
     undated?: boolean;
+    dateless?: boolean;
     description: string;
   }[] = [
     {
@@ -590,6 +597,18 @@ export function createSampleEvents(today: string): AgendaEvent[] {
       undated: true,
       description:
         "Sample assignment with no due date in Classroom, shown as due at the end of the week it opened.",
+    },
+    {
+      offset: 0,
+      time: "23:59",
+      title: "Lab portfolio",
+      course: "Jaringan Komputer",
+      activity: "assign",
+      submission: "not_submitted",
+      undated: true,
+      dateless: true,
+      description:
+        "Sample assignment with no due date or opening date in Classroom.",
     },
     {
       offset: 5,

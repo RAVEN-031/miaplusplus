@@ -46,7 +46,11 @@
   let kind = $state<ActivityKind | "all">("all");
   const kinds = $derived(
     [
-      ...new Set(ws.deadlines.map((event) => event.activity ?? "assign")),
+      ...new Set(
+        [...ws.deadlines, ...ws.datelessDeadlines].map(
+          (event) => event.activity ?? "assign",
+        ),
+      ),
     ].sort(),
   );
   const kindOptions = $derived([
@@ -54,8 +58,9 @@
     ...kinds.map((value) => ({
       value,
       label: activityPlurals[value],
-      count: ws.deadlines.filter((e) => (e.activity ?? "assign") === value)
-        .length,
+      count: [...ws.deadlines, ...ws.datelessDeadlines].filter(
+        (e) => (e.activity ?? "assign") === value,
+      ).length,
     })),
   ]);
 
@@ -68,6 +73,8 @@
       `${event.title} ${event.course}`.toLocaleLowerCase().includes(word),
     );
   const upcoming = $derived(ws.upcomingDeadlines.filter(matchesQuery));
+  /** Open work Classroom gives no date for; listed apart, by course. */
+  const dateless = $derived(ws.datelessDeadlines.filter(matchesQuery));
   const past = $derived(ws.pastDeadlines.filter(matchesQuery));
   const dueToday = $derived(
     ws.deadlines.filter(
@@ -75,8 +82,8 @@
     ),
   );
   const counts = $derived({
-    all: upcoming.length + past.length,
-    upcoming: upcoming.length,
+    all: upcoming.length + dateless.length + past.length,
+    upcoming: upcoming.length + dateless.length,
     today: dueToday.length,
     past: past.length,
   });
@@ -97,6 +104,7 @@
       title: string;
       items: AgendaEvent[];
       past?: boolean;
+      dateless?: boolean;
     }[] = [
       { id: "today", title: "Later today", items: [] },
       { id: "tomorrow", title: "Tomorrow", items: [] },
@@ -132,6 +140,12 @@
     return [
       ...buckets,
       {
+        id: "dateless",
+        title: "No due date",
+        items: filter === "all" || filter === "upcoming" ? dateless : [],
+        dateless: true,
+      },
+      {
         id: "past",
         title: filter === "today" ? "Passed today" : "Passed",
         items: passed,
@@ -152,7 +166,9 @@
   let chosenId = $state<string>();
   const listed = $derived(groups.flatMap((group) => group.items));
   const selected = $derived(
-    ws.deadlines.find((event) => event.id === chosenId) ?? listed[0],
+    [...ws.deadlines, ...ws.datelessDeadlines].find(
+      (event) => event.id === chosenId,
+    ) ?? listed[0],
   );
   function choose(item: AgendaEvent) {
     if (wide.current) chosenId = item.id;
@@ -299,7 +315,9 @@
               </h2>
               <ul>
                 {#each group.items as item, index (item.id)}
-                  {@const left = eventTimestamp(item) - ws.now}
+                  {@const left = group.dateless
+                    ? Infinity
+                    : eventTimestamp(item) - ws.now}
                   {@const badge = submissionBadge(
                     item.submission,
                     !!group.past,
@@ -327,6 +345,9 @@
                           />{:else if item.activity && item.activity !== "assign"}<Icon
                             name={activityIcons[item.activity]}
                             size={16}
+                          />{:else if group.dateless}<Icon
+                            name="calendar-blank"
+                            size={16}
                           />{:else if group.past}<Icon
                             name="check-circle"
                             size={16}
@@ -344,27 +365,27 @@
                           {#if item.activity && item.activity !== "assign"}<span
                               class="kind">{activityLabels[item.activity]}</span
                             >{/if}
-                          {#if item.undated}<span class="kind"
-                              >No due date in Classroom</span
+                          {#if item.undated && !item.dateless}<span class="kind"
+                              >Due when the week it opened ends</span
                             >{/if}
                           {#if badge}<Badge tone={badge.tone} dot
                               >{badge.label}</Badge
                             >{/if}
                         </span>
                       </span>
-                      <span class="when num">
-                        <span class="date"
-                          >{dayLabel(item.date, ws.today)}, {item.time}</span
-                        >
-                        <span
-                          class="rel"
-                          class:soon={!group.past && left < 86_400_000}
-                          >{group.past ? "Passed " : "Due "}{relativeTime(
-                            eventTimestamp(item),
-                            ws.now,
-                          )}</span
-                        >
-                      </span>
+                      {#if !group.dateless}<span class="when num">
+                          <span class="date"
+                            >{dayLabel(item.date, ws.today)}, {item.time}</span
+                          >
+                          <span
+                            class="rel"
+                            class:soon={!group.past && left < 86_400_000}
+                            >{group.past ? "Passed " : "Due "}{relativeTime(
+                              eventTimestamp(item),
+                              ws.now,
+                            )}</span
+                          >
+                        </span>{/if}
                     </button>
                     <a
                       class="open"

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  assignmentEvents,
-  formatJakartaTime,
-  type ClassroomTimeline,
-} from "../data";
+import { assignmentEvents, type ClassroomTimeline } from "../data";
 import { stillOpen, submissionBadge } from "./status";
 
 describe("submissionBadge", () => {
@@ -61,31 +57,28 @@ describe("assignmentEvents merging", () => {
     ]);
   });
 
-  it("dates undated work by the week of its section's meeting", () => {
-    const undated = (id: number, meeting?: number) => ({
-      ...base,
-      id,
-      submission: "not_submitted" as const,
-      undated: true,
-      meeting,
-    });
+  it("marks undated work with no opening date as dateless", () => {
     const events = assignmentEvents(
       { deadlines: [], from: 0, through: 0, refreshedAt: 0 },
       {
         statuses: [],
         complete: true,
-        undated: [undated(51, 15), undated(52, 9), undated(53)],
+        undated: [
+          { ...base, id: 51, submission: "not_submitted", undated: true },
+          {
+            ...base,
+            id: 52,
+            dueAt: 0,
+            submission: "not_submitted",
+            undated: true,
+            dateless: true,
+          },
+        ],
       },
-      null,
-      // Meeting 15 is on Wednesday 9 December; meeting 9 is unknown.
-      (course, meeting) =>
-        course === "C" && meeting === 15 ? "2026-12-09" : undefined,
     );
-    expect(events.map((e) => [e.date, e.time])).toEqual([
-      ["2026-12-13", "23:59"],
-      // Unknown meetings and no section keep Classroom's own date.
-      ["2026-11-30", formatJakartaTime(new Date(base.dueAt * 1000))],
-      ["2026-11-30", formatJakartaTime(new Date(base.dueAt * 1000))],
+    expect(events.map((e) => [e.id, !!e.undated, !!e.dateless])).toEqual([
+      ["classroom-51", true, false],
+      ["classroom-52", true, true],
     ]);
   });
 

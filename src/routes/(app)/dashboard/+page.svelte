@@ -383,6 +383,14 @@
               <Icon name="arrow-right" size={12} />
             </a>
           {/if}
+          {#if ws.datelessDeadlines.length}
+            {@const n = ws.datelessDeadlines.length}
+            <a class="past-link" href="/assignments">
+              {n}
+              {n === 1 ? "assignment has" : "assignments have"} no due date in Classroom
+              <Icon name="arrow-right" size={12} />
+            </a>
+          {/if}
         {/if}
       </section>
 
