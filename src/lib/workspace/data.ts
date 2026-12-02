@@ -678,13 +678,27 @@ export const sampleAttendance: AttendanceCourse[] = sampleCourseNames.map(
   }),
 );
 
-/** Plausible totals for the sample workspace, varied per course. */
+/**
+ * Totals for the sample workspace, one per course in `sampleCourseNames`
+ * order, chosen so every attendance state shows: with 16 planned meetings
+ * and an 80% minimum, three absences (alpa) are allowed.
+ */
+const sampleStats: AttendanceStats[] = [
+  { hadir: 10, izin: 1, sakit: 0, alpa: 0 }, // safe
+  { hadir: 9, izin: 0, sakit: 0, alpa: 2 }, // watch: 1 absence left
+  { hadir: 8, izin: 0, sakit: 0, alpa: 3 }, // risk: no absences left
+  { hadir: 7, izin: 0, sakit: 0, alpa: 4 }, // over: 1 below the minimum
+  { hadir: 9, izin: 0, sakit: 1, alpa: 1 }, // safe, with a sick day
+  { hadir: 5, izin: 1, sakit: 0, alpa: 5 }, // over: 2 below the minimum
+  { hadir: 11, izin: 0, sakit: 0, alpa: 0 }, // perfect
+  { hadir: 8, izin: 1, sakit: 0, alpa: 2 }, // watch, with an excused day
+  { hadir: 2, izin: 0, sakit: 0, alpa: 0 }, // started late: few recorded
+  { hadir: 8, izin: 0, sakit: 0, alpa: 3 }, // not required, still counted
+];
+
 export function sampleAttendanceStats(id: string): AttendanceStats {
   const index = Number(id.replace(/\D/g, "")) || 1;
-  const izin = index % 3 === 0 ? 1 : 0;
-  const sakit = index % 4 === 0 ? 1 : 0;
-  const alpa = index % 5 === 0 ? 1 : 0;
-  return { hadir: 11 - izin - sakit - alpa, izin, sakit, alpa };
+  return sampleStats[(index - 1) % sampleStats.length];
 }
 
 /* SKEM (Kemahasiswaan). */
