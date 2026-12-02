@@ -14,6 +14,59 @@ describe("submissionBadge", () => {
   });
 });
 
+describe("assignmentEvents merging", () => {
+  const base = {
+    title: "T",
+    course: "C",
+    dueAt: 1_796_000_000,
+    url: "https://classroom.its.ac.id/mod/assign/view.php?id=3",
+    kind: "assign" as const,
+  };
+  it("applies statuses, then adds undated and finished work once each", () => {
+    const events = assignmentEvents(
+      {
+        deadlines: [{ ...base, id: 1, submission: "unknown" }],
+        from: 0,
+        through: 0,
+        refreshedAt: 0,
+      },
+      {
+        statuses: [{ id: 1, submission: "submitted" }],
+        undated: [
+          {
+            ...base,
+            id: 1_000_000_000_051,
+            submission: "not_submitted",
+            undated: true,
+          },
+        ],
+      },
+      {
+        finished: [
+          { ...base, id: 2, submission: "submitted" },
+          { ...base, id: 1, submission: "submitted" },
+        ],
+        complete: true,
+      },
+    );
+    expect(events.map((e) => [e.id, e.submission, !!e.undated])).toEqual([
+      ["classroom-1", "submitted", false],
+      ["classroom-1000000000051", "not_submitted", true],
+      ["classroom-2", "submitted", false],
+    ]);
+  });
+
+  it("works with only the timeline", () => {
+    const events = assignmentEvents({
+      deadlines: [{ ...base, id: 5, submission: "unknown" }],
+      from: 0,
+      through: 0,
+      refreshedAt: 0,
+    });
+    expect(events[0].submission).toBe("unknown");
+  });
+});
+
 describe("assignmentEvents", () => {
   it("carries the activity kind and submission onto events", () => {
     const timeline: ClassroomTimeline = {
@@ -31,7 +84,6 @@ describe("assignmentEvents", () => {
       from: 0,
       through: 0,
       refreshedAt: 0,
-      complete: true,
     };
     const [event] = assignmentEvents(timeline);
     expect(event.id).toBe("classroom-7");

@@ -298,6 +298,7 @@
   :global(.command .results) {
     max-height: min(26rem, 56dvh);
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: var(--space-1) var(--space-2) var(--space-2);
     scroll-padding-block: var(--space-6) var(--space-2);
   }

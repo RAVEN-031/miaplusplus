@@ -36,12 +36,15 @@
 
 @layer base {
   html {
+    /* The page never bounces or pulls past its edges. */
+    overscroll-behavior: none;
     -webkit-text-size-adjust: 100%;
     scrollbar-color: var(--line-strong) transparent;
     scrollbar-width: thin;
     background: var(--bg);
   }
   body {
+    overscroll-behavior: none;
     margin: 0;
     min-height: 100dvh;
     background: var(--bg);

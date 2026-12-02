@@ -619,12 +619,48 @@ pub async fn classroom_get_timeline(
 }
 
 #[tauri::command]
+pub async fn classroom_get_submissions(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    known: Vec<classroom::KnownAssignment>,
+    force: Option<bool>,
+) -> AuthResult<classroom::ClassroomSubmissions> {
+    if known.len() > 200 {
+        return Err("Too many assignments to check at once.".into());
+    }
+    classroom_request(&app, &window, |connection, context| async move {
+        connection
+            .classroom_submissions(&known, force.unwrap_or(false), &context)
+            .await
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn classroom_get_finished(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    known: Vec<u64>,
+) -> AuthResult<classroom::ClassroomFinished> {
+    if known.len() > 500 {
+        return Err("Too many deadlines to compare at once.".into());
+    }
+    classroom_request(&app, &window, |connection, context| async move {
+        connection.classroom_finished(&known, &context).await
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn classroom_get_announcements(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
+    force: Option<bool>,
 ) -> AuthResult<classroom::ClassroomAnnouncements> {
     classroom_request(&app, &window, |connection, context| async move {
-        connection.classroom_announcements(&context).await
+        connection
+            .classroom_announcements(force.unwrap_or(false), &context)
+            .await
     })
     .await
 }

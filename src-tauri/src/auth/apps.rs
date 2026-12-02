@@ -162,6 +162,26 @@ pub struct Connection {
     jar: Arc<ScopedJar>,
     origin: Url,
     classroom_key: Option<String>,
+    /// What this connection has already read, kept in memory only.
+    memo: std::sync::Mutex<Memo>,
+}
+
+/// Per-connection memory: never written to disk, gone on sign-out.
+#[derive(Default)]
+pub(super) struct Memo {
+    /// MIA's active semester id, which does not change within a session.
+    semester: Option<String>,
+    /// Classroom's in-progress courses.
+    courses: Option<(std::time::Instant, Vec<(u64, String)>)>,
+    /// Classroom course pages by path.
+    pages: std::collections::HashMap<String, (std::time::Instant, String)>,
+    /// What each assignment page said, by module id.
+    statuses: std::collections::HashMap<u64, (std::time::Instant, classroom::PageFacts)>,
+}
+
+/// Whether something stored at `at` is still younger than `ttl` at `now`.
+pub(super) fn fresh(at: std::time::Instant, now: std::time::Instant, ttl: Duration) -> bool {
+    now.saturating_duration_since(at) < ttl
 }
 impl Connection {
     pub(super) fn new(session: &Session, origin: &str) -> AuthResult<Self> {
@@ -182,6 +202,7 @@ impl Connection {
             jar,
             origin: origin.parse().unwrap(),
             classroom_key: None,
+            memo: Default::default(),
         })
     }
     fn url(&self, path: &str) -> Url {

@@ -7,7 +7,7 @@ pub(in crate::auth) const SESSION_EXPIRED: &str =
     "The MIA session expired. Reconnect MIA and try again.";
 const PAGE_SIZE: usize = 100;
 /// How many per-class attendance requests may be in flight at once.
-const STATS_CONCURRENCY: usize = 4;
+const STATS_CONCURRENCY: usize = 6;
 
 #[derive(Serialize)]
 pub struct MiaDashboard {
@@ -379,16 +379,22 @@ impl Connection {
         .map_err(|_| "MIA returned an unexpected response.".into())
     }
 
+    /// MIA's active semester id, read once per connection.
     async fn active_semester(&self, context: &Context) -> AuthResult<String> {
+        if let Some(id) = self.memo.lock().unwrap().semester.clone() {
+            return Ok(id);
+        }
         let semesters = self
             .mia_data::<Vec<Semester>>("/api/periode-akademik/semester", &[], context)
             .await?;
-        Ok(semesters
+        let id = semesters
             .into_iter()
             .find(|term| term.is_aktif)
             .ok_or("MIA did not identify an active semester.")?
             .id
-            .query_value())
+            .query_value();
+        self.memo.lock().unwrap().semester = Some(id.clone());
+        Ok(id)
     }
 
     pub(in crate::auth) async fn mia_attendance(

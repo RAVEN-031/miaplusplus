@@ -29,6 +29,8 @@ pub fn run() {
             auth::auth_logout,
             auth::auth_forget_session,
             auth::classroom_get_timeline,
+            auth::classroom_get_submissions,
+            auth::classroom_get_finished,
             auth::classroom_get_announcements,
             auth::mia_get_dashboard,
             auth::mia_get_attendance,
