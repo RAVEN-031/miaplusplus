@@ -77,6 +77,8 @@ export type ClassroomFinished = {
   finished: ClassroomDeadline[];
   /** False when a calendar or assignment page could not be read. */
   complete: boolean;
+  /** Older work whose submission status has not been read yet. */
+  olderPending?: boolean;
 };
 
 export type Announcement = {

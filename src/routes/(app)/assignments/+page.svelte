@@ -291,7 +291,7 @@
         </EmptyState>
       {:else if filter === "past"}
         <EmptyState icon="calendar-check" title="No deadlines passed recently">
-          Deadlines from the last 14 days appear here.
+          Deadlines from this semester appear here.
         </EmptyState>
       {:else}
         <EmptyState

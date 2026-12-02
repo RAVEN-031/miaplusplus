@@ -152,6 +152,9 @@ pub struct ClassroomFinished {
     finished: Vec<Deadline>,
     /// False when a calendar or assignment page could not be read.
     complete: bool,
+    /// Older work whose submission status has not been read yet; ask again
+    /// with `older` to read it.
+    older_pending: bool,
 }
 
 #[derive(Serialize)]
@@ -220,6 +223,11 @@ pub struct ClassroomCourse {
     short_name: Option<String>,
     id_number: Option<String>,
     url: String,
+    /// Moodle's course start and end, as Unix times, when set.
+    #[serde(skip)]
+    start: Option<u64>,
+    #[serde(skip)]
+    end: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -314,7 +322,7 @@ impl Connection {
             *self.memo.lock().unwrap() = Default::default();
         }
         let key = self.classroom_key.as_deref().ok_or(SESSION_EXPIRED)?;
-        let (from, through) = window(timestamp()?);
+        let (from, through) = self.semester(context).await?;
         let mut after = 0;
         let mut repeated = HashSet::new();
         let mut deadlines = Vec::new();
@@ -464,14 +472,18 @@ impl Connection {
     /// (usually because it is submitted), with its submission status. The
     /// first calendar view on a fresh Moodle session is slow, so this runs
     /// last.
+    /// Submission status is read for recent work only, unless `older` asks
+    /// for the rest of the semester too (each one is a page read).
     pub(in crate::auth) async fn classroom_finished(
         &self,
         known: &[u64],
+        older: bool,
         context: &Context,
     ) -> AuthResult<ClassroomFinished> {
         let now = timestamp()?;
         let key = self.classroom_key.as_deref().ok_or(SESSION_EXPIRED)?;
-        let (from, through) = window(now);
+        let (from, through) = self.semester(context).await?;
+        let (recent_from, _) = window(now);
 
         // Month calendars also list work already submitted, which the action
         // timeline hides. Optional: without them the list is still correct.
@@ -491,12 +503,34 @@ impl Connection {
             }
         }
 
-        let modules = status_targets(
-            finished
+        // Recent work first, so the status limit never drops it.
+        let mut ordered: Vec<&Deadline> = finished.iter().collect();
+        ordered.sort_by_key(|item| std::cmp::Reverse(item.due_at));
+        let (recent, earlier): (Vec<&Deadline>, Vec<&Deadline>) = ordered
+            .into_iter()
+            .partition(|item| item.due_at >= recent_from);
+        let wanted = recent
+            .iter()
+            .chain(if older { earlier.iter() } else { [].iter() });
+        let modules = status_targets(wanted.filter_map(|item| self.assignment_module(&item.url)));
+        let mut facts = self.assignment_facts(&modules, context).await?;
+        let mut older_pending = false;
+        if !older {
+            // Older work keeps any status already read this session.
+            let memo = self.memo.lock().unwrap();
+            let at = Instant::now();
+            for module in earlier
                 .iter()
-                .filter_map(|item| self.assignment_module(&item.url)),
-        );
-        let facts = self.assignment_facts(&modules, context).await?;
+                .filter_map(|item| self.assignment_module(&item.url))
+            {
+                match memo.statuses.get(&module) {
+                    Some((read, fact)) if status_fresh(fact, *read, at) => {
+                        facts.insert(module, *fact);
+                    }
+                    _ => older_pending = true,
+                }
+            }
+        }
         for item in &mut finished {
             if let Some(fact) = self
                 .assignment_module(&item.url)
@@ -506,10 +540,22 @@ impl Connection {
             }
         }
         finished.sort_by_key(|item| (item.due_at, item.id));
+        let read = modules
+            .iter()
+            .filter(|module| facts.contains_key(module))
+            .count();
         Ok(ClassroomFinished {
             finished,
-            complete: months_read && facts.len() == modules.len(),
+            complete: months_read && read == modules.len(),
+            older_pending,
         })
+    }
+
+    /// The current semester, from Moodle's dates for the in-progress courses.
+    async fn semester(&self, context: &Context) -> AuthResult<(u64, u64)> {
+        let now = timestamp()?;
+        let courses = self.classroom_course_list(context).await?;
+        Ok(semester_window(&courses, now))
     }
 
     /// The module id of a canonical assignment link on this Classroom.
@@ -796,12 +842,15 @@ fn enrolled_courses(result: &Value, origin: &Url) -> Vec<ClassroomCourse> {
             let mut url = origin.clone();
             url.set_path("/course/view.php");
             url.set_query(Some(&format!("id={id}")));
+            let date = |key: &str| course.get(key)?.as_u64().filter(|time| *time > 0);
             seen.insert(id).then(|| ClassroomCourse {
                 id,
                 name,
                 short_name: text(course, "shortname"),
                 id_number: text(course, "idnumber"),
                 url: url.to_string(),
+                start: date("startdate"),
+                end: date("enddate"),
             })
         })
         .collect()
@@ -931,6 +980,31 @@ fn course_assignment_facts(html: &Html, origin: &Url) -> Vec<CourseAssignment> {
 fn window(now: u64) -> (u64, u64) {
     let midnight = ((now + WIB_OFFSET) / DAY * DAY).saturating_sub(WIB_OFFSET);
     (midnight.saturating_sub(14 * DAY), midnight + 43 * DAY - 1)
+}
+
+/// The current semester as Moodle dates it: the earliest start to the latest
+/// end of the in-progress courses running now, from midnight in Jakarta
+/// time. Courses without dates, or dates that make no sense, fall back to
+/// the short window.
+fn semester_window(courses: &[ClassroomCourse], now: u64) -> (u64, u64) {
+    let running: Vec<(u64, u64)> = courses
+        .iter()
+        .filter_map(|course| Some((course.start?, course.end?)))
+        .filter(|(start, end)| start <= &now && &now <= end)
+        .collect();
+    let (short_from, short_through) = window(now);
+    let (Some(start), Some(end)) = (
+        running.iter().map(|(start, _)| *start).min(),
+        running.iter().map(|(_, end)| *end).max(),
+    ) else {
+        return (short_from, short_through);
+    };
+    // A semester is months, not years: odd dates use the short window.
+    if end - start > 240 * DAY {
+        return (short_from, short_through);
+    }
+    let midnight = ((start + WIB_OFFSET) / DAY * DAY).saturating_sub(WIB_OFFSET);
+    (midnight.min(short_from), end.max(short_through))
 }
 
 fn timestamp() -> AuthResult<u64> {
@@ -1810,6 +1884,38 @@ mod tests {
             Some(&quiet),
             Some(72)
         ));
+    }
+
+    #[test]
+    fn the_semester_comes_from_moodle_course_dates() {
+        // Courses run 15 Aug 2026 07:00 WIB to 22 Jan 2027 06:59 WIB, as
+        // Classroom dates them; today is Wednesday 2 December 2026.
+        let start = 1_786_752_000;
+        let end = 1_800_575_999;
+        let now = 1_796_180_400;
+        let reply = json!({ "courses": [
+            { "id": 12, "fullname": "A", "startdate": start, "enddate": end },
+            { "id": 13, "fullname": "B", "startdate": start + 3_600, "enddate": end - 3_600 },
+            // An old course still listed as in progress does not stretch it.
+            { "id": 14, "fullname": "C", "startdate": 1_700_000_000, "enddate": 1_710_000_000 },
+            { "id": 15, "fullname": "No dates", "startdate": 0, "enddate": 0 }
+        ]});
+        let courses = enrolled_courses(&reply, &origin());
+        let (from, through) = semester_window(&courses, now);
+        // From midnight WIB on the first day, through the latest end.
+        assert_eq!(from, start - 7 * 3_600);
+        assert_eq!(through, end);
+        // No usable dates: the short window.
+        assert_eq!(semester_window(&courses[3..], now), window(now));
+        assert_eq!(semester_window(&[], now), window(now));
+        // A "semester" of years is not trusted.
+        let odd = json!({ "courses": [
+            { "id": 16, "fullname": "Odd", "startdate": 1_600_000_000, "enddate": 1_900_000_000 }
+        ]});
+        assert_eq!(
+            semester_window(&enrolled_courses(&odd, &origin()), now),
+            window(now)
+        );
     }
 
     #[test]

@@ -464,7 +464,7 @@ export class Workspace {
       this.classroomState !== "failed" &&
       !this.classroom.error,
   );
-  /** Classroom's loaded window: the past 14 days and the next 6 weeks. */
+  /** Classroom's loaded window: the semester, as Moodle dates its courses. */
   firstDate = $derived(
     this.timeline
       ? jakartaToday(new Date(this.timeline.from * 1000))
@@ -760,10 +760,15 @@ export class Workspace {
     return this.classroomSubmissions.load({ known });
   }
 
-  #loadFinished(timeline: ClassroomTimeline) {
-    return this.classroomFinished.load({
-      known: timeline.deadlines.map((item) => item.id),
-    });
+  /**
+   * Finished work for the semester. Submission status for older work is a
+   * page read each, so it follows in a second pass once the rest is shown.
+   */
+  async #loadFinished(timeline: ClassroomTimeline) {
+    const known = timeline.deadlines.map((item) => item.id);
+    const first = await this.classroomFinished.load({ known });
+    if (first?.olderPending)
+      await this.classroomFinished.load({ known, older: true });
   }
 
   /** Submission status is still being read from Classroom. */

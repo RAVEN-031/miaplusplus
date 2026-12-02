@@ -643,6 +643,7 @@ pub async fn classroom_get_finished(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     known: Vec<u64>,
+    older: Option<bool>,
 ) -> AuthResult<classroom::ClassroomFinished> {
     if known.len() > 500 {
         return Err("Too many deadlines to compare at once.".into());
@@ -651,7 +652,11 @@ pub async fn classroom_get_finished(
         &app,
         &window,
         App::Classroom,
-        |connection, context| async move { connection.classroom_finished(&known, &context).await },
+        |connection, context| async move {
+            connection
+                .classroom_finished(&known, older.unwrap_or(false), &context)
+                .await
+        },
     )
     .await
 }
