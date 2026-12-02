@@ -5,6 +5,7 @@
   import Icon from "$lib/components/ui/Icon.svelte";
   import Meter from "$lib/components/ui/Meter.svelte";
   import {
+    skemPlanStatuses,
     skemSample,
     skemStatuses,
     type SkemSemester,
@@ -66,6 +67,7 @@
       case "approved":
         return "success" as const;
       case "not_started":
+      case "not_submitted":
         return "warning" as const;
       case "returned":
       case "incomplete":
@@ -76,10 +78,19 @@
         return "neutral" as const;
     }
   }
+  /** Semesters whose application still has to be made or sent. */
   const pending = $derived(
-    semesters.filter((item) => item.status === "not_started" && !upcoming(item))
-      .length,
+    semesters.filter(
+      (item) =>
+        (item.status === "not_started" || item.status === "not_submitted") &&
+        !upcoming(item),
+    ).length,
   );
+  /** The Rencana SKEM, shown on the semester it belongs to. */
+  function planFor(item: SkemSemester) {
+    const plan = skem?.plan;
+    return plan && plan.semester === item.semester ? plan : null;
+  }
 </script>
 
 <PageHeader title="Record">
@@ -314,7 +325,8 @@
         <div class="applications">
           <h3>
             Semester applications
-            {#if pending}<span class="pending">{pending} not started</span>{/if}
+            {#if pending}<span class="pending">{pending} not submitted</span
+              >{/if}
           </h3>
           {#if semesters.length}
             <table>
@@ -347,6 +359,15 @@
                           ? "Upcoming"
                           : skemStatuses[item.status]}</Badge
                       >
+                      {#if planFor(item)}
+                        {@const plan = planFor(item)!}
+                        <span class="plan num"
+                          >{skemPlanStatuses[plan.status]}{plan.activities !=
+                          null
+                            ? ` · ${plan.activities} ${plan.activities === 1 ? "activity" : "activities"}`
+                            : ""}</span
+                        >
+                      {/if}
                     </td>
                   </tr>
                 {/each}
@@ -568,6 +589,14 @@
     color: var(--warning);
     font-size: var(--text-xs);
     font-weight: 500;
+  }
+  /* The plan is a separate step from the application, so it reads as a
+     quiet second line rather than a second badge. */
+  .plan {
+    display: block;
+    margin-top: var(--space-0-5);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
   }
   .note {
     margin: 0;
