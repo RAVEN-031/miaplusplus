@@ -216,7 +216,7 @@ impl Connection {
             .map(|(index, args)| json!({ "index": index, "methodname": method, "args": args }))
             .collect();
         let response = self
-            .request(
+            .read_request(
                 self.client
                     .post(url)
                     .header("Referer", self.url("/my/").as_str())

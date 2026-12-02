@@ -4,7 +4,7 @@ pub(super) mod mia;
 pub(super) mod student_connect;
 use super::{AuthResult, Session};
 use reqwest::{
-    Client, RequestBuilder, Response,
+    Client, Method, Request, RequestBuilder, Response, StatusCode,
     cookie::{CookieStore, Jar},
     header::{HeaderValue, LOCATION, USER_AGENT},
     redirect::Policy,
@@ -22,6 +22,12 @@ use tokio_util::sync::CancellationToken;
 const SSO: &str = "https://my.its.ac.id/";
 const PORTAL: &str = "https://portal.its.ac.id/";
 const NETWORK_ERROR: &str = "Check your connection and retry.";
+/// Waits before retrying a read that failed on the way (about 0.5 s, then
+/// 1.5 s, each with jitter): a dropped connection or a busy ITS server
+/// should not fail a whole load.
+const RETRY_WAITS: [Duration; 2] = [Duration::from_millis(500), Duration::from_millis(1500)];
+/// The longest `Retry-After` a busy server can ask for before we give up.
+const RETRY_AFTER_CAP: Duration = Duration::from_secs(5);
 /// Edge on Windows, used until the webview reports its own user agent.
 const FALLBACK_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0";
 /// The app webview's own user agent, so requests read as its browser.
@@ -179,18 +185,70 @@ impl Context {
         &self,
         future: impl Future<Output = Result<T, reqwest::Error>>,
     ) -> AuthResult<T> {
+        self.attempt(future).await?.map_err(network_error)
+    }
+    /// Like `wait`, but hands back the request error itself so the caller
+    /// can tell a dropped connection from anything else.
+    async fn attempt<T>(
+        &self,
+        future: impl Future<Output = Result<T, reqwest::Error>>,
+    ) -> AuthResult<Result<T, reqwest::Error>> {
         self.check()?;
         tokio::select! {
             biased;
             _ = self.cancel.cancelled() => Err("Connection cancelled.".into()),
-            result = tokio::time::timeout_at(self.deadline, future) => match result {
-                Ok(Ok(value)) => Ok(value),
-                Ok(Err(error)) if error.is_timeout() => Err("ITS authentication timed out. Please retry.".into()),
-                Ok(Err(_)) => Err(NETWORK_ERROR.into()),
-                Err(_) => Err("ITS authentication timed out. Please retry.".into()),
-            }
+            result = tokio::time::timeout_at(self.deadline, future) => result
+                .map_err(|_| "ITS authentication timed out. Please retry.".into()),
         }
     }
+    /// Sleeps for `delay`, unless cancelled or past the deadline first.
+    async fn pause(&self, delay: Duration) -> AuthResult<()> {
+        self.check()?;
+        tokio::select! {
+            biased;
+            _ = self.cancel.cancelled() => Err("Connection cancelled.".into()),
+            _ = tokio::time::sleep_until(self.deadline) => Err("ITS authentication timed out. Please retry.".into()),
+            _ = tokio::time::sleep(delay) => Ok(()),
+        }
+    }
+}
+
+fn network_error(error: reqwest::Error) -> String {
+    if error.is_timeout() {
+        "ITS authentication timed out. Please retry.".into()
+    } else {
+        NETWORK_ERROR.into()
+    }
+}
+
+/// A failure on the way, worth another try for a read: the connection
+/// could not open, dropped, or timed out. Not redirects or bad requests.
+fn transient(error: &reqwest::Error) -> bool {
+    error.is_connect() || error.is_timeout() || error.is_request()
+}
+
+/// A busy or briefly unavailable server: 429, 502, 503, 504.
+fn busy(status: StatusCode) -> bool {
+    matches!(status.as_u16(), 429 | 502 | 503 | 504)
+}
+
+/// How long a busy server asks us to wait, in whole seconds, up to the cap.
+fn retry_after(response: &Response) -> Option<Duration> {
+    let seconds: u64 = response
+        .headers()
+        .get(reqwest::header::RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .trim()
+        .parse()
+        .ok()?;
+    Some(Duration::from_secs(seconds).min(RETRY_AFTER_CAP))
+}
+
+/// `wait` scaled by a random 70% to 130%, so retries do not arrive in step.
+fn jittered(wait: Duration) -> Duration {
+    let roll = getrandom::u32().unwrap_or(u32::MAX / 2);
+    wait.mul_f64(0.7 + f64::from(roll % 61) / 100.0)
 }
 
 pub struct Connection {
@@ -245,7 +303,25 @@ impl Connection {
     fn url(&self, path: &str) -> Url {
         self.origin.join(path).unwrap()
     }
+    /// Sends a request. GETs are retried after a dropped connection or a
+    /// busy server; anything else is sent once.
     async fn request(&self, request: RequestBuilder, context: &Context) -> AuthResult<Response> {
+        self.send(request, context, false).await
+    }
+    /// Sends a POST that only reads (Classroom's AJAX reads), retried like a GET.
+    pub(super) async fn read_request(
+        &self,
+        request: RequestBuilder,
+        context: &Context,
+    ) -> AuthResult<Response> {
+        self.send(request, context, true).await
+    }
+    async fn send(
+        &self,
+        request: RequestBuilder,
+        context: &Context,
+        reads_only: bool,
+    ) -> AuthResult<Response> {
         let request = request
             .header(USER_AGENT, browser_agent())
             .build()
@@ -253,7 +329,8 @@ impl Connection {
         if !trusted_redirect(request.url(), &self.origin) {
             return Err("Unexpected authentication endpoint.".into());
         }
-        context.wait(self.client.execute(request)).await
+        let retry = reads_only || request.method() == Method::GET;
+        send_with_retries(&self.client, request, context, retry).await
     }
     pub(super) async fn get(&self, url: Url, context: &Context) -> AuthResult<Response> {
         self.request(
@@ -590,6 +667,36 @@ async fn read_body_with_limit(
     }
     String::from_utf8(body).map_err(|_| "Authentication response is not UTF-8.".into())
 }
+/// Sends `request`, and when `retry` allows, tries again up to twice after a
+/// dropped connection or a busy reply. The last answer or error is returned.
+async fn send_with_retries(
+    client: &Client,
+    request: Request,
+    context: &Context,
+    retry: bool,
+) -> AuthResult<Response> {
+    let mut request = Some(request);
+    for attempt in 0..=RETRY_WAITS.len() {
+        let current = request.take().ok_or(NETWORK_ERROR)?;
+        let spare = (retry && attempt < RETRY_WAITS.len())
+            .then(|| current.try_clone())
+            .flatten();
+        let wait = jittered(RETRY_WAITS.get(attempt).copied().unwrap_or_default());
+        match context.attempt(client.execute(current)).await? {
+            Ok(response) if spare.is_some() && busy(response.status()) => {
+                let delay = retry_after(&response).unwrap_or(wait);
+                drop(response);
+                context.pause(delay).await?;
+            }
+            Ok(response) => return Ok(response),
+            Err(error) if spare.is_some() && transient(&error) => context.pause(wait).await?,
+            Err(error) => return Err(network_error(error)),
+        }
+        request = spare;
+    }
+    Err(NETWORK_ERROR.into())
+}
+
 fn decode_cookie(raw: &str) -> AuthResult<String> {
     // Preserve literal base64 '+' characters.
     let encoded = format!("value={}", raw.replace('+', "%2B"));
@@ -671,6 +778,96 @@ mod tests {
             let _ = stream.write_all(&vec![b'x'; size]);
         });
         (url, server)
+    }
+    /// A server that answers one connection per script line: `None` drops
+    /// the connection unanswered, `Some(head)` sends that status line and
+    /// headers. Returns how many requests it saw.
+    fn scripted_server(script: Vec<Option<&'static str>>) -> (Url, std::thread::JoinHandle<usize>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(false).unwrap();
+        let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let server = std::thread::spawn(move || {
+            let mut seen = 0;
+            for step in script {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    break;
+                };
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(2)))
+                    .unwrap();
+                let mut request = [0u8; 4096];
+                let _ = stream.read(&mut request);
+                seen += 1;
+                if let Some(head) = step {
+                    let _ = write!(
+                        stream,
+                        "{head}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    );
+                }
+            }
+            seen
+        });
+        (url, server)
+    }
+    fn test_context() -> Context {
+        Context {
+            cancel: CancellationToken::new(),
+            deadline: tokio::time::Instant::now() + Duration::from_secs(20),
+        }
+    }
+    fn plain_client() -> Client {
+        Client::builder().no_proxy().build().unwrap()
+    }
+    #[tokio::test]
+    async fn reads_are_retried_after_a_dropped_connection() {
+        let (url, server) = scripted_server(vec![None, Some("HTTP/1.1 200 OK")]);
+        let client = plain_client();
+        let request = client.get(url).build().unwrap();
+        let response = send_with_retries(&client, request, &test_context(), true)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        drop(response);
+        assert_eq!(server.join().unwrap(), 2);
+    }
+    #[tokio::test]
+    async fn writes_are_sent_once() {
+        // The second line would answer a retry; a write must never reach it.
+        let (url, server) = scripted_server(vec![Some(
+            "HTTP/1.1 503 Service Unavailable\r\nRetry-After: 0",
+        )]);
+        let client = plain_client();
+        let request = client.post(url).body("x").build().unwrap();
+        let response = send_with_retries(&client, request, &test_context(), false)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 503);
+        drop(response);
+        assert_eq!(server.join().unwrap(), 1);
+    }
+    #[tokio::test]
+    async fn busy_servers_get_two_more_tries_then_the_answer() {
+        let busy = Some("HTTP/1.1 429 Too Many Requests\r\nRetry-After: 0");
+        let (url, server) = scripted_server(vec![busy, busy, busy]);
+        let client = plain_client();
+        let started = std::time::Instant::now();
+        let request = client.get(url).build().unwrap();
+        let response = send_with_retries(&client, request, &test_context(), true)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 429);
+        // Retry-After: 0 is honoured instead of the default waits.
+        assert!(started.elapsed() < Duration::from_secs(1));
+        drop(response);
+        assert_eq!(server.join().unwrap(), 3);
+    }
+    #[test]
+    fn retry_waits_are_jittered_within_bounds() {
+        for _ in 0..50 {
+            let wait = jittered(Duration::from_millis(1000));
+            assert!((700..=1300).contains(&wait.as_millis()));
+        }
     }
     #[test]
     fn only_browser_shaped_agents_are_used() {
