@@ -17,6 +17,7 @@ export const icons = /** @type {const} */ ({
   "arrow-up": ["regular"],
   "arrow-up-right": ["regular"],
   "arrows-clockwise": ["regular"],
+  bell: ["regular"],
   "book-open": ["regular"],
   "calendar-blank": ["regular", "duotone"],
   "calendar-check": ["regular", "duotone"],

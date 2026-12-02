@@ -6,6 +6,17 @@
   import Kbd from "$lib/components/ui/Kbd.svelte";
   import { theme, themeOptions } from "$lib/styles/theme.svelte";
   import { getWorkspace } from "../workspace.svelte";
+  import { notifications } from "../notify/notifications.svelte";
+
+  const notifyOptions = [
+    { name: "enabled", label: "Desktop notifications", icon: "bell" },
+    {
+      name: "classes",
+      label: "Classes starting soon",
+      icon: "chalkboard-teacher",
+    },
+    { name: "deadlines", label: "Deadlines due soon", icon: "clock-countdown" },
+  ] as const;
 
   let {
     collapsed = false,
@@ -123,6 +134,37 @@
           </DropdownMenu.RadioItem>
         {/each}
       </DropdownMenu.RadioGroup>
+
+      {#if ws.auth.native && !ws.demo}
+        <DropdownMenu.Separator class="ui-menu-separator" />
+        <DropdownMenu.Group>
+          <DropdownMenu.GroupHeading class="ui-menu-label"
+            >Notifications</DropdownMenu.GroupHeading
+          >
+          {#each notifyOptions as option (option.name)}
+            <DropdownMenu.CheckboxItem
+              class="ui-menu-item"
+              closeOnSelect={false}
+              disabled={option.name !== "enabled" &&
+                !notifications.prefs.enabled}
+              checked={notifications.prefs[option.name]}
+              onCheckedChange={(value) =>
+                void notifications.set(option.name, value)}
+            >
+              {#snippet children({ checked })}
+                <Icon name={option.icon} size={16} />
+                {option.label}
+                {#if checked}<Icon
+                    name="check"
+                    size={14}
+                    weight="bold"
+                    class="trail"
+                  />{/if}
+              {/snippet}
+            </DropdownMenu.CheckboxItem>
+          {/each}
+        </DropdownMenu.Group>
+      {/if}
 
       <DropdownMenu.Separator class="ui-menu-separator" />
       <DropdownMenu.Item
