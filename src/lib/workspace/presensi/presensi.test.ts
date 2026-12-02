@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { allowanceText, attendanceRisk, byRisk } from "./presensi";
+import {
+  allowanceText,
+  attendanceRisk,
+  attendedShare,
+  byRisk,
+} from "./presensi";
 
 const stats = (hadir: number, izin = 0, sakit = 0, alpa = 0) => ({
   hadir,
@@ -67,5 +72,23 @@ describe("allowanceText and byRisk", () => {
       { id: "b", risk: attendanceRisk(stats(9, 0, 0, 3), 80) },
     ];
     expect(byRisk(items).map((item) => item.id)).toEqual(["b", "a"]);
+  });
+});
+
+describe("attendedShare", () => {
+  it("counts excused and sick as attended", () => {
+    expect(attendedShare({ hadir: 10, izin: 1, sakit: 0, alpa: 0 })).toEqual({
+      attended: 11,
+      recorded: 11,
+      rate: 100,
+    });
+    expect(attendedShare({ hadir: 8, izin: 0, sakit: 1, alpa: 2 }).rate).toBe(
+      82,
+    );
+  });
+  it("has no rate before anything is recorded", () => {
+    expect(
+      attendedShare({ hadir: null, izin: null, sakit: null, alpa: null }).rate,
+    ).toBeNull();
   });
 });

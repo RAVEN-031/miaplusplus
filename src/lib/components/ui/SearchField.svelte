@@ -50,7 +50,10 @@
     color: var(--fg-muted);
     transition: border-color var(--dur-1) var(--ease-out);
   }
+  /* The transparent outline turns solid in forced colours. */
   .field:focus-within {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
     border-color: var(--ring);
     box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 18%, transparent);
   }

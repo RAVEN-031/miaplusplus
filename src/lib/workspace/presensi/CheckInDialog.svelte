@@ -262,8 +262,11 @@
   .code:hover:not(:disabled) {
     border-color: var(--line-strong);
   }
+  /* The transparent outline turns solid in forced colours, where the
+     border colour and the shadow below are dropped. */
   .code:focus-visible {
-    outline: none;
+    outline: 2px solid transparent;
+    outline-offset: 2px;
     border-color: var(--ring);
     box-shadow: 0 0 0 3px var(--accent-soft);
   }

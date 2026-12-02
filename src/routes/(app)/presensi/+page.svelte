@@ -10,6 +10,7 @@
   import AttendanceDetail from "$lib/workspace/presensi/AttendanceDetail.svelte";
   import {
     attendanceMinimum,
+    attendedShare,
     riskLabels,
   } from "$lib/workspace/presensi/presensi";
   import { courseKey } from "$lib/components/course/courses.svelte";
@@ -94,13 +95,15 @@
 
     <div class="master" class:has-detail={wide.current && !!selectedCourse}>
       <section class="courses" aria-labelledby="courses-title">
-        <h2 id="courses-title" class="section-title">
-          Courses{#if courses}<span class="n num">{courses.length}</span>{/if}
-        </h2>
-        <p class="rule">
-          Minimum {attendanceMinimum}% of planned meetings. Excused and sick
-          count as attended.
-        </p>
+        <div class="courses-head">
+          <h2 id="courses-title" class="section-title">
+            Courses{#if courses}<span class="n num">{courses.length}</span>{/if}
+          </h2>
+          <p class="rule">
+            Minimum {attendanceMinimum}% of planned meetings. Excused and sick
+            count as attended.
+          </p>
+        </div>
         {#if loading}
           <div class="skeletons" role="status" aria-label="Loading courses">
             {#each [72, 58, 66, 50] as width (width)}
@@ -136,42 +139,39 @@
               {@const id = String(course.id_kelas)}
               {@const active = selectedId === id}
               {@const detail = ws.attendanceDetail(id)}
-              {@const total = detail?.stats
-                ? (detail.stats.hadir ?? 0) +
-                  (detail.stats.izin ?? 0) +
-                  (detail.stats.sakit ?? 0) +
-                  (detail.stats.alpa ?? 0)
-                : 0}
+              {@const share = detail?.stats
+                ? attendedShare(detail.stats)
+                : undefined}
+              {@const risk = risks.get(id)}
               <li class="enter" style:--i={index}>
                 <button
                   type="button"
                   class="course"
                   class:active
                   aria-expanded={wide.current ? undefined : active}
-                  aria-pressed={wide.current ? active : undefined}
+                  aria-current={wide.current && active ? "true" : undefined}
                   onclick={() => toggle(id)}
                 >
                   <CourseTag name={course.nama_mk} />
                   <span class="names">
                     <span class="name">{course.nama_mk}</span>
                     <span class="sub"
-                      >{course.nama_kelas
-                        ? `Class ${course.nama_kelas}`
-                        : "Class"}{course.is_wajib_presensi === false
-                        ? " · Attendance optional"
-                        : ""}</span
-                    >
-                  </span>
-                  {#if detail?.stats && total}
-                    {@const risk = risks.get(id)}
-                    <span class="pct num">
-                      {#if risk && risk.state !== "safe"}<Badge
+                      ><span
+                        >{course.nama_kelas
+                          ? `Class ${course.nama_kelas}`
+                          : "Class"}{course.is_wajib_presensi === false
+                          ? " · Attendance optional"
+                          : ""}</span
+                      >{#if risk && risk.state !== "safe"}<Badge
                           tone={risk.state === "watch" ? "warning" : "danger"}
                           dot>{riskLabels[risk.state]}</Badge
-                        >{/if}
-                      {risk?.rate ??
-                        Math.round(((detail.stats.hadir ?? 0) / total) * 100)}%
-                    </span>
+                        >{/if}</span
+                    >
+                  </span>
+                  {#if share?.rate != null}
+                    <span class="pct num"
+                      >{share.rate}%<span class="sr-only"> attended</span></span
+                    >
                   {/if}
                   <Icon
                     name={wide.current ? "caret-right" : "caret-down"}
@@ -181,7 +181,7 @@
                 </button>
                 {#if !wide.current && active}
                   <div
-                    class="inline"
+                    class="inline-detail"
                     transition:slide={{
                       duration: prefersReducedMotion.current ? 0 : 220,
                     }}
@@ -240,11 +240,6 @@
     color: var(--fg-muted);
     font-size: var(--text-xs);
   }
-  .pct {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
   .ext {
     display: inline-flex;
     align-items: center;
@@ -283,8 +278,22 @@
     align-items: start;
     gap: var(--space-6) var(--space-5);
   }
+  /* The heading block takes the first row; the list and the selected
+     course both start on the second, so their tops always line up. */
   .master.has-detail {
     grid-template-columns: minmax(18rem, 0.9fr) minmax(0, 1.1fr);
+    grid-template-rows: auto auto;
+    row-gap: 0;
+  }
+  .master.has-detail .courses {
+    display: grid;
+    grid-row: 1 / span 2;
+    grid-template-rows: subgrid;
+    align-items: start;
+  }
+  .master.has-detail .pane {
+    grid-row: 2;
+    grid-column: 2;
   }
   @container (min-width: 72rem) {
     .master.has-detail {
@@ -344,14 +353,25 @@
     flex: 1;
     min-width: 0;
   }
+  /* Long names wrap to a second line rather than lose their end: the
+     name is how a student finds the course at risk. */
   .name {
+    display: -webkit-box;
     overflow: hidden;
     font-size: var(--text-sm);
     font-weight: 500;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
+  /* The risk badge rides beside the class, so the name keeps the row. */
   .sub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-0-5) var(--space-2);
     color: var(--fg-muted);
     font-size: var(--text-xs);
   }
@@ -367,11 +387,11 @@
   .course[aria-expanded="true"] :global(.chev) {
     rotate: 180deg;
   }
-  .inline {
+  /* Not ".inline": Tailwind owns that name as a display utility. */
+  .inline-detail {
     padding: var(--space-3) var(--space-3) var(--space-4);
   }
   .pane {
-    margin-top: calc(var(--text-sm) * 1.5 + var(--space-2));
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     background: var(--surface);

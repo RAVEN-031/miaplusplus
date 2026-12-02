@@ -10,6 +10,7 @@
     allowanceText,
     attendanceMinimum,
     attendanceRisk,
+    attendedShare,
     plannedMeetings,
   } from "./presensi";
 
@@ -46,11 +47,7 @@
     ];
   });
   const total = $derived(parts.reduce((sum, part) => sum + part.value, 0));
-  const rate = $derived(
-    total && stats?.hadir != null
-      ? Math.round((stats.hadir / total) * 100)
-      : null,
-  );
+  const share = $derived(stats ? attendedShare(stats) : null);
   const classMeetings = $derived(ws.meetings(id));
   /** The lecturers' plan, never fewer than the meetings already opened. */
   const plan = $derived.by(() => {
@@ -84,10 +81,10 @@
   {#if stats}
     <div class="summary">
       <p class="rate">
-        {#if rate != null}
-          <strong class="num"><CountUp value={rate} />% present</strong>
-          <span class="of"
-            >{stats.hadir ?? 0} of {total} recorded {total === 1
+        {#if share?.rate != null}
+          <strong class="num"><CountUp value={share.rate} />% attended</strong>
+          <span class="of num"
+            >{share.attended} of {share.recorded} recorded {share.recorded === 1
               ? "meeting"
               : "meetings"}</span
           >
@@ -237,11 +234,13 @@
   .present {
     background: var(--success);
   }
+  /* Colour marks what moves the minimum: present and absent. Excused and
+     sick count as attended, so they stay neutral, told apart by tone. */
   .excused {
     background: var(--fg-faint);
   }
   .sick {
-    background: var(--warning);
+    background: var(--fg-muted);
   }
   .absent {
     background: var(--danger);
