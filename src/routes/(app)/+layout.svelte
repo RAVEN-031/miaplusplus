@@ -7,6 +7,7 @@
   import { isTyping } from "$lib/workspace/keys";
   import CommandMenu from "$lib/workspace/shell/CommandMenu.svelte";
   import EventSheet from "$lib/workspace/shell/EventSheet.svelte";
+  import CheckInDialog from "$lib/workspace/presensi/CheckInDialog.svelte";
   import LogoutDialog from "$lib/workspace/shell/LogoutDialog.svelte";
   import MobileNav from "$lib/workspace/shell/MobileNav.svelte";
   import ShortcutsDialog from "$lib/workspace/shell/ShortcutsDialog.svelte";
@@ -28,7 +29,11 @@
   });
 
   const overlayOpen = $derived(
-    ws.commandOpen || ws.sheetOpen || ws.shortcutsOpen || ws.logoutOpen,
+    ws.commandOpen ||
+      ws.sheetOpen ||
+      ws.shortcutsOpen ||
+      ws.logoutOpen ||
+      ws.checkInOpen,
   );
   let leader: number | undefined;
 
@@ -107,6 +112,7 @@
 <CommandMenu />
 <ShortcutsDialog />
 <EventSheet />
+<CheckInDialog />
 <LogoutDialog />
 
 <style>

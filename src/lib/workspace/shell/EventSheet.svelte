@@ -14,6 +14,7 @@
     relativeTime,
   } from "../format";
   import { classroomCourseFor } from "../classroom/match";
+  import { openForCheckIn } from "../presensi/checkin";
   import { getWorkspace } from "../workspace.svelte";
 
   /** Peek at one class or deadline, with its source link. */
@@ -60,6 +61,19 @@
     ws.schedule.view = event.kind === "class" ? "week" : "timeline";
     ws.sheetOpen = false;
     void goto("/schedule");
+  }
+  /** The class Presensi has open for check-in right now. */
+  const canCheckIn = $derived(
+    !!event &&
+      !!ws.liveEvent &&
+      ws.liveEvent.date === event.date &&
+      ws.liveEvent.time === event.time &&
+      ws.liveEvent.title === event.title &&
+      openForCheckIn(ws.live),
+  );
+  function startCheckIn() {
+    ws.sheetOpen = false;
+    ws.checkInOpen = true;
   }
 </script>
 
@@ -147,8 +161,13 @@
 
   {#snippet footer()}
     {#if event?.kind === "class"}
+      {#if canCheckIn}
+        <Button variant="primary" icon="user-check" onclick={startCheckIn}
+          >Check in</Button
+        >
+      {/if}
       <Button
-        variant="primary"
+        variant={canCheckIn ? "secondary" : "primary"}
         href={classUrl}
         target="_blank"
         rel="noopener noreferrer"
@@ -160,16 +179,18 @@
         >Go to class</Button
       >
       <Button
-        variant="secondary"
+        variant={canCheckIn ? "ghost" : "secondary"}
         href={url}
         target="_blank"
         rel="noopener noreferrer"
         onclick={(click: MouseEvent) => ws.openExternal(click, url)}
         >Open MIA</Button
       >
-      <Button variant="ghost" icon="calendar-dots" onclick={showInSchedule}
-        >Show in schedule</Button
-      >
+      {#if !canCheckIn}
+        <Button variant="ghost" icon="calendar-dots" onclick={showInSchedule}
+          >Show in schedule</Button
+        >
+      {/if}
     {:else if event}
       <Button
         variant="primary"

@@ -215,7 +215,7 @@ struct Semester {
     is_aktif: bool,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, Debug, PartialEq)]
 #[serde(untagged)]
 enum SemesterId {
     Number(u64),
@@ -268,6 +268,95 @@ fn valid_class_id(id: &str) -> bool {
 #[derive(Deserialize)]
 struct ApiResponse<T> {
     data: T,
+}
+
+/// The class Presensi's dashboard highlights: the one in progress or next today.
+#[derive(Deserialize, Serialize, Debug, PartialEq)]
+pub struct LiveClass {
+    id_tm_kuliah: Option<SemesterId>,
+    id_kelas: Option<SemesterId>,
+    nama_mk: Option<String>,
+    nama_mk_en: Option<String>,
+    kelas: Option<String>,
+    kode_mk: Option<String>,
+    /// "L" offline, "D" online, anything else hybrid.
+    jenis_tm: Option<String>,
+    /// akan_datang, belum_dimulai, sedang_berlangsung, selesai or terlewat.
+    status: Option<String>,
+    /// The student's recorded attendance; null until they check in.
+    #[serde(default)]
+    hadir_mhs: Value,
+    #[serde(default)]
+    tm_mulai: Value,
+}
+
+/// MIA's status for a meeting that is running now.
+const IN_PROGRESS: &str = "sedang_berlangsung";
+
+impl LiveClass {
+    fn meeting_id(&self) -> Option<String> {
+        self.id_tm_kuliah.as_ref().map(SemesterId::query_value)
+    }
+    /// MIA offers check-in only while the meeting runs and nothing is recorded.
+    fn open_for_check_in(&self) -> bool {
+        self.status.as_deref() == Some(IN_PROGRESS) && self.hadir_mhs.is_null()
+    }
+}
+
+#[derive(Deserialize)]
+struct LiveDashboard {
+    #[serde(default)]
+    widget: Value,
+}
+
+/// Reads the widget, which MIA leaves empty (null, [] or {}) without a class.
+fn live_class(dashboard: LiveDashboard) -> Option<LiveClass> {
+    serde_json::from_value::<LiveClass>(dashboard.widget)
+        .ok()
+        .filter(|live| live.meeting_id().is_some_and(|id| valid_class_id(&id)))
+}
+
+/// The body MIA's own check-in form sends, after the same checks it makes.
+fn check_in_body(
+    meeting_id: &str,
+    mode: &str,
+    code: &str,
+    latitude: f64,
+    longitude: f64,
+) -> AuthResult<Value> {
+    if !valid_class_id(meeting_id) {
+        return Err("This meeting cannot be checked in to.".into());
+    }
+    if !matches!(mode, "L" | "D") {
+        return Err("Choose offline or online attendance.".into());
+    }
+    if code.len() != 6 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err("The attendance code is 6 digits.".into());
+    }
+    if !(latitude.is_finite()
+        && longitude.is_finite()
+        && (-90.0..=90.0).contains(&latitude)
+        && (-180.0..=180.0).contains(&longitude))
+    {
+        return Err("Your location could not be read.".into());
+    }
+    Ok(serde_json::json!({
+        "jenis_hadir_tm": mode,
+        "kode": code,
+        "latitude": latitude,
+        "longitude": longitude,
+    }))
+}
+
+/// MIA's own reason for refusing a request, kept short.
+fn mia_message(body: &str) -> Option<String> {
+    let message = serde_json::from_str::<Value>(body)
+        .ok()?
+        .get("message")?
+        .as_str()?
+        .trim()
+        .to_owned();
+    (!message.is_empty()).then(|| message.chars().take(300).collect())
 }
 
 #[derive(Deserialize)]
@@ -596,6 +685,58 @@ impl Connection {
             .await
     }
 
+    pub(in crate::auth) async fn mia_live_class(
+        &self,
+        context: &Context,
+    ) -> AuthResult<Option<LiveClass>> {
+        let dashboard: LiveDashboard = self
+            .mia_data("/api/presensi/dashboard", &[], context)
+            .await?;
+        Ok(live_class(dashboard))
+    }
+
+    /// Records the student as present, as MIA's Hadir form does.
+    pub(in crate::auth) async fn mia_check_in(
+        &self,
+        meeting_id: &str,
+        mode: &str,
+        code: &str,
+        latitude: f64,
+        longitude: f64,
+        context: &Context,
+    ) -> AuthResult<()> {
+        let body = check_in_body(meeting_id, mode, code, latitude, longitude)?;
+        // Only the meeting MIA has open for this student right now.
+        let live = self.mia_live_class(context).await?;
+        if !live.as_ref().is_some_and(|live| {
+            live.open_for_check_in() && live.meeting_id().as_deref() == Some(meeting_id)
+        }) {
+            return Err("Check-in for this class is no longer open in MIA.".into());
+        }
+        let mut request = self
+            .client
+            .put(self.url(&format!("/api/presensi/tm/{meeting_id}/mahasiswa/self")))
+            .header("Accept", "application/json")
+            .header("Referer", self.origin.as_str())
+            .header("Origin", self.origin.origin().ascii_serialization())
+            .json(&body);
+        if let Some(csrf) = self.cookie("CSRF-TOKEN") {
+            request = request.header("X-CSRF-TOKEN", decode_cookie(&csrf)?);
+        }
+        let response = self.request(request, context).await?;
+        let status = response.status();
+        if status.is_redirection() || matches!(status.as_u16(), 401 | 419) {
+            return Err(SESSION_EXPIRED.into());
+        }
+        if status.is_success() {
+            return Ok(());
+        }
+        let body = read_body_with_limit(response, context, 64 * 1024)
+            .await
+            .unwrap_or_default();
+        Err(mia_message(&body).unwrap_or_else(|| "MIA did not accept the check-in.".into()))
+    }
+
     pub(in crate::auth) async fn mia_teaching_week(
         &self,
         context: &Context,
@@ -651,6 +792,71 @@ mod tests {
             .collect();
         // 20231: 20/6 = 3.33; 20232: 23.5/7 = 3.36; 20241: 9/3 = 3.0
         assert_eq!(out, vec![(1.0, 3.33), (2.0, 3.36), (3.0, 3.0)]);
+    }
+
+    #[test]
+    fn live_class_reads_the_widget_or_nothing() {
+        let dashboard = |widget: Value| LiveDashboard { widget };
+        let live = live_class(dashboard(serde_json::json!({
+            "id_tm_kuliah": 9123, "id_kelas": "77", "nama_mk": "Jaringan Komputer",
+            "kelas": "A", "kode_mk": "EF234302", "jenis_tm": "H",
+            "status": "sedang_berlangsung", "hadir_mhs": null, "tm_mulai": "07:31",
+            "extra": [1, 2]
+        })))
+        .unwrap();
+        assert_eq!(live.meeting_id().as_deref(), Some("9123"));
+        assert!(live.open_for_check_in());
+        let present = live_class(dashboard(serde_json::json!({
+            "id_tm_kuliah": "9123", "status": "sedang_berlangsung", "hadir_mhs": "H"
+        })))
+        .unwrap();
+        assert!(!present.open_for_check_in());
+        for empty in [Value::Null, serde_json::json!([]), serde_json::json!({})] {
+            assert_eq!(live_class(dashboard(empty)), None);
+        }
+        assert_eq!(
+            live_class(dashboard(serde_json::json!({"id_tm_kuliah": "../x"}))),
+            None
+        );
+    }
+
+    #[test]
+    fn check_in_sends_what_mia_expects_after_its_checks() {
+        assert_eq!(
+            check_in_body("9123", "L", "042133", -7.28, 112.79).unwrap(),
+            serde_json::json!({
+                "jenis_hadir_tm": "L", "kode": "042133",
+                "latitude": -7.28, "longitude": 112.79
+            })
+        );
+        assert!(check_in_body("9123", "D", "12345", 0.0, 0.0).is_err());
+        assert!(check_in_body("9123", "D", "12345a", 0.0, 0.0).is_err());
+        assert!(
+            check_in_body(
+                "9123",
+                "D",
+                "\u{0661}\u{0662}\u{0663}\u{0664}\u{0665}\u{0666}",
+                0.0,
+                0.0
+            )
+            .is_err()
+        );
+        assert!(check_in_body("9123", "H", "123456", 0.0, 0.0).is_err());
+        assert!(check_in_body("1/2", "L", "123456", 0.0, 0.0).is_err());
+        assert!(check_in_body("9123", "L", "123456", f64::NAN, 0.0).is_err());
+        assert!(check_in_body("9123", "L", "123456", 91.0, 0.0).is_err());
+    }
+
+    #[test]
+    fn mia_messages_are_short_and_optional() {
+        assert_eq!(
+            mia_message(r#"{"message":" Kode presensi salah "}"#).as_deref(),
+            Some("Kode presensi salah")
+        );
+        assert_eq!(mia_message(r#"{"message":""}"#), None);
+        assert_eq!(mia_message("<html>"), None);
+        let long = format!(r#"{{"message":"{}"}}"#, "x".repeat(400));
+        assert_eq!(mia_message(&long).unwrap().len(), 300);
     }
 
     #[test]

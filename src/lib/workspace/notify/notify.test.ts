@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgendaEvent } from "../data";
-import { dueNotices, noticeKey, classLead } from "./notify";
+import { checkInNotices, dueNotices, noticeKey, classLead } from "./notify";
 
 const minute = 60_000;
 const now = Date.parse("2026-12-02T08:00:00+07:00");
@@ -91,5 +91,84 @@ describe("dueNotices", () => {
     expect(
       dueNotices(events, now, new Set(), { classes: false, deadlines: false }),
     ).toEqual([]);
+  });
+});
+
+describe("checkInNotices", () => {
+  const live = {
+    id_tm_kuliah: 9123,
+    id_kelas: 77,
+    nama_mk: "Jaringan Komputer",
+    nama_mk_en: "Computer Networks",
+    kelas: "A",
+    kode_mk: "EF234302",
+    jenis_tm: "L",
+    status: "sedang_berlangsung",
+    hadir_mhs: null,
+    tm_mulai: "07:31",
+  };
+  /** The class ends this many minutes from now (08:00). */
+  const ends = (minutes: number) => now + minutes * minute;
+  const keys = (notices: { key: string }[]) => notices.map((n) => n.key);
+
+  it("prompts once when check-in opens", () => {
+    const [notice] = checkInNotices(live, ends(90), now, new Set(), prefs);
+    expect(notice.key).toBe("checkin-9123");
+    expect(notice.title).toBe("Check in to Computer Networks");
+    expect(
+      checkInNotices(live, ends(90), now, new Set(["checkin-9123"]), prefs),
+    ).toEqual([]);
+  });
+
+  it("gives a last call with 30 minutes left, once", () => {
+    const sent = new Set(["checkin-9123"]);
+    expect(checkInNotices(live, ends(31), now, sent, prefs)).toEqual([]);
+    const [notice] = checkInNotices(live, ends(29), now, sent, prefs);
+    expect(notice.key).toBe("checkin-last-9123");
+    expect(notice.title).toBe("Presensi still waiting: Computer Networks");
+    expect(notice.body).toBe("You haven't checked in. Class ends at 08:29.");
+    sent.add(notice.key);
+    expect(checkInNotices(live, ends(10), now, sent, prefs)).toEqual([]);
+  });
+
+  it("sends only the last call when the app opens late", () => {
+    expect(keys(checkInNotices(live, ends(20), now, new Set(), prefs))).toEqual(
+      ["checkin-last-9123"],
+    );
+  });
+
+  it("stays quiet after the class, after check-in, or with classes off", () => {
+    expect(checkInNotices(live, ends(-1), now, new Set(), prefs)).toEqual([]);
+    expect(
+      checkInNotices(
+        { ...live, hadir_mhs: "H" },
+        ends(20),
+        now,
+        new Set(),
+        prefs,
+      ),
+    ).toEqual([]);
+    expect(
+      checkInNotices(
+        { ...live, status: "selesai" },
+        ends(20),
+        now,
+        new Set(),
+        prefs,
+      ),
+    ).toEqual([]);
+    expect(checkInNotices(null, ends(20), now, new Set(), prefs)).toEqual([]);
+    expect(
+      checkInNotices(live, ends(20), now, new Set(), {
+        classes: false,
+        deadlines: true,
+      }),
+    ).toEqual([]);
+  });
+
+  it("without an end time, only the first prompt", () => {
+    expect(
+      keys(checkInNotices(live, undefined, now, new Set(), prefs)),
+    ).toEqual(["checkin-9123"]);
   });
 });

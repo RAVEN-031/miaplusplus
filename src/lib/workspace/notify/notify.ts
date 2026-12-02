@@ -1,6 +1,7 @@
 import { activityLabels, stillOpen } from "../assignments/status";
-import { eventTimestamp, type AgendaEvent } from "../data";
+import { eventTimestamp, formatJakartaTime, type AgendaEvent } from "../data";
 import { relativeTime } from "../format";
+import { liveTitle, openForCheckIn, type LiveClass } from "../presensi/checkin";
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -70,4 +71,48 @@ export function dueNotices(
     });
   }
   return notices;
+}
+
+/** How long before a class ends to remind a student who has not checked in. */
+export const checkInLastCall = 30 * minute;
+
+/**
+ * Reminders while Presensi waits for the student's code: one when check-in
+ * opens, and a last call when the class has 30 minutes left. Opening the
+ * app inside those 30 minutes sends only the last call.
+ */
+export function checkInNotices(
+  live: LiveClass | null | undefined,
+  endsAt: number | undefined,
+  now: number,
+  sent: ReadonlySet<string>,
+  prefs: NotifyPrefs,
+): Notice[] {
+  if (!prefs.classes || !live || !openForCheckIn(live)) return [];
+  const course = liveTitle(live);
+  const known = endsAt !== undefined && Number.isFinite(endsAt);
+  if (known && now >= endsAt) return [];
+  if (known && now >= endsAt - checkInLastCall) {
+    const key = `checkin-last-${live.id_tm_kuliah}`;
+    if (sent.has(key)) return [];
+    return [
+      {
+        key,
+        at: endsAt,
+        title: `Presensi still waiting: ${course}`,
+        body: `You haven't checked in. Class ends at ${formatJakartaTime(new Date(endsAt))}.`,
+      },
+    ];
+  }
+  const key = `checkin-${live.id_tm_kuliah}`;
+  if (sent.has(key)) return [];
+  return [
+    {
+      key,
+      // Kept for a few hours, then pruned like any other reminder.
+      at: known ? endsAt : now + 4 * hour,
+      title: `Check in to ${course}`,
+      body: "Presensi is open. Enter the code from your lecturer in MIA++.",
+    },
+  ];
 }

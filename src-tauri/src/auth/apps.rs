@@ -6,18 +6,54 @@ use super::{AuthResult, Session};
 use reqwest::{
     Client, RequestBuilder, Response,
     cookie::{CookieStore, Jar},
-    header::{HeaderValue, LOCATION},
+    header::{HeaderValue, LOCATION, USER_AGENT},
     redirect::Policy,
 };
 use scraper::{Html, Selector};
 use serde::Serialize;
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{
+    future::Future,
+    sync::{Arc, RwLock},
+    time::Duration,
+};
 use tauri::Url;
 use tokio_util::sync::CancellationToken;
 
 const SSO: &str = "https://my.its.ac.id/";
 const PORTAL: &str = "https://portal.its.ac.id/";
 const NETWORK_ERROR: &str = "Check your connection and retry.";
+/// Edge on Windows, used until the webview reports its own user agent.
+const FALLBACK_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0";
+/// The app webview's own user agent, so requests read as its browser.
+static BROWSER_AGENT: RwLock<Option<String>> = RwLock::new(None);
+
+/// A browser user agent: printable ASCII in the usual shape.
+fn valid_agent(agent: &str) -> bool {
+    (20..=512).contains(&agent.len())
+        && agent.starts_with("Mozilla/5.0 (")
+        && agent
+            .bytes()
+            .all(|byte| byte == b' ' || byte.is_ascii_graphic())
+}
+
+/// Use the webview's user agent for every later app request.
+pub(super) fn set_browser_agent(agent: &str) -> bool {
+    if !valid_agent(agent) {
+        return false;
+    }
+    if let Ok(mut current) = BROWSER_AGENT.write() {
+        *current = Some(agent.to_owned());
+    }
+    true
+}
+
+fn browser_agent() -> String {
+    BROWSER_AGENT
+        .read()
+        .ok()
+        .and_then(|agent| agent.clone())
+        .unwrap_or_else(|| FALLBACK_AGENT.to_owned())
+}
 pub(super) const LOGIN_REQUIRED: &str = "ITS sign-in is required. Please sign in again.";
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize)]
@@ -194,7 +230,7 @@ impl Connection {
             .redirect(Policy::none())
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(20))
-            .user_agent(concat!("MIA++/", env!("CARGO_PKG_VERSION")))
+            .user_agent(FALLBACK_AGENT)
             .build()
             .map_err(|_| NETWORK_ERROR)?;
         Ok(Self {
@@ -211,6 +247,7 @@ impl Connection {
     }
     async fn request(&self, request: RequestBuilder, context: &Context) -> AuthResult<Response> {
         let request = request
+            .header(USER_AGENT, browser_agent())
             .build()
             .map_err(|_| "Invalid authentication request.")?;
         if !trusted_redirect(request.url(), &self.origin) {
@@ -634,6 +671,13 @@ mod tests {
             let _ = stream.write_all(&vec![b'x'; size]);
         });
         (url, server)
+    }
+    #[test]
+    fn only_browser_shaped_agents_are_used() {
+        assert!(valid_agent(FALLBACK_AGENT));
+        assert!(!valid_agent("MIA++/0.1.0"));
+        assert!(!valid_agent("Mozilla/5.0 (X)\r\nCookie: a=b and more text"));
+        assert!(!valid_agent(&format!("Mozilla/5.0 ({}", "x".repeat(600))));
     }
     #[tokio::test]
     async fn response_bodies_obey_the_same_deadline() {

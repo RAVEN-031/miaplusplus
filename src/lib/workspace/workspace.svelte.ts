@@ -10,7 +10,14 @@ import { semesterClasses } from "./schedule/semester";
 import { DashboardSource } from "./source.svelte";
 import { courseOf, endTimestamp } from "./format";
 import { notifications } from "./notify/notifications.svelte";
-import { dueNotices } from "./notify/notify";
+import { checkInNotices, dueNotices } from "./notify/notify";
+import {
+  isLiveEvent,
+  openForCheckIn,
+  type CheckInMode,
+  type LiveClass,
+} from "./presensi/checkin";
+import type { Position } from "./presensi/location";
 import {
   attendanceMinimum,
   attendanceRisk,
@@ -164,6 +171,13 @@ export class Workspace {
     "classroom_get_courses",
     "Classroom courses",
   );
+  /** The class Presensi has open now, polled only around class time. */
+  liveClass = new DashboardSource<LiveClass | null>(
+    "mia_get_live_class",
+    "the Presensi class in progress",
+  );
+  #demoCheckedIn = $state(false);
+  checkInOpen = $state(false);
   #classroomSources = [
     this.classroom,
     this.classroomSubmissions,
@@ -325,6 +339,81 @@ export class Workspace {
       (event) => event.kind === "class" && eventTimestamp(event) > this.now,
     ),
   );
+
+  /** A class runs now, or starts or ended within 10 minutes. */
+  aroundClass = $derived(
+    this.calendarEvents.some((event) => {
+      if (event.kind !== "class" || event.date !== this.today) return false;
+      const margin = 10 * 60_000;
+      return (
+        eventTimestamp(event) - margin <= this.now &&
+        this.now <= endTimestamp(event) + margin
+      );
+    }),
+  );
+
+  /** Presensi's live class; sample data uses the class running now. */
+  live = $derived.by((): LiveClass | null => {
+    if (!this.demo) return this.liveClass.data;
+    const event = this.calendarEvents.find(
+      (event) =>
+        event.kind === "class" &&
+        eventTimestamp(event) <= this.now &&
+        this.now < endTimestamp(event),
+    );
+    if (!event) return null;
+    return {
+      id_tm_kuliah: 1,
+      id_kelas: 1,
+      nama_mk: event.title,
+      nama_mk_en: event.title,
+      kelas: event.classLetter ?? "A",
+      kode_mk: event.courseCode ?? null,
+      jenis_tm: "H",
+      status: "sedang_berlangsung",
+      hadir_mhs: this.#demoCheckedIn ? "H" : null,
+      tm_mulai: event.time,
+    };
+  });
+
+  /** The timetable class matching Presensi's live class. */
+  liveEvent = $derived.by(() => {
+    const live = this.live;
+    if (!live) return undefined;
+    return this.calendarEvents.find(
+      (event) =>
+        event.date === this.today &&
+        isLiveEvent(event, live) &&
+        eventTimestamp(event) - 15 * 60_000 <= this.now &&
+        this.now <= endTimestamp(event),
+    );
+  });
+
+  /**
+   * Records the student as present in MIA. Throws MIA's reason, or ours,
+   * as a string for the dialog to show.
+   */
+  async checkIn(code: string, mode: CheckInMode, position: Position) {
+    const live = this.live;
+    if (!live || !openForCheckIn(live))
+      throw "Check-in for this class is no longer open in MIA.";
+    if (this.demo) {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      if (code === "000000")
+        throw "Kode presensi tidak valid. (Sample data: any other code works.)";
+      this.#demoCheckedIn = true;
+      return;
+    }
+    await invoke("mia_check_in", {
+      meetingId: String(live.id_tm_kuliah),
+      mode,
+      code,
+      latitude: position.latitude,
+      longitude: position.longitude,
+    });
+    await this.liveClass.load();
+    void this.loadAttendance();
+  }
   upcomingDeadlines = $derived(
     this.deadlines.filter((event) => eventTimestamp(event) >= this.now),
   );
@@ -446,6 +535,7 @@ export class Workspace {
       else
         untrack(() => {
           for (const source of this.#miaSources) source.invalidate();
+          this.liveClass.clear();
           for (const [id, detail] of this.#attendanceDetails) {
             if (detail.loading)
               this.#attendanceDetails.set(id, { ...detail, loading: false });
@@ -471,7 +561,37 @@ export class Workspace {
         classes,
         deadlines,
       });
+      due.unshift(
+        ...checkInNotices(
+          this.liveClass.data,
+          this.liveEvent ? endTimestamp(this.liveEvent) : undefined,
+          this.now,
+          notifications.sent,
+          { classes, deadlines },
+        ),
+      );
       untrack(() => void notifications.deliver(due));
+    });
+
+    // Ask Presensi which class is open only from 10 minutes before a class
+    // until 10 minutes after it, once a minute and when the window returns.
+    $effect(() => {
+      if (
+        this.demo ||
+        !this.signedIn ||
+        this.miaState !== "connected" ||
+        !this.aroundClass
+      )
+        return;
+      const refresh = () => void this.liveClass.load();
+      untrack(refresh);
+      const timer = setInterval(refresh, 60_000);
+      const onFocus = () => document.visibilityState === "visible" && refresh();
+      document.addEventListener("visibilitychange", onFocus);
+      return () => {
+        clearInterval(timer);
+        document.removeEventListener("visibilitychange", onFocus);
+      };
     });
 
     $effect.pre(() => {
@@ -493,6 +613,8 @@ export class Workspace {
     this.#classroomRevision++;
     this.#classroomRun = null;
     for (const source of this.#sources) source.clear();
+    this.liveClass.clear();
+    this.checkInOpen = false;
     this.#attendanceDetails.clear();
     this.#wantAnnouncements = false;
     this.transcript = null;
@@ -632,13 +754,13 @@ export class Workspace {
         this.classroomBusy),
   );
 
-  /** Load course announcements the first time Today shows them. */
   /** Load the Classroom course list the first time a class asks for it. */
   ensureClassroomCourses() {
     if (this.signedIn && this.classroomState === "connected")
       untrack(() => void this.classroomCourses.ensure());
   }
 
+  /** Load course announcements the first time Today shows them. */
   ensureAnnouncements() {
     if (!this.signedIn) return;
     this.#wantAnnouncements = true;

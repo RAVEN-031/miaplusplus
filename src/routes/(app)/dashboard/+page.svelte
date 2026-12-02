@@ -25,6 +25,11 @@
   import DueSoon from "$lib/workspace/today/DueSoon.svelte";
   import AttendanceWatch from "$lib/workspace/today/AttendanceWatch.svelte";
   import Announcements from "$lib/workspace/today/Announcements.svelte";
+  import {
+    checkedIn,
+    liveTitle,
+    openForCheckIn,
+  } from "$lib/workspace/presensi/checkin";
   import { getWorkspace } from "$lib/workspace/workspace.svelte";
 
   const ws = getWorkspace();
@@ -226,6 +231,25 @@
               </span>
             </span>
           </div>
+        {/if}
+        {#if ws.live && openForCheckIn(ws.live)}
+          <div class="check-in">
+            <Icon name="user-check" size={20} />
+            <p>
+              <strong>Check-in is open</strong>
+              <span>for {liveTitle(ws.live)} in Presensi</span>
+            </p>
+            <Button
+              size="sm"
+              variant="primary"
+              onclick={() => (ws.checkInOpen = true)}>Check in</Button
+            >
+          </div>
+        {:else if ws.live && checkedIn(ws.live)}
+          <p class="checked-in">
+            <Icon name="check-circle" weight="fill" size={16} />
+            Checked in to {liveTitle(ws.live)}
+          </p>
         {/if}
         {#if todayItems.length}
           <DayRibbon
@@ -529,6 +553,45 @@
     border-radius: var(--radius-xs);
     color: var(--fg);
     font: 500 var(--text-xs) / 1.5 var(--font-mono);
+  }
+  /* Presensi is waiting for this class's code: the one action that
+     cannot wait, set on the accent tint so it reads before the ribbon. */
+  .check-in {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2-5) var(--space-3);
+    border: 1px solid color-mix(in oklch, var(--accent) 35%, transparent);
+    border-radius: var(--radius-md);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    animation: rise-in 320ms var(--ease-out) both;
+  }
+  .check-in p {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 0 var(--space-1-5);
+    min-width: 0;
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+  .check-in strong {
+    font-weight: 600;
+  }
+  .check-in span {
+    color: var(--fg);
+  }
+  .checked-in {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  .checked-in :global(svg) {
+    color: var(--success);
   }
   .countdown {
     flex: none;

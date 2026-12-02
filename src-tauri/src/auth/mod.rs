@@ -718,6 +718,35 @@ pub async fn mia_get_teaching_week(
 }
 
 #[tauri::command]
+pub async fn mia_get_live_class(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<Option<mia::LiveClass>> {
+    app_request(&app, &window, App::Mia, |connection, context| async move {
+        connection.mia_live_class(&context).await
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mia_check_in(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    meeting_id: String,
+    mode: String,
+    code: String,
+    latitude: f64,
+    longitude: f64,
+) -> AuthResult<()> {
+    app_request(&app, &window, App::Mia, |connection, context| async move {
+        connection
+            .mia_check_in(&meeting_id, &mode, &code, latitude, longitude, &context)
+            .await
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn mia_get_attendance(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
@@ -861,6 +890,17 @@ fn launch(app: tauri::AppHandle, id: u64, mode: Mode) {
         });
     }
 }
+/// Requests to ITS apps carry the webview's own browser user agent.
+#[tauri::command]
+pub fn auth_set_browser_agent(window: tauri::WebviewWindow, agent: String) -> AuthResult<()> {
+    authorize(&window)?;
+    if apps::set_browser_agent(&agent) {
+        Ok(())
+    } else {
+        Err("Invalid user agent.".into())
+    }
+}
+
 #[tauri::command]
 pub async fn auth_get_status(
     app: tauri::AppHandle,

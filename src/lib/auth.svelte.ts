@@ -91,6 +91,10 @@ export class AuthSession {
     this.native = isTauri();
     let unlisten: (() => void) | undefined;
     if (this.native) {
+      // ITS apps see this webview's browser, not a custom client name.
+      void invoke("auth_set_browser_agent", {
+        agent: navigator.userAgent,
+      }).catch(() => {});
       listen<AuthStatus>("auth:changed", ({ payload }) => this.#apply(payload))
         .then((stop) => {
           if (this.#disposed) stop();

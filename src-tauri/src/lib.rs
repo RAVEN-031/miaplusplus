@@ -24,6 +24,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             greet,
             auth::auth_get_status,
+            auth::auth_set_browser_agent,
             auth::auth_connect_apps,
             auth::auth_start_login,
             auth::auth_cancel_login,
@@ -38,6 +39,8 @@ pub fn run() {
             auth::mia_get_progress,
             auth::mia_get_teaching_week,
             auth::mia_get_attendance,
+            auth::mia_get_live_class,
+            auth::mia_check_in,
             auth::mia_get_record,
             auth::skem_get_progress
         ])
