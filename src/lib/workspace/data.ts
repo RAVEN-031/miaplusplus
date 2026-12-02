@@ -476,3 +476,99 @@ export function createSampleEvents(today: string): AgendaEvent[] {
     })),
   ].sort((a, b) => eventTimestamp(a) - eventTimestamp(b));
 }
+
+/* Attendance (MIA Presensi). */
+export type AttendanceCourse = {
+  id_kelas: string | number;
+  nama_mk: string;
+  nama_kelas: string | null;
+  is_wajib_presensi: boolean | null;
+};
+export type AttendanceStats = {
+  hadir: number | null;
+  izin: number | null;
+  sakit: number | null;
+  alpa: number | null;
+};
+export type Attendance = {
+  courses: AttendanceCourse[];
+  stats: AttendanceStats | null;
+};
+
+const sampleCourseNames = [
+  ["Rekayasa Perangkat Lunak", "A"],
+  ["Probabilitas dan Statistika", "B"],
+  ["Jaringan Komputer", "A"],
+  ["Interaksi Manusia dan Komputer", "B"],
+  ["Basis Data Lanjut", "C"],
+  ["Manajemen Proyek Perangkat Lunak", "A"],
+  ["Kecerdasan Buatan", "B"],
+  ["Keamanan Informasi", "A"],
+  ["Kewarganegaraan", "D"],
+  ["Bahasa Inggris", "F"],
+] as const;
+
+export const sampleAttendance: AttendanceCourse[] = sampleCourseNames.map(
+  ([name, kelas], index) => ({
+    id_kelas: `sample-${index + 1}`,
+    nama_mk: name,
+    nama_kelas: kelas,
+    is_wajib_presensi: name !== "Bahasa Inggris",
+  }),
+);
+
+/** Plausible totals for the sample workspace, varied per course. */
+export function sampleAttendanceStats(id: string): AttendanceStats {
+  const index = Number(id.replace(/\D/g, "")) || 1;
+  const izin = index % 3 === 0 ? 1 : 0;
+  const sakit = index % 4 === 0 ? 1 : 0;
+  const alpa = index % 5 === 0 ? 1 : 0;
+  return { hadir: 11 - izin - sakit - alpa, izin, sakit, alpa };
+}
+
+/* SKEM (Kemahasiswaan). */
+export const skemStatuses = {
+  not_started: "Not started",
+  unavailable: "Unavailable",
+  in_review: "In review",
+  approved: "Approved",
+  returned: "Needs revision",
+  incomplete: "Requirements not met",
+  unknown: "Check in StudentConnect",
+} as const;
+
+export type SkemSemester = {
+  semester: number;
+  status: keyof typeof skemStatuses;
+  credits?: number | null;
+  ip?: number | null;
+};
+
+export type SkemProgress = {
+  credits: number | null;
+  target?: number | null;
+  ipk: number | null;
+  complete: boolean | null;
+  currentSemester?: number | null;
+  semesters?: SkemSemester[];
+  applicationUrl?: string | null;
+};
+
+export const skemSample: SkemProgress = {
+  credits: 112.5,
+  target: 150,
+  ipk: 3.2,
+  complete: false,
+  currentSemester: 5,
+  semesters: [
+    { semester: 1, status: "unavailable" },
+    { semester: 2, status: "approved", credits: 35, ip: 3.15 },
+    { semester: 3, status: "approved", credits: 42, ip: 3.28 },
+    { semester: 4, status: "in_review" },
+    { semester: 5, status: "not_started" },
+    { semester: 6, status: "not_started" },
+  ],
+};
+
+/** IPS per semester for the sample workspace. */
+export const ipsSample = [3.4, 3.55, 3.36, 3.82, 3.71, 3.91];

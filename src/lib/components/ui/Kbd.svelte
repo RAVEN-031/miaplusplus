@@ -1,0 +1,38 @@
+<script lang="ts">
+  /** Renders a key combination such as ["Ctrl", "K"] or ["G", "T"]. */
+  let {
+    keys,
+    tone = "default",
+  }: { keys: string[]; tone?: "default" | "inverse" } = $props();
+</script>
+
+<span class="kbd" class:inverse={tone === "inverse"}>
+  {#each keys as key, index (index)}<kbd>{key}</kbd>{/each}
+</span>
+
+<style>
+  .kbd {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1875rem;
+  }
+  kbd {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.125rem;
+    height: 1.125rem;
+    padding-inline: 0.25rem;
+    border: 1px solid var(--line-strong);
+    border-bottom-width: 1.5px;
+    border-radius: var(--radius-xs);
+    background: var(--surface);
+    color: var(--fg-muted);
+    font: 500 0.625rem / 1 var(--font-mono);
+    text-transform: none;
+  }
+  .inverse kbd {
+    background: transparent;
+    border-color: color-mix(in oklch, var(--primary-on) 35%, transparent);
+    color: color-mix(in oklch, var(--primary-on) 80%, transparent);
+  }
+</style>

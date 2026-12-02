@@ -1,20 +1,21 @@
-<script lang="ts">
+﻿<script lang="ts">
+  import "$lib/styles/app.css";
+  import { Tooltip } from "bits-ui";
   import { onMount } from "svelte";
-  import "$lib/styles/shadcn.css";
-  import "$lib/styles/system.css";
-  let { children } = $props();
+  import { Toaster } from "svelte-sonner";
+  import { theme } from "$lib/styles/theme.svelte";
 
-  onMount(() => {
-    const media = matchMedia("(prefers-color-scheme: dark)");
-    const sync = () => {
-      const root = document.documentElement;
-      if (!root.dataset.previewTheme)
-        root.dataset.theme = media.matches ? "dark" : "light";
-    };
-    sync();
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  });
+  let { children } = $props();
+  onMount(() => theme.mount());
 </script>
 
-{@render children()}
+<Tooltip.Provider delayDuration={350} skipDelayDuration={200}>
+  {@render children()}
+</Tooltip.Provider>
+
+<Toaster
+  theme={theme.resolved}
+  position="bottom-right"
+  closeButton
+  toastOptions={{ duration: 5000 }}
+/>

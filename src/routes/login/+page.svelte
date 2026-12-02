@@ -1,21 +1,27 @@
-﻿<script lang="ts">
+<script lang="ts">
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import { AuthSession } from "$lib/auth.svelte";
-  import DayAxis from "$lib/dashboard/DayAxis.svelte";
+  import AppearanceMenu from "$lib/components/AppearanceMenu.svelte";
+  import Brand from "$lib/components/Brand.svelte";
+  import { registerCourses } from "$lib/components/course/courses.svelte";
+  import Button from "$lib/components/ui/Button.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
+  import Spinner from "$lib/components/ui/Spinner.svelte";
   import {
-    addDays,
     createSampleEvents,
+    eventTimestamp,
     formatDay,
     jakartaToday,
-    mondayOf,
-  } from "$lib/dashboard/data";
-  import Brand from "$lib/ui/Brand.svelte";
-  import { Button } from "$lib/ui";
+  } from "$lib/workspace/data";
+  import { courseOf, longDate } from "$lib/workspace/format";
+  import DayRibbon from "$lib/workspace/today/DayRibbon.svelte";
+  import Departures from "$lib/workspace/today/Departures.svelte";
 
   const auth = new AuthSession();
   let navigationError = $state("");
   let now = $state(Date.now());
+
   onMount(() => {
     const stop = auth.mount();
     const timer = setInterval(() => (now = Date.now()), 30_000);
@@ -26,20 +32,28 @@
   });
 
   const today = $derived(jakartaToday(new Date(now)));
-  // The sample week has no Sunday classes, so preview Monday instead.
-  const previewDay = $derived(
-    new Date(`${today}T12:00:00Z`).getUTCDay() === 0
-      ? addDays(mondayOf(today), 7)
-      : today,
-  );
   const sample = $derived(createSampleEvents(today));
+  const sampleToday = $derived.by(() => {
+    const items = sample.filter((event) => event.date === today);
+    // Weekends have no sample classes; show the next weekday instead.
+    if (items.some((event) => event.kind === "class")) return items;
+    const next = sample.find(
+      (event) => event.kind === "class" && event.date > today,
+    );
+    return next ? sample.filter((event) => event.date === next.date) : items;
+  });
+  const previewDay = $derived(sampleToday[0]?.date ?? today);
+  const next = $derived(
+    sampleToday.find((event) => eventTimestamp(event) > now),
+  );
+  $effect.pre(() => registerCourses(sample.map(courseOf)));
 
   async function openDashboard() {
     navigationError = "";
     try {
       await goto("/dashboard", { replaceState: true });
     } catch {
-      navigationError = "Could not open your dashboard. Try again.";
+      navigationError = "Could not open your workspace. Try again.";
     }
   }
 
@@ -57,6 +71,20 @@
           ? "Finish signing in in the myITS window."
           : ""),
   );
+  const failed = $derived(auth.status.state === "error" || !!navigationError);
+  const sources = [
+    {
+      icon: "calendar-dots",
+      name: "MIA",
+      text: "Timetable, rooms, IPK and SKS",
+    },
+    { icon: "clipboard-text", name: "Classroom", text: "Assignment deadlines" },
+    {
+      icon: "graduation-cap",
+      name: "Kemahasiswaan",
+      text: "SKEM credits and applications",
+    },
+  ] as const;
 </script>
 
 <svelte:head>
@@ -67,29 +95,47 @@
   />
 </svelte:head>
 
-<main class="entry">
-  <div class="intro">
-    <Brand />
-    <section aria-labelledby="login-heading">
-      <h1 id="login-heading">Your week at ITS, on one screen.</h1>
-      <p class="lede">
-        Classes from MIA, deadlines from Classroom and your SKEM progress, drawn
-        on one timeline. Sign in once with myITS.
+<div class="login">
+  <main class="access">
+    <header class="bar">
+      <Brand />
+      <AppearanceMenu />
+    </header>
+
+    <div class="copy">
+      <h1 class="enter" style:--i={0}>
+        Your classes, deadlines and record in one place.
+      </h1>
+      <p class="lede enter" style:--i={1}>
+        Sign in once with myITS. MIA++ brings together what MIA, Classroom and
+        Kemahasiswaan each show on their own.
       </p>
-      <div class="actions">
+
+      <div class="actions enter" style:--i={2}>
         {#if auth.status.state === "signed_in"}
-          <Button size="lg" onclick={openDashboard}>Open dashboard</Button>
+          <Button
+            size="lg"
+            variant="primary"
+            iconRight="arrow-right"
+            onclick={openDashboard}>Open your workspace</Button
+          >
         {:else if !auth.native && auth.status.state === "signed_out"}
-          <Button size="lg" href="/dashboard">See the sample dashboard</Button>
+          <Button
+            size="lg"
+            variant="primary"
+            href="/dashboard"
+            iconRight="arrow-right">Explore the sample workspace</Button
+          >
           <p class="hint">
-            Signing in works in the desktop app. In a browser you can explore
-            sample data.
+            Signing in works in the desktop app. In a browser you can look
+            around with sample data.
           </p>
         {:else}
           <Button
             size="lg"
-            disabled={auth.busy}
+            variant="primary"
             loading={auth.busy}
+            disabled={auth.busy}
             onclick={() => auth.action("auth_start_login")}
           >
             {auth.status.state === "signing_in"
@@ -98,192 +144,251 @@
                 ? "Checking sign-in…"
                 : "Sign in with myITS"}
           </Button>
-        {/if}
-        {#if auth.status.state === "error" && auth.native}
-          <Button
-            variant="ghost"
-            onclick={() => auth.action("auth_forget_session")}
-            >Clear saved sign-in</Button
-          >
-        {:else if auth.status.state === "signing_in"}
-          <Button
-            variant="ghost"
-            onclick={() => auth.action("auth_cancel_login")}
-            >Cancel sign-in</Button
-          >
+          {#if auth.status.state === "signing_in"}
+            <Button
+              size="lg"
+              variant="ghost"
+              onclick={() => auth.action("auth_cancel_login")}>Cancel</Button
+            >
+          {:else if auth.status.state === "error" && auth.native}
+            <Button
+              size="lg"
+              variant="ghost"
+              onclick={() => auth.action("auth_forget_session")}
+              >Clear saved sign-in</Button
+            >
+          {/if}
         {/if}
       </div>
-      <p
-        class="status"
-        class:error={auth.status.state === "error" || !!navigationError}
-        role="status"
-      >
-        {status}
-      </p>
-    </section>
-    <footer>
-      An independent student project. Not affiliated with or endorsed by ITS.
-    </footer>
-  </div>
 
-  <figure class="preview" aria-labelledby="preview-caption">
-    <figcaption id="preview-caption">
-      <strong>Sample day</strong>
-      <span
-        >{formatDay(previewDay, {
-          weekday: "long",
-          day: "numeric",
-          month: "long",
-        })}</span
+      {#if status}
+        <p class="status" class:failed role={failed ? "alert" : "status"}>
+          {#if failed}<Icon
+              name="warning-circle"
+              weight="fill"
+              size={16}
+            />{:else}<Spinner size={14} />{/if}
+          {status}
+        </p>
+      {/if}
+
+      <ul
+        class="sources enter"
+        style:--i={3}
+        aria-label="Where your data comes from"
       >
-    </figcaption>
-    <div class="sheet">
-      <DayAxis
-        events={sample}
-        date={previewDay}
-        {now}
-        label="Sample schedule with made-up classes and deadlines"
-      />
+        {#each sources as source (source.name)}
+          <li>
+            <Icon name={source.icon} size={16} />
+            <span><strong>{source.name}</strong> {source.text}</span>
+          </li>
+        {/each}
+      </ul>
     </div>
-  </figure>
-</main>
+
+    <footer class="foot">
+      <p>
+        An independent student project, not affiliated with ITS. Sign-in uses
+        the official myITS window, and the session stays in your system
+        keychain.
+      </p>
+    </footer>
+  </main>
+
+  <aside class="preview" aria-labelledby="preview-title">
+    <div class="frame enter" style:--i={2}>
+      <header class="frame-head">
+        <div>
+          <h2 id="preview-title">
+            {previewDay === today
+              ? "Today"
+              : formatDay(previewDay, { weekday: "long" })}
+          </h2>
+          <p>{formatDay(previewDay, longDate)}</p>
+        </div>
+        <span class="sample">Sample data</span>
+      </header>
+      <div class="frame-body" inert>
+        <div class="frame-ribbon">
+          <DayRibbon
+            events={sampleToday}
+            {now}
+            isToday={previewDay === today}
+            onselect={() => {}}
+          />
+        </div>
+        <Departures
+          events={sampleToday}
+          now={previewDay === today
+            ? now
+            : Date.parse(`${previewDay}T06:00:00+07:00`)}
+          next={previewDay === today ? next : sampleToday[0]}
+          label="Sample schedule"
+          onselect={() => {}}
+        />
+      </div>
+    </div>
+  </aside>
+</div>
 
 <style>
-  .entry {
+  .login {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(22rem, 34rem) minmax(0, 1fr);
     min-height: 100dvh;
   }
-  .intro {
-    display: grid;
-    grid-template-rows: auto 1fr auto;
+  .access {
+    display: flex;
+    flex-direction: column;
     gap: var(--space-8);
-    padding: var(--space-8) clamp(var(--space-6), 5vw, var(--space-16));
+    padding: var(--space-5) var(--space-10) var(--space-6);
   }
-  section {
-    align-self: center;
-    max-width: 30rem;
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .copy {
+    display: grid;
+    align-content: center;
+    gap: var(--space-5);
+    flex: 1;
+    max-width: 28rem;
   }
   h1 {
-    font-size: var(--text-4xl);
-    font-variation-settings: "opsz" 96;
-    line-height: 1.05;
-    letter-spacing: -0.03em;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-2xl);
+    font-weight: 400;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
   }
   .lede {
-    max-width: 40ch;
-    margin: var(--space-5) 0 var(--space-8);
-    color: var(--muted-foreground);
-    font-size: var(--text-lg);
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: var(--text-md);
     line-height: 1.55;
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
   .hint {
     flex-basis: 100%;
-    max-width: 40ch;
-    color: var(--muted-foreground);
+    margin: 0;
+    color: var(--fg-muted);
     font-size: var(--text-sm);
   }
   .status {
-    min-height: 1.5rem;
-    margin-top: var(--space-4);
-    color: var(--muted-foreground);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    color: var(--fg);
     font-size: var(--text-sm);
   }
-  .status.error {
-    color: var(--destructive);
+  .status.failed {
+    background: var(--danger-soft);
   }
-  footer {
-    color: var(--muted-foreground);
+  .status.failed :global(.icon) {
+    color: var(--danger);
+  }
+  .sources {
+    display: grid;
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
+    padding: var(--space-4) 0 0;
+    border-top: 1px solid var(--line);
+    list-style: none;
+  }
+  .sources li {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2-5, 0.625rem);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  .sources li :global(.icon) {
+    margin-top: 0.125rem;
+    color: var(--fg);
+  }
+  .sources strong {
+    color: var(--fg);
+    font-weight: 500;
+  }
+  .foot p {
+    max-width: 30rem;
+    margin: 0;
+    color: var(--fg-muted);
     font-size: var(--text-xs);
+    line-height: 1.6;
   }
   .preview {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    gap: var(--space-4);
-    margin: 0;
-    padding: var(--space-8) clamp(var(--space-6), 4vw, var(--space-12)) 0;
-    background: var(--rail);
-    background-image:
-      radial-gradient(
-        ellipse at 100% 0%,
-        var(--schedule-glow),
-        transparent 65%
-      ),
-      repeating-radial-gradient(
-        ellipse at 115% -15%,
-        transparent 0 27px,
-        var(--schedule-rule) 28px 29px,
-        transparent 30px 45px
-      );
-    background-blend-mode: soft-light, normal;
-    color: var(--rail-ink);
+    place-items: center;
+    padding: var(--space-10);
+    border-left: 1px solid var(--line);
+    background: var(--bg-sidebar);
+  }
+  .frame {
+    width: min(100%, 44rem);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
     overflow: hidden;
   }
-  figcaption {
+  .frame-head {
     display: flex;
-    align-items: baseline;
+    align-items: flex-start;
     justify-content: space-between;
     gap: var(--space-3);
-    flex-wrap: wrap;
+    padding: var(--space-4) var(--space-5) var(--space-3);
+  }
+  .frame-head h2 {
+    margin: 0;
+    font-size: var(--text-md);
+  }
+  .frame-head p {
+    margin: var(--space-0-5) 0 0;
+    color: var(--fg-muted);
     font-size: var(--text-sm);
   }
-  figcaption strong {
-    font: 600 var(--text-lg) / 1.2 var(--font-display);
+  .sample {
+    padding: 0.1875rem 0.4375rem;
+    border-radius: var(--radius-xs);
+    background: var(--hover);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 500;
   }
-  @media (forced-colors: active) {
-    .preview {
-      background-image: none;
-    }
+  .frame-ribbon {
+    padding: var(--space-1) var(--space-2) var(--space-5);
+    border-bottom: 1px solid var(--line);
   }
-  figcaption span {
-    color: var(--rail-muted);
+  .frame :global(.board) {
+    padding: var(--space-2) var(--space-2) var(--space-2);
   }
-  .sheet {
-    --axis-hour: 3.25rem;
-    min-height: 0;
-    padding: var(--space-4) var(--space-5) var(--space-6);
-    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
-    background: var(--surface);
-    color: var(--foreground);
-    overflow: hidden;
-    -webkit-mask-image: linear-gradient(to bottom, #000 93%, transparent);
-    mask-image: linear-gradient(to bottom, #000 93%, transparent);
-  }
-  @media (max-width: 55.99rem) {
-    .entry {
+  @media (max-width: 63.99rem) {
+    .login {
       grid-template-columns: minmax(0, 1fr);
     }
-    .intro {
+    .access {
       min-height: auto;
-      padding: var(--space-6) var(--space-4) var(--space-8);
+      padding: var(--space-4) var(--space-5) var(--space-6);
+      gap: var(--space-6);
     }
-    section {
-      margin-block: var(--space-8) 0;
-    }
-    h1 {
-      font-size: var(--text-3xl);
-    }
-    .lede {
-      font-size: var(--text-md);
-    }
-    footer {
-      grid-row: 3;
+    .copy {
+      max-width: 34rem;
     }
     .preview {
-      max-height: 34rem;
-      padding: var(--space-6) var(--space-4) 0;
-    }
-  }
-  @media (forced-colors: active) {
-    .sheet {
-      border: 1px solid CanvasText;
-      mask-image: none;
+      padding: var(--space-5);
+      border-left: 0;
+      border-top: 1px solid var(--line);
     }
   }
 </style>

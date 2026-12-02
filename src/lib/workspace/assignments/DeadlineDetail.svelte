@@ -1,0 +1,241 @@
+<script lang="ts">
+  import CourseTag from "$lib/components/course/CourseTag.svelte";
+  import { courseKey } from "$lib/components/course/courses.svelte";
+  import Badge from "$lib/components/ui/Badge.svelte";
+  import Button from "$lib/components/ui/Button.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
+  import {
+    eventTimestamp,
+    formatDay,
+    itsApps,
+    mondayOf,
+    type AgendaEvent,
+  } from "../data";
+  import { courseOf, dayLabel, longDate, relativeTime } from "../format";
+  import { getWorkspace } from "../workspace.svelte";
+
+  /**
+   * The selected deadline beside the list on wide screens: when it is due,
+   * what else is due for the same course, and when that course meets.
+   */
+  let {
+    event,
+    onselect,
+  }: { event: AgendaEvent; onselect: (event: AgendaEvent) => void } = $props();
+  const ws = getWorkspace();
+
+  const due = $derived(eventTimestamp(event));
+  const passed = $derived(due < ws.now);
+  const url = $derived(event.url || itsApps[2].url);
+  const key = $derived(courseKey(courseOf(event)));
+  const sameCourse = $derived(
+    ws.upcomingDeadlines.filter(
+      (other) => other.id !== event.id && courseKey(courseOf(other)) === key,
+    ),
+  );
+  /** Matching by course name across Classroom and MIA; only shown when it matches. */
+  const meetings = $derived(
+    ws.classes.filter(
+      (item) =>
+        courseKey(item.title) === key &&
+        mondayOf(item.date) === mondayOf(ws.today),
+    ),
+  );
+</script>
+
+<article class="detail" aria-labelledby="deadline-title">
+  <header>
+    <span class="course">
+      <CourseTag name={courseOf(event)} />
+      <span>{event.course || "Classroom"}</span>
+    </span>
+    <h2 id="deadline-title">{event.title}</h2>
+    <Badge
+      tone={passed
+        ? "neutral"
+        : due - ws.now < 86_400_000
+          ? "accent"
+          : "neutral"}
+      dot
+    >
+      {passed
+        ? `Passed ${relativeTime(due, ws.now)}`
+        : `Due ${relativeTime(due, ws.now)}`}
+    </Badge>
+  </header>
+
+  <dl>
+    <div>
+      <dt><Icon name="clock" size={16} />Due</dt>
+      <dd>
+        {formatDay(event.date, longDate)}
+        <span class="sub num">{event.time} WIB</span>
+      </dd>
+    </div>
+    <div>
+      <dt><Icon name="info" size={16} />Source</dt>
+      <dd>{ws.demo ? "Sample data" : "Classroom"}</dd>
+    </div>
+  </dl>
+
+  {#if event.description}<p class="description">{event.description}</p>{/if}
+
+  <div class="actions">
+    <Button
+      variant="primary"
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      iconRight="arrow-square-out"
+      onclick={(click: MouseEvent) => ws.openExternal(click, url)}
+      >Open in Classroom</Button
+    >
+  </div>
+
+  {#if sameCourse.length}
+    <section aria-labelledby="same-course">
+      <h3 id="same-course">Also due for this course</h3>
+      <ul>
+        {#each sameCourse as other (other.id)}
+          <li>
+            <button type="button" onclick={() => onselect(other)}>
+              <span class="item-title">{other.title}</span>
+              <span class="item-when num"
+                >{dayLabel(other.date, ws.today)}, {other.time}</span
+              >
+            </button>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
+  {#if meetings.length}
+    <section aria-labelledby="meetings">
+      <h3 id="meetings">Class this week</h3>
+      <ul>
+        {#each meetings as item (item.id)}
+          <li>
+            <button type="button" onclick={() => ws.openEvent(item)}>
+              <span class="item-title"
+                >{formatDay(item.date, { weekday: "long" })}</span
+              >
+              <span class="item-when num"
+                >{item.time}{item.endTime
+                  ? `–${item.endTime}`
+                  : ""}{item.location ? ` · ${item.location}` : ""}</span
+              >
+            </button>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+</article>
+
+<style>
+  .detail {
+    display: grid;
+    gap: var(--space-5);
+    padding: var(--space-5);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    animation: rise-in 240ms var(--ease-out) both;
+  }
+  header {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-2);
+  }
+  .course {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-xl);
+    font-weight: 400;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+  }
+  dl {
+    display: grid;
+    margin: 0;
+    border-top: 1px solid var(--line);
+  }
+  dl > div {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-2-5) 0;
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-sm);
+  }
+  dt {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 1.25rem;
+    color: var(--fg-muted);
+  }
+  dd {
+    display: grid;
+    gap: var(--space-0-5);
+    margin: 0;
+  }
+  .sub {
+    color: var(--fg-muted);
+  }
+  .description {
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+  h3 {
+    margin: 0 0 var(--space-1);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+  ul {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li button {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-1-5) var(--space-2);
+    margin-inline: calc(var(--space-2) * -1);
+    width: calc(100% + var(--space-4));
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--fg);
+    font-size: var(--text-sm);
+    text-align: start;
+  }
+  li button:hover {
+    background: var(--hover);
+  }
+  .item-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .item-when {
+    flex: none;
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+</style>

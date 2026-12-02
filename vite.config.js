@@ -1,12 +1,24 @@
 import { defineConfig } from "vite";
 import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
+import { phosphorIcons } from "./scripts/phosphor-icons.mjs";
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [tailwindcss(), sveltekit()],
+  plugins: [phosphorIcons(), tailwindcss(), sveltekit()],
+
+  optimizeDeps: {
+    // Prebundle dependencies reached through SvelteKit's lazy routes.
+    include: [
+      "@tauri-apps/api/core",
+      "@tauri-apps/api/event",
+      "@tauri-apps/plugin-opener",
+      "bits-ui",
+      "svelte-sonner",
+    ],
+  },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

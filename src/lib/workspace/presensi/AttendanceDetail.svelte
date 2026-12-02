@@ -1,0 +1,281 @@
+<script lang="ts">
+  import { untrack } from "svelte";
+  import Button from "$lib/components/ui/Button.svelte";
+  import CountUp from "$lib/components/ui/CountUp.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
+  import { formatDay, type AttendanceCourse } from "../data";
+  import { getWorkspace } from "../workspace.svelte";
+
+  /** One course's attendance totals, its weekly meetings and MIA links. */
+  let { course }: { course: AttendanceCourse } = $props();
+  const ws = getWorkspace();
+  const id = $derived(String(course.id_kelas));
+  const detail = $derived(ws.attendanceDetail(id));
+  const stats = $derived(detail?.stats);
+
+  $effect(() => {
+    const target = id;
+    untrack(() => void ws.loadAttendanceDetail(target));
+  });
+
+  const parts = $derived.by(() => {
+    if (!stats) return [];
+    return [
+      {
+        key: "hadir",
+        label: "Present",
+        value: stats.hadir ?? 0,
+        tone: "present",
+      },
+      {
+        key: "izin",
+        label: "Excused",
+        value: stats.izin ?? 0,
+        tone: "excused",
+      },
+      { key: "sakit", label: "Sick", value: stats.sakit ?? 0, tone: "sick" },
+      { key: "alpa", label: "Absent", value: stats.alpa ?? 0, tone: "absent" },
+    ];
+  });
+  const total = $derived(parts.reduce((sum, part) => sum + part.value, 0));
+  const rate = $derived(
+    total && stats?.hadir != null
+      ? Math.round((stats.hadir / total) * 100)
+      : null,
+  );
+  const meetings = $derived(
+    ws.classes
+      .filter((event) => event.title === course.nama_mk)
+      .filter(
+        (event, index, list) =>
+          list.findIndex(
+            (other) =>
+              formatDay(other.date, { weekday: "long" }) ===
+                formatDay(event.date, { weekday: "long" }) &&
+              other.time === event.time,
+          ) === index,
+      ),
+  );
+  const classUrl = $derived(
+    `https://mia.its.ac.id/presensi/detail?id_kelas=${encodeURIComponent(id)}&is_riwayat=1`,
+  );
+</script>
+
+<div class="detail">
+  {#if stats}
+    <div class="summary">
+      <p class="rate">
+        {#if rate != null}
+          <strong class="num"><CountUp value={rate} />% present</strong>
+          <span class="of"
+            >{stats.hadir ?? 0} of {total} recorded {total === 1
+              ? "meeting"
+              : "meetings"}</span
+          >
+        {:else}<span class="of">No meetings recorded yet.</span>{/if}
+      </p>
+      {#if total}
+        <div class="bar" aria-hidden="true">
+          {#each parts as part (part.key)}
+            {#if part.value}<span
+                class={[part.tone, "grow-x"]}
+                style:flex-grow={part.value}
+              ></span>{/if}
+          {/each}
+        </div>
+      {/if}
+      <dl class="legend">
+        {#each parts as part (part.key)}
+          <div>
+            <dt>
+              <span class={["key", part.tone]} aria-hidden="true"
+              ></span>{part.label}
+            </dt>
+            <dd class="num">{stats[part.key as keyof typeof stats] ?? "—"}</dd>
+          </div>
+        {/each}
+      </dl>
+    </div>
+  {:else if detail?.error}
+    <div class="state">
+      <p>{detail.error}</p>
+      <Button
+        size="sm"
+        variant="secondary"
+        icon="arrows-clockwise"
+        onclick={() => ws.loadAttendanceDetail(id, true)}>Try again</Button
+      >
+    </div>
+  {:else if detail?.loading || (!ws.demo && ws.miaState === "connected")}
+    <div class="summary" role="status" aria-label="Loading attendance totals">
+      <span class="skeleton" style="width: 6rem; height: 1.75rem"></span>
+      <span class="skeleton" style="width: 100%; height: 0.5rem"></span>
+      <span class="skeleton" style="width: 80%; height: 1rem"></span>
+    </div>
+  {:else}
+    <p class="state">Connect MIA to load attendance totals.</p>
+  {/if}
+
+  {#if meetings.length}
+    <div class="meetings">
+      <h3>Meets</h3>
+      <ul>
+        {#each meetings as event (event.id)}
+          <li class="num">
+            <span>{formatDay(event.date, { weekday: "long" })}</span>
+            <span>{event.time}{event.endTime ? `–${event.endTime}` : ""}</span>
+            {#if event.location}<span class="plate">{event.location}</span>{/if}
+          </li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
+
+  {#if !ws.demo}
+    <div class="links">
+      <a
+        href={classUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        onclick={(event) => ws.openExternal(event, classUrl)}
+        >Open class in MIA <Icon name="arrow-square-out" size={14} /></a
+      >
+    </div>
+  {/if}
+</div>
+
+<style>
+  .detail {
+    display: grid;
+    gap: var(--space-5);
+  }
+  .summary {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .rate {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+  }
+  .rate strong {
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+  .of {
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  .bar {
+    display: flex;
+    gap: 2px;
+    height: 0.5rem;
+    overflow: hidden;
+    border-radius: 999px;
+  }
+  .bar span {
+    flex-basis: 0;
+    min-width: 0.25rem;
+  }
+  .present {
+    background: var(--success);
+  }
+  .excused {
+    background: var(--fg-faint);
+  }
+  .sick {
+    background: var(--warning);
+  }
+  .absent {
+    background: var(--danger);
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-5);
+    margin: 0;
+  }
+  .legend div {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-1-5);
+  }
+  dt {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1-5);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  .key {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 2px;
+  }
+  dd {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .state {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  .state p {
+    margin: 0;
+  }
+  h3 {
+    margin: 0 0 var(--space-1-5);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+  .meetings ul {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .meetings li {
+    display: grid;
+    grid-template-columns: 6rem 7rem auto;
+    align-items: center;
+    font-size: var(--text-sm);
+  }
+  .plate {
+    justify-self: start;
+    padding: 0 0.3125rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-xs);
+    font: 500 var(--text-xs) / 1.5 var(--font-mono);
+  }
+  .links a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--fg);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 0.2em;
+  }
+  .links a:hover {
+    text-decoration-color: currentColor;
+  }
+  @media (forced-colors: active) {
+    .bar span,
+    .key {
+      background: CanvasText;
+    }
+  }
+</style>

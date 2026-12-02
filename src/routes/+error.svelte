@@ -1,35 +1,92 @@
-<script lang="ts">
+﻿<script lang="ts">
   import { page } from "$app/state";
-  import Brand from "$lib/ui/Brand.svelte";
-  import { Button } from "$lib/ui";
+  import AppearanceMenu from "$lib/components/AppearanceMenu.svelte";
+  import Brand from "$lib/components/Brand.svelte";
+  import Button from "$lib/components/ui/Button.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
+
+  const missing = $derived(page.status === 404);
 </script>
 
-<svelte:head><title>Page unavailable · MIA++</title></svelte:head>
-<main>
-  <Brand />
-  <section>
-    <small>{page.status}</small>
-    <h1>
-      {page.status === 404 ? "Page not found" : "This page is unavailable"}
-    </h1>
-    <Button href="/">Return to your workspace</Button>
-  </section>
-</main>
+<svelte:head>
+  <title>{missing ? "Page not found" : "Something went wrong"} · MIA++</title>
+</svelte:head>
+
+<div class="error-page">
+  <header>
+    <a href="/dashboard" aria-label="MIA++, go to Today"><Brand /></a>
+    <AppearanceMenu />
+  </header>
+  <main>
+    <span class="art"
+      ><Icon
+        name={missing ? "magnifying-glass" : "warning"}
+        weight="duotone"
+        size={40}
+      /></span
+    >
+    <p class="code num">{page.status}</p>
+    <h1>{missing ? "This page does not exist" : "This page could not load"}</h1>
+    <p class="text">
+      {missing
+        ? "The address may be mistyped or from an older version of MIA++."
+        : page.error?.message ||
+          "Something went wrong while opening this page. Go back and try again."}
+    </p>
+    <div class="actions">
+      <Button variant="primary" href="/dashboard" icon="sun-horizon"
+        >Go to Today</Button
+      >
+      <Button variant="ghost" href="/login">Sign-in screen</Button>
+    </div>
+  </main>
+</div>
 
 <style>
-  main {
-    padding: 2rem;
-    max-width: 70rem;
-    margin: auto;
+  .error-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
   }
-  section {
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-4) var(--space-5);
+  }
+  main {
     display: grid;
-    justify-items: start;
-    gap: 1.25rem;
-    margin-top: 18vh;
+    justify-items: center;
+    align-content: center;
+    gap: var(--space-2);
+    flex: 1;
+    padding: var(--space-6) var(--space-5) 20dvh;
+    text-align: center;
+  }
+  .art {
+    margin-bottom: var(--space-2);
+    color: var(--fg-muted);
+  }
+  .code {
+    margin: 0;
+    color: var(--fg-muted);
+    font: 500 var(--text-xs) / 1 var(--font-mono);
   }
   h1 {
-    font: 400 clamp(2.5rem, 6vw, 5rem)/1.1 var(--display);
-    letter-spacing: -0.04em;
+    margin: 0;
+    font-size: var(--text-lg);
+  }
+  .text {
+    max-width: 40ch;
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
   }
 </style>

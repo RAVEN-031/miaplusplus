@@ -1,0 +1,109 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+
+/**
+ * Phosphor icons used by the app, with the weights each one ships in.
+ * Weights follow DESIGN.md: regular for controls, fill for current or
+ * selected state, duotone for empty states, bold for check marks and the
+ * loading notch.
+ * Add a name here before using it in <Icon>.
+ */
+export const icons = /** @type {const} */ ({
+  "arrow-down": ["regular"],
+  "arrow-left": ["regular"],
+  "arrow-right": ["regular"],
+  "arrow-square-out": ["regular"],
+  "arrow-up": ["regular"],
+  "arrow-up-right": ["regular"],
+  "arrows-clockwise": ["regular"],
+  "calendar-blank": ["regular", "duotone"],
+  "calendar-check": ["regular", "duotone"],
+  "calendar-dots": ["regular", "fill", "duotone"],
+  "caret-down": ["regular"],
+  "caret-left": ["regular"],
+  "caret-right": ["regular"],
+  "caret-up-down": ["regular"],
+  "chart-bar-horizontal": ["regular"],
+  check: ["regular", "bold"],
+  "check-circle": ["regular", "fill"],
+  "circle-notch": ["bold"],
+  "clipboard-text": ["regular", "fill", "duotone"],
+  clock: ["regular"],
+  "clock-countdown": ["regular", "fill"],
+  "cloud-slash": ["regular", "duotone"],
+  columns: ["regular"],
+  command: ["regular"],
+  desktop: ["regular"],
+  "door-open": ["regular"],
+  "dots-three": ["regular"],
+  flag: ["regular", "fill"],
+  "graduation-cap": ["regular", "fill", "duotone"],
+  info: ["regular"],
+  keyboard: ["regular"],
+  "list-bullets": ["regular"],
+  "magnifying-glass": ["regular", "duotone"],
+  "map-pin": ["regular"],
+  minus: ["regular"],
+  moon: ["regular"],
+  "plugs-connected": ["regular"],
+  "seal-check": ["regular", "fill"],
+  "sidebar-simple": ["regular"],
+  "sign-out": ["regular"],
+  "squares-four": ["regular"],
+  sun: ["regular"],
+  "sun-horizon": ["regular", "fill"],
+  "trend-down": ["regular"],
+  "trend-up": ["regular"],
+  "user-check": ["regular", "fill", "duotone"],
+  "user-circle": ["regular"],
+  warning: ["regular", "fill", "duotone"],
+  "warning-circle": ["regular", "fill"],
+  x: ["regular"],
+});
+
+const require = createRequire(import.meta.url);
+// The package exports no package.json, so step up from its entry point.
+const assets = join(
+  dirname(dirname(require.resolve("@phosphor-icons/core"))),
+  "assets",
+);
+
+/**
+ * Inner SVG markup (paths only) for one icon weight.
+ * @param {string} name
+ * @param {string} weight
+ */
+function geometry(name, weight) {
+  const file = weight === "regular" ? name : `${name}-${weight}`;
+  const svg = readFileSync(join(assets, weight, `${file}.svg`), "utf8");
+  return svg.slice(svg.indexOf(">") + 1, svg.lastIndexOf("</svg>")).trim();
+}
+
+/**
+ * Serves `virtual:phosphor-icons`: the registered geometry from the official
+ * @phosphor-icons/core assets, inlined at build time so no icon font, runtime
+ * fetch, or framework port is needed in the Tauri webview.
+ * @returns {import("vite").Plugin}
+ */
+export function phosphorIcons() {
+  const id = "virtual:phosphor-icons";
+  return {
+    name: "mia-phosphor-icons",
+    resolveId(source) {
+      if (source === id) return "\0" + id;
+    },
+    load(source) {
+      if (source !== "\0" + id) return;
+      const table = Object.fromEntries(
+        Object.entries(icons).map(([name, weights]) => [
+          name,
+          Object.fromEntries(
+            weights.map((weight) => [weight, geometry(name, weight)]),
+          ),
+        ]),
+      );
+      return "export default " + JSON.stringify(table);
+    },
+  };
+}

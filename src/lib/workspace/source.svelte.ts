@@ -1,9 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 
+/** One Tauri command's data, with loading, error and last-success state. */
 export class DashboardSource<T> {
   data = $state<T | null>(null);
   loading = $state(false);
   error = $state("");
+  updatedAt = $state<number | null>(null);
   #revision = 0;
 
   constructor(
@@ -18,7 +20,10 @@ export class DashboardSource<T> {
     this.error = "";
     try {
       const data = await invoke<T>(this.command, args);
-      if (revision === this.#revision) this.data = data;
+      if (revision === this.#revision) {
+        this.data = data;
+        this.updatedAt = Date.now();
+      }
     } catch (error) {
       if (revision === this.#revision) {
         this.error =
@@ -36,5 +41,6 @@ export class DashboardSource<T> {
     this.data = null;
     this.error = "";
     this.loading = false;
+    this.updatedAt = null;
   }
 }

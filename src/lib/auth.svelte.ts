@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { untrack } from "svelte";
 
 export const appNames = {
   mia: "MIA",
@@ -77,7 +78,16 @@ export class AuthSession {
     }
   }
 
+  /**
+   * Connect to the desktop backend. Untracked: it writes and then reads
+   * `native`, which inside an effect would re-run the effect, run this
+   * cleanup and leave the session disposed (stuck on "checking").
+   */
   mount() {
+    return untrack(() => this.#mount());
+  }
+
+  #mount() {
     this.native = isTauri();
     let unlisten: (() => void) | undefined;
     if (this.native) {

@@ -1,0 +1,45 @@
+<script lang="ts">
+  import Button from "$lib/components/ui/Button.svelte";
+  import Dialog from "$lib/components/ui/Dialog.svelte";
+  import { getWorkspace } from "../workspace.svelte";
+
+  const ws = getWorkspace();
+</script>
+
+<Dialog
+  bind:open={ws.logoutOpen}
+  title="Log out of MIA++?"
+  description="This ends your myITS session and clears the saved sign-in on this device. Your ITS data stays in MIA, Classroom and Kemahasiswaan."
+  width="26rem"
+>
+  {#snippet footer()}
+    {#if ws.auth.message}<p class="error" role="alert">
+        {ws.auth.message}
+      </p>{/if}
+    <Button variant="ghost" onclick={() => (ws.logoutOpen = false)}
+      >Cancel</Button
+    >
+    <Button
+      variant="danger"
+      icon="sign-out"
+      loading={ws.auth.status.state === "signing_out"}
+      disabled={ws.auth.busy}
+      onclick={async () => {
+        await ws.auth.action("auth_logout");
+        if (!ws.auth.message) ws.logoutOpen = false;
+      }}
+      >{ws.auth.status.state === "signing_out"
+        ? "Logging out…"
+        : "Log out"}</Button
+    >
+  {/snippet}
+</Dialog>
+
+<style>
+  .error {
+    margin: 0 auto 0 0;
+    align-self: center;
+    color: var(--danger);
+    font-size: var(--text-sm);
+  }
+</style>

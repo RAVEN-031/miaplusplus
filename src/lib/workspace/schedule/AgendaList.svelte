@@ -1,0 +1,123 @@
+<script lang="ts">
+  import Departures from "../today/Departures.svelte";
+  import { eventTimestamp, formatDay, type AgendaEvent } from "../data";
+  import { dayLabel } from "../format";
+
+  /** The period as a list, day by day. Empty days stay visible but quiet. */
+  let {
+    days,
+    byDay,
+    today,
+    now,
+    onselect,
+  }: {
+    days: string[];
+    byDay: Map<string, AgendaEvent[]>;
+    today: string;
+    now: number;
+    onselect: (event: AgendaEvent) => void;
+  } = $props();
+
+  const next = $derived(
+    days
+      .flatMap((day) => byDay.get(day) ?? [])
+      .find((event) => eventTimestamp(event) > now),
+  );
+</script>
+
+<div class="agenda">
+  {#each days as day, index (day)}
+    {@const items = byDay.get(day) ?? []}
+    <section
+      class="day enter"
+      style:--i={index}
+      class:empty={!items.length}
+      aria-label={formatDay(day, {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+      })}
+    >
+      <h3 class:today={day === today}>
+        <span class="num date">{formatDay(day, { day: "numeric" })}</span>
+        <span class="label"
+          >{formatDay(day, {
+            weekday: "long",
+          })}{#if ["Today", "Tomorrow", "Yesterday"].includes(dayLabel(day, today))}<span
+              class="rel">{` · ${dayLabel(day, today)}`}</span
+            >{/if}</span
+        >
+      </h3>
+      {#if items.length}
+        <Departures
+          dense
+          events={items}
+          {now}
+          {next}
+          label={`Items on ${formatDay(day, { weekday: "long", day: "numeric", month: "long" })}`}
+          {onselect}
+        />
+      {:else}
+        <p class="nothing">Nothing scheduled</p>
+      {/if}
+    </section>
+  {/each}
+</div>
+
+<style>
+  .agenda {
+    display: grid;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .day {
+    display: grid;
+    grid-template-columns: 9rem minmax(0, 1fr);
+    align-items: start;
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  }
+  .day + .day {
+    border-top: 1px solid var(--line);
+  }
+  h3 {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    margin: 0;
+    padding-top: var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+  .date {
+    min-width: 1.5rem;
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+  .today .date {
+    color: var(--accent-ink);
+  }
+  .rel {
+    color: var(--fg-muted);
+    font-weight: 400;
+  }
+  .nothing {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  .empty h3 {
+    color: var(--fg-muted);
+  }
+  @media (max-width: 40rem) {
+    .day {
+      grid-template-columns: minmax(0, 1fr);
+      padding: var(--space-2);
+    }
+    h3 {
+      padding: var(--space-1) var(--space-2) 0;
+    }
+  }
+</style>
