@@ -6,7 +6,7 @@ const minute = 60_000;
 const hour = 60 * minute;
 
 /** How long before a class starts to remind the student. */
-export const classLead = 15 * minute;
+export const classLead = 30 * minute;
 /** Reminders before a deadline, nearest first. */
 export const deadlineLeads = [hour, 24 * hour] as const;
 

@@ -18,7 +18,6 @@
     visibleDays,
   } from "$lib/workspace/schedule/schedule";
   import Timeline from "$lib/workspace/schedule/Timeline.svelte";
-  import WeekFree from "$lib/workspace/schedule/WeekFree.svelte";
   import WeekGrid from "$lib/workspace/schedule/WeekGrid.svelte";
   import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
   import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
@@ -31,9 +30,12 @@
   const prefs = ws.schedule;
   const selected = $derived(prefs.date ?? ws.today);
   const days = $derived(visibleDays(prefs.view, selected));
+  // Earlier weeks come from Presensi; later weeks stop at the semester's end.
+  $effect(() => ws.ensureAttendance());
+  $effect(() => ws.ensureTeachingWeek());
   const byDay = $derived.by(() => {
     const map = new Map<string, AgendaEvent[]>();
-    for (const event of ws.events) {
+    for (const event of ws.calendarEvents) {
       if (event.kind === "class" ? !prefs.classes : !prefs.deadlines) continue;
       const list = map.get(event.date) ?? [];
       list.push(event);
@@ -45,12 +47,29 @@
     days.reduce((total, day) => total + (byDay.get(day)?.length ?? 0), 0),
   );
   const currentWeek = $derived(mondayOf(ws.today));
-  /** MIA's regular timetable is placed on the current week only. */
-  const outsideTimetableWeek = $derived(
+  /** Earlier weeks wait for Presensi's meetings. */
+  const pastPending = $derived(
     !ws.demo &&
       prefs.classes &&
-      !!ws.courses?.some((course) => course.jadwal_berulang.length) &&
-      !days.some((day) => mondayOf(day) === currentWeek),
+      days[0] < currentWeek &&
+      !ws.attendance.data &&
+      ws.attendance.loading,
+  );
+  /** The first and last class of the semester, as far as MIA tells. */
+  const classSpan = $derived.by(() => {
+    const dates = ws.calendarEvents
+      .filter((event) => event.kind === "class")
+      .map((event) => event.date);
+    return dates.length
+      ? { first: dates[0], last: dates[dates.length - 1] }
+      : null;
+  });
+  const outsideSemester = $derived(
+    !ws.demo &&
+      !pastPending &&
+      prefs.classes &&
+      !!classSpan &&
+      (days[days.length - 1] < classSpan.first || days[0] > classSpan.last),
   );
   const outsideDeadlineRange = $derived(
     !!ws.firstDate &&
@@ -174,17 +193,21 @@
 
 <div class="content">
   <SyncNotices services={["classroom", "mia"]} />
-  {#if outsideTimetableWeek}
-    <Notice tone="neutral">
-      Your regular MIA timetable is placed on the current week only. Other weeks
-      show dated class changes and Classroom deadlines.
+  {#if pastPending}
+    <Notice tone="neutral" live>Loading earlier classes from Presensi.</Notice>
+  {:else if outsideSemester && classSpan}
+    <Notice tone="neutral" icon="calendar-blank" live>
+      Classes this semester run from {formatDay(classSpan.first, {
+        day: "numeric",
+        month: "short",
+      })} to {formatDay(classSpan.last, { day: "numeric", month: "short" })}.
       {#snippet action()}
         <Button size="sm" variant="ghost" onclick={goToday}>This week</Button>
       {/snippet}
     </Notice>
   {/if}
   {#if outsideDeadlineRange}
-    <Notice tone="neutral" icon="calendar-blank">
+    <Notice tone="neutral" icon="calendar-blank" live>
       Classroom deadlines are loaded from {formatDay(ws.firstDate!, {
         day: "numeric",
         month: "short",
@@ -249,9 +272,6 @@
                 ? "on this day"
                 : "this week"}.
             </p>{/if}
-          {#if prefs.view === "week" && prefs.classes}
-            <WeekFree {days} {byDay} today={ws.today} />
-          {/if}
         {:else if prefs.view === "month"}
           <MonthGrid
             {days}

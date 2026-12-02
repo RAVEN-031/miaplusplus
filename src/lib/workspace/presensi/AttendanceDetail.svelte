@@ -94,7 +94,7 @@
         {:else}<span class="of">No meetings recorded yet.</span>{/if}
       </p>
       {#if risk}
-        <p class={["risk", risk.state]}>
+        <p class={["allowance", risk.state]}>
           <strong class="num">{allowanceText(risk)}</strong>
           <span class="of num"
             >at a {attendanceMinimum}% minimum: attend {risk.required}
@@ -205,7 +205,7 @@
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
-  .risk {
+  .allowance {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -213,14 +213,14 @@
     margin: 0;
     font-size: var(--text-sm);
   }
-  .risk strong {
+  .allowance strong {
     font-weight: 600;
   }
-  .risk.watch strong {
+  .allowance.watch strong {
     color: var(--warning);
   }
-  .risk.risk strong,
-  .risk.over strong {
+  .allowance.risk strong,
+  .allowance.over strong {
     color: var(--danger);
   }
   .bar {
@@ -228,7 +228,7 @@
     gap: 2px;
     height: 0.5rem;
     overflow: hidden;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
   }
   .bar span {
     flex-basis: 0;
@@ -267,7 +267,7 @@
   .key {
     width: 0.5rem;
     height: 0.5rem;
-    border-radius: 2px;
+    border-radius: var(--radius-2xs);
   }
   dd {
     margin: 0;

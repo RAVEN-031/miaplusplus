@@ -78,10 +78,13 @@
         <dt>SKS graded</dt>
         <dd>{courses.reduce((sum, c) => sum + c.sks, 0)}</dd>
       </div>
-      <div>
-        <dt>IPK</dt>
-        <dd>{(data.ipk ?? computed)?.toFixed(2) ?? "—"}</dd>
-      </div>
+      {#if data.ipk == null}
+        <!-- MIA's own IPK leads the page; one worked out here differs, so it shows. -->
+        <div>
+          <dt>IPK from grades</dt>
+          <dd>{computed?.toFixed(2) ?? "—"}</dd>
+        </div>
+      {/if}
     </dl>
     <ul class="letters" aria-label="Grades by letter">
       {#each letters as item (item.letter)}
@@ -134,8 +137,9 @@
     {/each}
   </ul>
   <p class="note">
-    From MIA's transcript. IPK as MIA reports it; IPS here is worked out from
-    the counted grade of each course.
+    {data.ipk != null
+      ? "IPS here is worked out from each course's counted grade."
+      : "IPK and IPS here are worked out from each course's counted grade, so they can differ from MIA's."}
   </p>
 {/if}
 
@@ -155,7 +159,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3) var(--space-6);
-    margin-bottom: var(--space-5);
+    margin-bottom: var(--space-3);
   }
   .facts {
     display: flex;
@@ -168,7 +172,7 @@
   }
   .facts dd {
     margin: 0;
-    font-size: var(--text-lg);
+    font-size: var(--text-md);
     font-weight: 600;
   }
   .letters {

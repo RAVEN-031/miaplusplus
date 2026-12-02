@@ -126,8 +126,9 @@
     color: var(--danger);
     font-weight: 600;
   }
+  /* Upcoming meetings step back in ink, not opacity, so they keep AA contrast. */
   .upcoming {
-    opacity: 0.7;
+    color: var(--fg-muted);
   }
   .more {
     justify-self: start;

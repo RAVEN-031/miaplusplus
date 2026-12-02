@@ -142,7 +142,7 @@
     width: 1.625rem;
     height: 1.625rem;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: transparent;
     color: var(--fg);
     font-size: var(--text-xs);
@@ -186,7 +186,7 @@
     flex: none;
     width: 0.4375rem;
     height: 0.4375rem;
-    border-radius: 2px;
+    border-radius: var(--radius-2xs);
     background: var(--course-solid);
   }
   .t {
@@ -224,7 +224,7 @@
       background: var(--course-solid);
     }
     .mini.deadline {
-      border-radius: 1px;
+      border-radius: var(--radius-2xs);
       rotate: 45deg;
     }
   }

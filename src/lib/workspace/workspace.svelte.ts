@@ -6,6 +6,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "svelte-sonner";
 import { AuthSession } from "$lib/auth.svelte";
 import { registerCourses } from "$lib/components/course/courses.svelte";
+import { semesterClasses } from "./schedule/semester";
 import { DashboardSource } from "./source.svelte";
 import { courseOf, endTimestamp } from "./format";
 import { notifications } from "./notify/notifications.svelte";
@@ -30,6 +31,7 @@ import {
   type AttendanceCourse,
   type AttendanceStats,
   type ClassroomAnnouncements,
+  type ClassroomCourse,
   type ClassroomFinished,
   type ClassroomSubmissions,
   type ClassroomTimeline,
@@ -157,6 +159,11 @@ export class Workspace {
           : "Announcements from some courses could not be loaded.",
     },
   );
+  /** Enrolled Classroom courses, for "Go to class" on a class. */
+  classroomCourses = new DashboardSource<ClassroomCourse[]>(
+    "classroom_get_courses",
+    "Classroom courses",
+  );
   #classroomSources = [
     this.classroom,
     this.classroomSubmissions,
@@ -170,7 +177,12 @@ export class Workspace {
     this.record,
     this.attendance,
   ];
-  #sources = [...this.#classroomSources, ...this.#miaSources, this.skem];
+  #sources = [
+    ...this.#classroomSources,
+    ...this.#miaSources,
+    this.skem,
+    this.classroomCourses,
+  ];
   #classroomRun = $state.raw<Promise<void> | null>(null);
   #classroomRevision = 0;
   #wantAnnouncements = false;
@@ -267,14 +279,51 @@ export class Workspace {
   deadlines = $derived(
     this.events.filter((event) => event.kind === "deadline"),
   );
+  /**
+   * Schedule's events: classes over the whole semester, earlier weeks from
+   * Presensi and later weeks from the weekly timetable. Everything else
+   * reads `events`, where the timetable sits on the current week only.
+   */
+  calendarEvents = $derived.by(() => {
+    if (this.demo || !this.courses) return this.events;
+    const attendance = this.attendance.data;
+    const presensi = attendance?.all
+      ? attendance.courses.map((course) => {
+          const id = String(course.id_kelas);
+          return {
+            course,
+            meetings: this.meetings(id),
+            planned: this.plannedMeetings(id),
+          };
+        })
+      : // Presensi failed or is off: no meetings to read, so every course
+        // repeats its timetable. While it loads, earlier weeks wait.
+        this.attendance.error || this.miaState === "failed"
+        ? []
+        : null;
+    return [
+      ...this.deadlines,
+      ...semesterClasses({
+        courses: this.courses,
+        current: this.classes,
+        presensi,
+        today: this.today,
+        teachingWeek: this.teachingWeek ?? null,
+      }),
+    ].sort((a, b) => eventTimestamp(a) - eventTimestamp(b));
+  });
   currentClass = $derived(
     this.classes.find(
       (event) =>
         eventTimestamp(event) <= this.now && endTimestamp(event) > this.now,
     ),
   );
+  /** The next class, looking past this week (so Saturday night and Sunday
+   *  still find Monday's) through the semester-wide events. */
   nextClass = $derived(
-    this.classes.find((event) => eventTimestamp(event) > this.now),
+    this.calendarEvents.find(
+      (event) => event.kind === "class" && eventTimestamp(event) > this.now,
+    ),
   );
   upcomingDeadlines = $derived(
     this.deadlines.filter((event) => eventTimestamp(event) >= this.now),
@@ -584,6 +633,12 @@ export class Workspace {
   );
 
   /** Load course announcements the first time Today shows them. */
+  /** Load the Classroom course list the first time a class asks for it. */
+  ensureClassroomCourses() {
+    if (this.signedIn && this.classroomState === "connected")
+      untrack(() => void this.classroomCourses.ensure());
+  }
+
   ensureAnnouncements() {
     if (!this.signedIn) return;
     this.#wantAnnouncements = true;

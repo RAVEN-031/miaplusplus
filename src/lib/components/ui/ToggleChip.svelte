@@ -60,7 +60,7 @@
     width: 0.875rem;
     height: 0.875rem;
     border: 1px solid var(--control-edge);
-    border-radius: 0.1875rem;
+    border-radius: var(--radius-2xs);
     color: var(--primary-on);
     transition: background-color var(--dur-1) var(--ease-out);
   }

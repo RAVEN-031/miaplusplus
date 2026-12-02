@@ -229,7 +229,7 @@
     border-radius: 50%;
     background: var(--primary);
     color: var(--primary-on);
-    font: 600 0.625rem / 1 var(--font-sans);
+    font: 600 var(--text-3xs) / 1 var(--font-sans);
     letter-spacing: 0.02em;
   }
   .avatar.lg {

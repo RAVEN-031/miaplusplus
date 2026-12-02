@@ -6,7 +6,7 @@
   import Badge from "$lib/components/ui/Badge.svelte";
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { formatDay, mondayOf, sampleAttendance } from "$lib/workspace/data";
+  import { sampleAttendance } from "$lib/workspace/data";
   import AttendanceDetail from "$lib/workspace/presensi/AttendanceDetail.svelte";
   import {
     attendanceMinimum,
@@ -65,21 +65,14 @@
   function toggle(id: string) {
     chosen = !wide.current && selectedId === id ? "" : id;
   }
-
-  /** This week's regular meetings, in day and time order. */
-  const timetable = $derived.by(() => {
-    const week = mondayOf(ws.today);
-    return ws.classes
-      .filter((event) => mondayOf(event.date) === week)
-      .sort(
-        (a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time),
-      );
-  });
 </script>
 
 <PageHeader title="Presensi">
-  {#snippet context()}<span>Attendance and timetable from MIA</span>{/snippet}
+  {#snippet context()}<span>Attendance from MIA</span>{/snippet}
   {#snippet actions()}
+    <a class="ext schedule-link" href="/schedule"
+      ><Icon name="calendar-dots" size={14} /> Timetable in Schedule</a
+    >
     {#if ws.demo}
       <Badge icon="info">Sample data</Badge>
     {:else}
@@ -229,68 +222,6 @@
           </div>
         </section>
       {/if}
-
-      <section class="timetable" aria-labelledby="timetable-title">
-        <h2 id="timetable-title" class="section-title">
-          This week's timetable
-        </h2>
-        {#if timetable.length}
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Day</th>
-                  <th scope="col">Time</th>
-                  <th scope="col">Course</th>
-                  <th scope="col">Room</th>
-                </tr>
-              </thead>
-              <tbody>
-                {#each timetable as event (event.id)}
-                  <tr
-                    class:today={event.date === ws.today}
-                    class:mine={wide.current &&
-                      event.title === selectedCourse?.nama_mk}
-                  >
-                    <td class="day"
-                      >{formatDay(event.date, {
-                        weekday: "short",
-                        day: "numeric",
-                      })}</td
-                    >
-                    <td class="num"
-                      >{event.time}{event.endTime
-                        ? `–${event.endTime}`
-                        : ""}</td
-                    >
-                    <td>
-                      <button
-                        type="button"
-                        class="cell-link"
-                        onclick={() => ws.openEvent(event)}
-                      >
-                        <CourseTag name={event.title} size="sm" />
-                        <span>{event.title}</span>
-                      </button>
-                    </td>
-                    <td
-                      >{#if event.location}<span class="plate"
-                          >{event.location}</span
-                        >{:else}—{/if}</td
-                    >
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-        {:else}
-          <p class="quiet">
-            {ws.classesReady
-              ? "No classes are timetabled this week."
-              : "The timetable has not loaded."}
-          </p>
-        {/if}
-      </section>
     </div>
   </div>
 </div>
@@ -325,12 +256,18 @@
     font-size: var(--text-xs);
     font-weight: 500;
   }
+  /* Phones reach Schedule from the tab bar; the title keeps the room. */
+  @media (max-width: 40rem) {
+    .schedule-link {
+      display: none;
+    }
+  }
   .ext:hover {
     background: var(--hover);
     color: var(--fg);
   }
   /* Follows the width it has: with room, the courses become a column on
-     the left and the selected course sits above the week's timetable. */
+     the left with the selected course beside them. */
   .frame {
     container-type: inline-size;
   }
@@ -349,20 +286,10 @@
   .master.has-detail {
     grid-template-columns: minmax(18rem, 0.9fr) minmax(0, 1.1fr);
   }
-  .master.has-detail .timetable {
-    grid-column: 1 / -1;
-  }
   @container (min-width: 72rem) {
     .master.has-detail {
       grid-template-columns: minmax(20rem, 27rem) minmax(0, 1fr);
-      grid-template-rows: auto 1fr;
       column-gap: var(--space-8);
-    }
-    .master.has-detail .courses {
-      grid-row: span 2;
-    }
-    .master.has-detail .timetable {
-      grid-column: 2;
     }
   }
   .section-title {
@@ -474,76 +401,5 @@
   }
   .pane-body {
     padding: var(--space-5);
-  }
-  .table-wrap {
-    overflow-x: auto;
-    overscroll-behavior: contain;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: var(--text-sm);
-  }
-  th {
-    padding: var(--space-2) var(--space-4);
-    border-bottom: 1px solid var(--line);
-    background: var(--surface-2);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-weight: 500;
-    text-align: start;
-  }
-  td {
-    padding: var(--space-2) var(--space-4);
-    white-space: nowrap;
-  }
-  tbody tr {
-    transition: background-color var(--dur-1) var(--ease-out);
-  }
-  tbody tr + tr {
-    border-top: 1px solid var(--line);
-  }
-  tbody tr:hover {
-    background: var(--hover);
-  }
-  /* The selected course's meetings, so the pane and the week read together. */
-  tbody tr.mine {
-    background: var(--active);
-  }
-  tr.today .day {
-    color: var(--accent-ink);
-    font-weight: 600;
-  }
-  .cell-link {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    max-width: 100%;
-    border: 0;
-    background: transparent;
-    color: var(--fg);
-    text-align: start;
-  }
-  .cell-link:hover span {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-  .cell-link span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .plate {
-    padding: 0 0.3125rem;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-xs);
-    font: 500 var(--text-xs) / 1.5 var(--font-mono);
-  }
-  .quiet {
-    margin: 0;
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
   }
 </style>

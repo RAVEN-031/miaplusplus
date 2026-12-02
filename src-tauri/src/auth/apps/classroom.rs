@@ -158,6 +158,18 @@ pub struct ClassroomAnnouncements {
     complete: bool,
 }
 
+/// One enrolled Classroom course, with the names MIA's timetable can be
+/// matched against and a link to its course page.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassroomCourse {
+    id: u64,
+    name: String,
+    short_name: Option<String>,
+    id_number: Option<String>,
+    url: String,
+}
+
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Announcement {
@@ -546,8 +558,11 @@ impl Connection {
         Ok(page)
     }
 
-    /// The student's in-progress courses: id and name, kept for a few minutes.
-    async fn classroom_courses(&self, context: &Context) -> AuthResult<Vec<(u64, String)>> {
+    /// The student's in-progress courses, kept for a few minutes.
+    pub(in crate::auth) async fn classroom_course_list(
+        &self,
+        context: &Context,
+    ) -> AuthResult<Vec<ClassroomCourse>> {
         if let Some((at, courses)) = &self.memo.lock().unwrap().courses
             && fresh(*at, Instant::now(), PAGE_TTL)
         {
@@ -562,21 +577,19 @@ impl Connection {
                 context,
             )
             .await?;
-        let result = ajax_result(reply)?;
-        let mut seen = HashSet::new();
-        let courses: Vec<(u64, String)> = result
-            .pointer("/courses")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|course| {
-                let id = course.get("id")?.as_u64().filter(|id| *id > 1)?;
-                let name = plain_text(course.get("fullname")?.as_str()?);
-                seen.insert(id).then_some((id, name))
-            })
-            .collect();
+        let courses = enrolled_courses(&ajax_result(reply)?, &self.origin);
         self.memo.lock().unwrap().courses = Some((Instant::now(), courses.clone()));
         Ok(courses)
+    }
+
+    /// The in-progress courses as id and name, for reading course pages.
+    async fn classroom_courses(&self, context: &Context) -> AuthResult<Vec<(u64, String)>> {
+        Ok(self
+            .classroom_course_list(context)
+            .await?
+            .into_iter()
+            .map(|course| (course.id, course.name))
+            .collect())
     }
 
     pub(in crate::auth) async fn classroom_announcements(
@@ -620,6 +633,39 @@ impl Connection {
             complete,
         })
     }
+}
+
+/// Courses from Moodle's enrolled-courses reply, once each, skipping the
+/// site course (id 1).
+fn enrolled_courses(result: &Value, origin: &Url) -> Vec<ClassroomCourse> {
+    let mut seen = HashSet::new();
+    let text = |course: &Value, key: &str| {
+        course
+            .get(key)
+            .and_then(Value::as_str)
+            .map(plain_text)
+            .filter(|value| !value.is_empty())
+    };
+    result
+        .pointer("/courses")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|course| {
+            let id = course.get("id")?.as_u64().filter(|id| *id > 1)?;
+            let name = text(course, "fullname")?;
+            let mut url = origin.clone();
+            url.set_path("/course/view.php");
+            url.set_query(Some(&format!("id={id}")));
+            seen.insert(id).then(|| ClassroomCourse {
+                id,
+                name,
+                short_name: text(course, "shortname"),
+                id_number: text(course, "idnumber"),
+                url: url.to_string(),
+            })
+        })
+        .collect()
 }
 
 /// What one assignment page says.
@@ -1569,6 +1615,24 @@ mod tests {
         // Without an activity list, links are still found.
         let bare = r#"<a href="/mod/assign/view.php?id=60">Lone</a>"#;
         assert_eq!(CoursePage::parse(bare, &origin()).assignments[0].module, 60);
+    }
+
+    #[test]
+    fn enrolled_courses_keep_names_and_links_once() {
+        let reply = json!({ "courses": [
+            { "id": 1, "fullname": "Site" },
+            { "id": 12, "fullname": "Rekayasa Perangkat Lunak (A)", "shortname": "EF234301-A", "idnumber": "" },
+            { "id": 12, "fullname": "Rekayasa Perangkat Lunak (A)" },
+            { "id": 13, "fullname": "<b>Jaringan</b> Komputer" },
+            { "id": 14 }
+        ]});
+        let courses = enrolled_courses(&reply, &origin());
+        assert_eq!(courses.len(), 2);
+        assert_eq!(courses[0].id, 12);
+        assert_eq!(courses[0].short_name.as_deref(), Some("EF234301-A"));
+        assert_eq!(courses[0].id_number, None);
+        assert!(courses[0].url.ends_with("/course/view.php?id=12"));
+        assert_eq!(courses[1].name, "Jaringan Komputer");
     }
 
     #[test]

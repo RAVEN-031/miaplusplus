@@ -172,7 +172,7 @@ pub struct Connection {
 #[derive(Default)]
 pub(super) struct Memo {
     /// Classroom's in-progress courses.
-    courses: Option<(std::time::Instant, Vec<(u64, String)>)>,
+    courses: Option<(std::time::Instant, Vec<classroom::ClassroomCourse>)>,
     /// Assignment links and announcement forums from Classroom course pages.
     pages: std::collections::HashMap<u64, (std::time::Instant, Arc<classroom::CoursePage>)>,
     /// What each assignment page said, by module id.

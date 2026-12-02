@@ -93,146 +93,174 @@
 <div class="content">
   <SyncNotices services={["mia", "progress", "history", "skem"]} />
 
-  <div class="columns">
-    <section class="panel" aria-labelledby="academic-title">
+  <!-- The four standing figures in one band; the detail behind each follows. -->
+  <section aria-label="Progress at a glance">
+    <dl class="summary">
+      <div class="stat ipk">
+        <dt>IPK</dt>
+        <dd class="num">
+          {#if ws.progressLoading}<span
+              class="skeleton"
+              style="width: 5rem; height: 1.75rem"
+            ></span>{:else}
+            <strong
+              >{#if record.ipk != null}<CountUp
+                  value={record.ipk}
+                  decimals={2}
+                />{:else}—{/if}</strong
+            >
+            <span class="of">of {ipkMaximum.toFixed(2)}</span>
+          {/if}
+        </dd>
+      </div>
+      <div class="stat sks">
+        <dt>SKS earned</dt>
+        <dd class="num">
+          {#if ws.progressLoading}<span
+              class="skeleton"
+              style="width: 8rem; height: 1.75rem"
+            ></span>{:else}
+            <strong
+              >{#if record.earned != null}<CountUp
+                  value={record.earned}
+                />{:else}—{/if}</strong
+            >
+            {#if thisSemester}<span class="of"
+                >+ {thisSemester} this semester</span
+              >{/if}
+            <span class="of">of {creditTarget}</span>
+            {#if record.earned != null}
+              {@const after = record.earned + thisSemester}
+              {@const left = Math.max(0, creditTarget - after)}
+              <span class="bar">
+                <Meter
+                  value={record.earned}
+                  pending={thisSemester}
+                  max={creditTarget}
+                  label="SKS toward graduation"
+                  valueText={`${record.earned} SKS earned and ${thisSemester} this semester, of ${creditTarget}`}
+                />
+              </span>
+              <span class="note-line">
+                <span
+                  >{Math.min(100, Math.round((after / creditTarget) * 100))}%
+                  after this semester</span
+                >
+                <span
+                  >{left === 0
+                    ? "Requirement reached"
+                    : `${Number.isInteger(left) ? left : left.toFixed(1)} SKS to go`}{record.taken !=
+                  null
+                    ? ` · ${record.taken} taken`
+                    : ""}</span
+                >
+              </span>
+            {/if}
+          {/if}
+        </dd>
+      </div>
+      <div class="stat skem-credits">
+        <dt>SKEM credits</dt>
+        <dd class="num">
+          {#if skemLoading}<span
+              class="skeleton"
+              style="width: 8rem; height: 1.75rem"
+            ></span>{:else}
+            <strong
+              >{#if skem?.credits != null}<CountUp
+                  value={skem.credits}
+                  decimals={Number.isInteger(skem.credits) ? 0 : 1}
+                />{:else}—{/if}</strong
+            >
+            {#if skem?.target != null}<span class="of">of {skem.target}</span
+              >{/if}
+            {#if skem?.credits != null && skem.target}
+              {@const credits = progress(skem.credits, skem.target)}
+              <span class="bar">
+                <Meter
+                  value={skem.credits}
+                  max={skem.target}
+                  label="SKEM credits"
+                  valueText={`${skem.credits} of ${skem.target} credits`}
+                />
+              </span>
+              <span class="note-line">
+                <span>{credits.percent}% earned</span>
+                <span
+                  >{credits.left === "0"
+                    ? "Target reached"
+                    : `${credits.left} credits to go`}</span
+                >
+              </span>
+            {/if}
+          {/if}
+        </dd>
+      </div>
+      <div class="stat skem-ipk">
+        <dt>IPK SKEM</dt>
+        <dd class="num">
+          {#if skemLoading}<span
+              class="skeleton"
+              style="width: 4rem; height: 1.75rem"
+            ></span>{:else}
+            <strong
+              >{#if skem?.ipk != null}<CountUp
+                  value={skem.ipk}
+                  decimals={2}
+                />{:else}—{/if}</strong
+            >
+          {/if}
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <div class="pair">
+    <section class="panel" aria-labelledby="ips-title">
       <header class="panel-head">
-        <h2 id="academic-title">Academic record</h2>
+        <h2 id="ips-title">IPS by semester</h2>
         <span class="source">MIA</span>
       </header>
-      <div class="body">
-        {#if ws.progressLoading}
-          <div
-            class="skeletons"
-            role="status"
-            aria-label="Loading academic record"
-          >
-            {#each [1, 2, 3] as row (row)}<span
-                class="skeleton"
-                style="height: 1.25rem"
-              ></span>{/each}
-          </div>
-        {:else}
-          <div class="figures-col">
-            <dl class="sheet">
-              <div>
-                <dt>IPK</dt>
-                <dd class="num">
-                  <strong
-                    >{#if record.ipk != null}<CountUp
-                        value={record.ipk}
-                        decimals={2}
-                      />{:else}—{/if}</strong
-                  >
-                  <span class="of">of {ipkMaximum.toFixed(2)}</span>
-                </dd>
-              </div>
-              <div class="with-meter">
-                <dt>SKS earned</dt>
-                <dd class="num">
-                  <strong
-                    >{#if record.earned != null}<CountUp
-                        value={record.earned}
-                      />{:else}—{/if}</strong
-                  >
-                  {#if thisSemester}<span class="of"
-                      >+ {thisSemester} this semester</span
-                    >{/if}
-                  <span class="of">of {creditTarget}</span>
-                </dd>
-                {#if record.earned != null}
-                  {@const after = record.earned + thisSemester}
-                  {@const left = Math.max(0, creditTarget - after)}
-                  <div class="meter">
-                    <Meter
-                      value={record.earned}
-                      pending={thisSemester}
-                      max={creditTarget}
-                      label="SKS toward graduation"
-                      valueText={`${record.earned} SKS earned and ${thisSemester} this semester, of ${creditTarget}`}
-                    />
-                  </div>
-                  <p class="meter-note num">
-                    <span
-                      >{Math.min(
-                        100,
-                        Math.round((after / creditTarget) * 100),
-                      )}% after this semester</span
-                    >
-                    <span
-                      >{left === 0
-                        ? "Requirement reached after this semester"
-                        : `${Number.isInteger(left) ? left : left.toFixed(1)} SKS to go after this semester`}</span
-                    >
-                  </p>
+      {#if record.points.length}
+        {#if summary}
+          <dl class="ips-facts">
+            <div>
+              <dt>Latest</dt>
+              <dd>
+                <span class="fact num">{summary.latest.ips.toFixed(2)}</span>
+                {#if summary.change != null && summary.previous}
+                  <GradeChange
+                    change={summary.change}
+                    from={summary.previous.term}
+                  />
                 {/if}
+              </dd>
+            </div>
+            {#each [{ label: "Best", point: summary.best }, { label: "Lowest", point: summary.lowest }] as fact (fact.label)}
+              <div>
+                <dt>{fact.label}</dt>
+                <dd>
+                  <span class="fact num">{fact.point.ips.toFixed(2)}</span>
+                  <span class="term num"
+                    ><span aria-hidden="true">S{fact.point.term}</span><span
+                      class="sr-only">in semester {fact.point.term}</span
+                    ></span
+                  >
+                </dd>
               </div>
-              {#if record.taken != null}
-                <div>
-                  <dt>SKS taken</dt>
-                  <dd class="num">
-                    <strong><CountUp value={record.taken} /></strong>
-                  </dd>
-                </div>
-              {/if}
-            </dl>
-          </div>
+            {/each}
+          </dl>
         {/if}
-        {#if record.points.length}
-          <IpsChart
-            points={record.points}
-            ipk={record.ipk}
-            title="IPS by semester"
-            height={200}
-          >
-            {#snippet footer()}
-              {#if summary}
-                <dl class="ips-facts">
-                  <div>
-                    <dt>Latest</dt>
-                    <dd>
-                      <span class="fact num"
-                        >{summary.latest.ips.toFixed(2)}</span
-                      >
-                      {#if summary.change != null && summary.previous}
-                        <GradeChange
-                          change={summary.change}
-                          from={summary.previous.term}
-                        />
-                      {/if}
-                    </dd>
-                  </div>
-                  {#each [{ label: "Best", point: summary.best }, { label: "Lowest", point: summary.lowest }] as fact (fact.label)}
-                    <div>
-                      <dt>{fact.label}</dt>
-                      <dd>
-                        <span class="fact num">{fact.point.ips.toFixed(2)}</span
-                        >
-                        <span class="term num"
-                          ><span aria-hidden="true">S{fact.point.term}</span
-                          ><span class="sr-only"
-                            >in semester {fact.point.term}</span
-                          ></span
-                        >
-                      </dd>
-                    </div>
-                  {/each}
-                </dl>
-              {/if}
-            {/snippet}
-          </IpsChart>
-        {:else}
-          <div class="chart-empty">
-            <h3>IPS by semester</h3>
-            <p class="note" role={ws.historyLoading ? "status" : undefined}>
-              {ws.historyLoading
-                ? "Loading semester grades…"
-                : ws.history
-                  ? "No semester grades yet."
-                  : "Semester grades are unavailable."}
-            </p>
-          </div>
-        {/if}
-      </div>
+        <IpsChart points={record.points} ipk={record.ipk} height={180} />
+      {:else}
+        <p class="note" role={ws.historyLoading ? "status" : undefined}>
+          {ws.historyLoading
+            ? "Loading semester grades…"
+            : ws.history
+              ? "No semester grades yet."
+              : "Semester grades are unavailable."}
+        </p>
+      {/if}
     </section>
 
     <section class="panel" aria-labelledby="transcript-title">
@@ -242,150 +270,98 @@
       </header>
       <TranscriptPanel />
     </section>
-
-    <section class="panel" aria-labelledby="skem-title">
-      <header class="panel-head">
-        <h2 id="skem-title">SKEM</h2>
-        <span class="source">Kemahasiswaan</span>
-        {#if !ws.demo}
-          <a
-            class="ext"
-            href={skemUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onclick={(event) => ws.openExternal(event, skemUrl)}
-            >StudentConnect <Icon name="arrow-square-out" size={14} /></a
-          >
-        {/if}
-      </header>
-      {#if skemLoading}
-        <div class="skeletons" role="status" aria-label="Loading SKEM">
-          {#each [1, 2, 3] as row (row)}<span
-              class="skeleton"
-              style="height: 1.25rem"
-            ></span>{/each}
-          <span class="skeleton" style="height: 8rem"></span>
-        </div>
-      {:else if !skem}
-        <EmptyState icon="graduation-cap" title="SKEM is unavailable" compact>
-          {ws.skemState === "failed"
-            ? "Reconnect Kemahasiswaan to load your SKEM credits."
-            : "Kemahasiswaan did not return SKEM progress. Try again from the notice above."}
-        </EmptyState>
-      {:else}
-        <div class="body">
-          <dl class="sheet">
-            <div class="with-meter">
-              <dt>Credits</dt>
-              <dd class="num">
-                <strong
-                  >{#if skem.credits != null}<CountUp
-                      value={skem.credits}
-                      decimals={Number.isInteger(skem.credits) ? 0 : 1}
-                    />{:else}—{/if}</strong
-                >
-                {#if skem.target != null}<span class="of">of {skem.target}</span
-                  >{/if}
-              </dd>
-              {#if skem.credits != null && skem.target}
-                {@const credits = progress(skem.credits, skem.target)}
-                <div class="meter">
-                  <Meter
-                    value={skem.credits}
-                    max={skem.target}
-                    label="SKEM credits"
-                    valueText={`${skem.credits} of ${skem.target} credits`}
-                  />
-                </div>
-                <p class="meter-note num">
-                  <span>{credits.percent}% earned</span>
-                  <span
-                    >{credits.left === "0"
-                      ? "Target reached"
-                      : `${credits.left} credits to go`}</span
-                  >
-                </p>
-              {/if}
-            </div>
-            <div>
-              <dt>IPK SKEM</dt>
-              <dd class="num">
-                <strong
-                  >{#if skem.ipk != null}<CountUp
-                      value={skem.ipk}
-                      decimals={2}
-                    />{:else}—{/if}</strong
-                >
-              </dd>
-            </div>
-            <div>
-              <dt>Graduation requirement</dt>
-              <dd>
-                {#if skem.complete == null}—{:else if skem.complete}<Badge
-                    tone="success"
-                    icon="seal-check">Complete</Badge
-                  >{:else}<Badge tone="neutral" dot>In progress</Badge>{/if}
-              </dd>
-            </div>
-          </dl>
-
-          {#if skem.requirements?.length}
-            <SkemRequirements requirements={skem.requirements} />
-          {/if}
-
-          <div class="applications">
-            <h3>
-              Semester applications
-              {#if pending}<span class="pending">{pending} not started</span
-                >{/if}
-            </h3>
-            {#if semesters.length}
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Semester</th>
-                    <th scope="col" class="r">Credits</th>
-                    <th scope="col" class="r">IP</th>
-                    <th scope="col">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each semesters as item, index (item.semester)}
-                    <tr
-                      class="enter"
-                      style:--i={index + 3}
-                      class:current={item.semester === skem.currentSemester}
-                    >
-                      <th scope="row" class="num">
-                        {item.semester}
-                        {#if item.semester === skem.currentSemester}<span
-                            class="now">Current</span
-                          >{/if}
-                      </th>
-                      <td class="r num">{item.credits ?? "—"}</td>
-                      <td class="r num">{item.ip?.toFixed(2) ?? "—"}</td>
-                      <td>
-                        <Badge tone={tone(item)} dot
-                          >{upcoming(item)
-                            ? "Upcoming"
-                            : skemStatuses[item.status]}</Badge
-                        >
-                      </td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-            {:else}
-              <p class="note">
-                Semester statuses are unavailable. View your applications in
-                StudentConnect.
-              </p>
-            {/if}
-          </div>
-        </div>
-      {/if}
-    </section>
   </div>
+
+  <section class="panel" aria-labelledby="skem-title">
+    <header class="panel-head">
+      <h2 id="skem-title">SKEM</h2>
+      <span class="source">Kemahasiswaan</span>
+      {#if skem && skem.complete != null}
+        {#if skem.complete}<Badge tone="success" icon="seal-check"
+            >Requirement complete</Badge
+          >{:else}<Badge tone="neutral" dot>Requirement in progress</Badge>{/if}
+      {/if}
+      {#if !ws.demo}
+        <a
+          class="ext"
+          href={skemUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onclick={(event) => ws.openExternal(event, skemUrl)}
+          >StudentConnect <Icon name="arrow-square-out" size={14} /></a
+        >
+      {/if}
+    </header>
+    {#if skemLoading}
+      <div class="skeletons" role="status" aria-label="Loading SKEM">
+        {#each [1, 2, 3] as row (row)}<span
+            class="skeleton"
+            style="height: 1.25rem"
+          ></span>{/each}
+      </div>
+    {:else if !skem}
+      <EmptyState icon="graduation-cap" title="SKEM is unavailable" compact>
+        {ws.skemState === "failed"
+          ? "Reconnect Kemahasiswaan to load your SKEM credits."
+          : "Kemahasiswaan did not return SKEM progress. Try again from the notice above."}
+      </EmptyState>
+    {:else}
+      <div class="skem">
+        {#if skem.requirements?.length}
+          <SkemRequirements requirements={skem.requirements} />
+        {/if}
+
+        <div class="applications">
+          <h3>
+            Semester applications
+            {#if pending}<span class="pending">{pending} not started</span>{/if}
+          </h3>
+          {#if semesters.length}
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Semester</th>
+                  <th scope="col" class="r">Credits</th>
+                  <th scope="col" class="r">IP</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each semesters as item, index (item.semester)}
+                  <tr
+                    class="enter"
+                    style:--i={index + 3}
+                    class:current={item.semester === skem.currentSemester}
+                  >
+                    <th scope="row" class="num">
+                      {item.semester}
+                      {#if item.semester === skem.currentSemester}<span
+                          class="now">Current</span
+                        >{/if}
+                    </th>
+                    <td class="r num">{item.credits ?? "—"}</td>
+                    <td class="r num">{item.ip?.toFixed(2) ?? "—"}</td>
+                    <td>
+                      <Badge tone={tone(item)} dot
+                        >{upcoming(item)
+                          ? "Upcoming"
+                          : skemStatuses[item.status]}</Badge
+                      >
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          {:else}
+            <p class="note">
+              Semester statuses are unavailable. View your applications in
+              StudentConnect.
+            </p>
+          {/if}
+        </div>
+      </div>
+    {/if}
+  </section>
 </div>
 
 <style>
@@ -393,35 +369,115 @@
     display: grid;
     gap: var(--space-4);
     max-width: 128rem;
-    padding: var(--space-4) var(--page-gutter) 0;
+    padding: var(--space-4) var(--page-gutter) var(--space-6);
   }
-  /* Each panel follows its own width: figures beside the chart or table
-     once there is room, stacked otherwise. */
-  .panel {
-    container-type: inline-size;
-  }
-  .body,
-  .figures-col {
+
+  /* Figures band: cells split by hairlines that follow the wrap. */
+  .summary {
     display: grid;
-    gap: var(--space-5);
-    align-content: start;
+    /* Phones: the two plain figures share a row above the two with meters. */
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "ipk skem-ipk" "sks sks" "skem skem";
+    gap: 1px;
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--line);
   }
-  @container (min-width: 44rem) {
-    .body {
-      grid-template-columns: minmax(14rem, 0.8fr) minmax(0, 1.2fr);
-      align-items: start;
-      gap: var(--space-8);
+  @media (min-width: 30rem) {
+    .summary {
+      grid-template-areas: "ipk sks" "skem skem-ipk";
     }
   }
-  .columns {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-5);
+  @media (min-width: 72rem) {
+    .summary {
+      grid-template-columns: 1fr 1.6fr 1.6fr 1fr;
+      grid-template-areas: "ipk sks skem skem-ipk";
+    }
   }
-  .panel {
+  .stat {
     display: grid;
     align-content: start;
-    gap: var(--space-5);
+    gap: var(--space-1-5);
+    padding: var(--space-3) var(--space-5) var(--space-4);
+    background: var(--surface);
+    animation: rise-in 320ms var(--ease-out) both;
+  }
+  .ipk {
+    grid-area: ipk;
+  }
+  .sks {
+    grid-area: sks;
+  }
+  .skem-credits {
+    grid-area: skem;
+  }
+  .skem-ipk {
+    grid-area: skem-ipk;
+  }
+  .stat:nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .stat:nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .stat:nth-child(4) {
+    animation-delay: 120ms;
+  }
+  .stat dt {
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  .stat dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1-5) var(--space-1);
+    margin: 0;
+  }
+  .bar,
+  .note-line {
+    flex-basis: 100%;
+  }
+  .bar {
+    display: block;
+    margin-top: var(--space-1);
+  }
+  .stat strong {
+    font-size: var(--text-xl);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .of {
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  .note-line {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-3);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  @media (min-width: 64rem) {
+    .pair {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .panel {
+    container-type: inline-size;
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    min-width: 0;
     padding: var(--space-4) var(--space-5) var(--space-5);
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
@@ -429,7 +485,8 @@
   }
   .panel-head {
     display: flex;
-    align-items: baseline;
+    flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-2);
   }
   .panel-head h2 {
@@ -456,82 +513,26 @@
     display: grid;
     gap: var(--space-3);
   }
-  .sheet {
-    display: grid;
-    margin: 0;
-    border-top: 1px solid var(--line);
-  }
-  .sheet > div {
-    animation: rise-in 320ms var(--ease-out) both;
-  }
-  .sheet > div:nth-child(2) {
-    animation-delay: 40ms;
-  }
-  .sheet > div:nth-child(3) {
-    animation-delay: 80ms;
-  }
-  .sheet > div {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-    gap: var(--space-1) var(--space-3);
-    padding: var(--space-3) 0;
-    border-bottom: 1px solid var(--line);
-  }
-  dt {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-  dd {
-    margin: 0;
-    text-align: end;
-  }
-  dd strong {
-    font-size: var(--text-xl);
-    font-weight: 600;
-    letter-spacing: -0.02em;
-  }
-  .of {
-    margin-inline-start: var(--space-1);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-  }
-  .meter {
-    grid-column: 1 / -1;
-  }
-  .meter-note {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-3);
-    grid-column: 1 / -1;
-    margin: 0;
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-  }
-  .chart-empty {
-    display: grid;
-    gap: var(--space-2);
-  }
+
   .ips-facts {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-3) var(--space-8);
-    margin: var(--space-1) 0 0;
-    padding-top: var(--space-3);
-    border-top: 1px solid var(--line);
+    gap: var(--space-2) var(--space-8);
+    margin: 0;
   }
   .ips-facts > div {
     display: grid;
-    gap: var(--space-1);
+    gap: var(--space-0-5);
   }
   .ips-facts dt {
+    color: var(--fg-muted);
     font-size: var(--text-xs);
   }
   .ips-facts dd {
     display: flex;
     align-items: center;
     gap: var(--space-1-5);
-    text-align: start;
+    margin: 0;
   }
   .fact {
     font-size: var(--text-md);
@@ -541,6 +542,19 @@
   .term {
     color: var(--fg-muted);
     font-size: var(--text-xs);
+  }
+
+  /* SKEM: requirements beside the semester applications once there is room. */
+  .skem {
+    display: grid;
+    gap: var(--space-5);
+    align-items: start;
+  }
+  @container (min-width: 52rem) {
+    .skem {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-8);
+    }
   }
   h3 {
     display: flex;
@@ -579,7 +593,7 @@
   }
   tbody th,
   td {
-    padding: var(--space-2);
+    padding: var(--space-1-5) var(--space-2);
     border-bottom: 1px solid var(--line);
     text-align: start;
   }
@@ -601,14 +615,12 @@
     font-size: var(--text-2xs);
     font-weight: 500;
   }
-  @media (max-width: 63.99rem) {
-    .columns {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
   @media (max-width: 30rem) {
     .panel {
       padding: var(--space-4);
+    }
+    .stat {
+      padding-inline: var(--space-4);
     }
   }
 </style>

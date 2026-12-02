@@ -13,6 +13,7 @@
     longDate,
     relativeTime,
   } from "../format";
+  import { classroomCourseFor } from "../classroom/match";
   import { getWorkspace } from "../workspace.svelte";
 
   /** Peek at one class or deadline, with its source link. */
@@ -20,6 +21,19 @@
   const event = $derived(ws.selected);
   const source = $derived(event?.kind === "class" ? itsApps[1] : itsApps[2]);
   const url = $derived(event?.url || source.url);
+
+  /** Classroom's course page for a class, or its course list when the class
+   *  has no clear match there (or the list has not loaded). */
+  const classroomCourses = "https://classroom.its.ac.id/my/courses.php";
+  $effect(() => {
+    if (ws.sheetOpen && event?.kind === "class") ws.ensureClassroomCourses();
+  });
+  const classCourse = $derived(
+    event?.kind === "class" && !ws.demo && ws.classroomCourses.data
+      ? classroomCourseFor(event, ws.classroomCourses.data)
+      : undefined,
+  );
+  const classUrl = $derived(classCourse?.url ?? classroomCourses);
   const status = $derived.by(() => {
     if (!event) return null;
     const start = eventTimestamp(event);
@@ -132,7 +146,31 @@
   {/if}
 
   {#snippet footer()}
-    {#if event}
+    {#if event?.kind === "class"}
+      <Button
+        variant="primary"
+        href={classUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        iconRight="arrow-square-out"
+        title={classCourse
+          ? `Open ${classCourse.name} in Classroom`
+          : "Open your courses in Classroom"}
+        onclick={(click: MouseEvent) => ws.openExternal(click, classUrl)}
+        >Go to class</Button
+      >
+      <Button
+        variant="secondary"
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        onclick={(click: MouseEvent) => ws.openExternal(click, url)}
+        >Open MIA</Button
+      >
+      <Button variant="ghost" icon="calendar-dots" onclick={showInSchedule}
+        >Show in schedule</Button
+      >
+    {:else if event}
       <Button
         variant="primary"
         href={url}
@@ -141,9 +179,7 @@
         iconRight="arrow-square-out"
         onclick={(click: MouseEvent) => ws.openExternal(click, url)}
       >
-        {event.kind === "deadline" && event.url
-          ? "Open in Classroom"
-          : `Open ${source.name}`}
+        {event.url ? "Open in Classroom" : `Open ${source.name}`}
       </Button>
       <Button variant="ghost" icon="calendar-dots" onclick={showInSchedule}
         >Show in schedule</Button

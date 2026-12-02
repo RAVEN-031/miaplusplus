@@ -24,10 +24,10 @@
   import {
     activityIcons,
     activityLabels,
+    activityPlurals,
     submissionBadge,
   } from "$lib/workspace/assignments/status";
   import type { ActivityKind } from "$lib/workspace/data";
-  import Workload from "$lib/workspace/assignments/Workload.svelte";
   import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
   import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
   import { getWorkspace } from "$lib/workspace/workspace.svelte";
@@ -42,8 +42,6 @@
   );
   let query = $state("");
   let search = $state<HTMLInputElement>();
-  /** A day picked on the workload calendar narrows the list to it. */
-  let day = $state<string>();
   /** Classroom activity type, when more than one kind is present. */
   let kind = $state<ActivityKind | "all">("all");
   const kinds = $derived(
@@ -55,7 +53,7 @@
     { value: "all" as const, label: "All types" },
     ...kinds.map((value) => ({
       value,
-      label: `${activityLabels[value]}s`,
+      label: activityPlurals[value],
       count: ws.deadlines.filter((e) => (e.activity ?? "assign") === value)
         .length,
     })),
@@ -65,7 +63,6 @@
     query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean),
   );
   const matchesQuery = (event: AgendaEvent) =>
-    (!day || event.date === day) &&
     (kind === "all" || (event.activity ?? "assign") === kind) &&
     words.every((word) =>
       `${event.title} ${event.course}`.toLocaleLowerCase().includes(word),
@@ -239,20 +236,6 @@
 
 <div class="content">
   <SyncNotices services={["classroom"]} />
-  {#if day}
-    <Notice tone="neutral" icon="calendar-blank">
-      Showing deadlines on {formatDay(day, {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-      })}.
-      {#snippet action()}
-        <Button size="sm" variant="ghost" onclick={() => (day = undefined)}
-          >Show all days</Button
-        >
-      {/snippet}
-    </Notice>
-  {/if}
 
   {#if loading}
     <div class="list" role="status" aria-label="Loading deadlines">
@@ -376,7 +359,7 @@
                         <span
                           class="rel"
                           class:soon={!group.past && left < 86_400_000}
-                          >{group.past ? "passed " : "due "}{relativeTime(
+                          >{group.past ? "Passed " : "Due "}{relativeTime(
                             eventTimestamp(item),
                             ws.now,
                           )}</span
@@ -415,15 +398,6 @@
               onselect={(other) => (chosenId = other.id)}
             />
           {/key}
-          <Workload
-            deadlines={ws.deadlines}
-            classes={ws.classes}
-            today={ws.today}
-            selectedId={selected.id}
-            selectedDay={day}
-            onselect={(item) => (chosenId = item.id)}
-            onday={(picked) => (day = day === picked ? undefined : picked)}
-          />
         </aside>
       {/if}
     </div>

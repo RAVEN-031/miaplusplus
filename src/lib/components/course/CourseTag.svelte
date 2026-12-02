@@ -25,13 +25,13 @@
     border-radius: var(--radius-xs);
     background: var(--course-solid);
     color: var(--cs-on);
-    font: 600 0.625rem / 1 var(--font-mono);
+    font: 600 var(--text-3xs) / 1 var(--font-mono);
     letter-spacing: 0.02em;
   }
   .sm {
     min-width: 1.875rem;
     height: 1rem;
-    font-size: 0.5625rem;
+    font-size: var(--text-3xs);
   }
   @media (forced-colors: active) {
     .tag {

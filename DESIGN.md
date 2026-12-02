@@ -93,11 +93,18 @@ typography:
     fontSize: "0.75rem"
     fontWeight: 500
     lineHeight: 1.3
+  code:
+    fontFamily: "Geist Mono, ui-monospace, SFMono-Regular, Consolas, Liberation Mono, monospace"
+    fontSize: "0.625rem"
+    fontWeight: 600
+    lineHeight: 1
 rounded:
+  2xs: "0.125rem"
   xs: "0.25rem"
   sm: "0.375rem"
   md: "0.5rem"
   lg: "0.75rem"
+  pill: "999px"
 spacing:
   "0-5": "0.125rem"
   "1": "0.25rem"

@@ -21,7 +21,7 @@
     points: IpsPoint[];
     /** Cumulative IPK, drawn as a dashed reference on the full chart. */
     ipk?: number | null;
-    /** Set beside the legend above the full chart. */
+    /** Set beside the legend above the full chart; the legend shows without it. */
     title?: string;
     /** Rendered between the plot and the axis note. */
     footer?: Snippet;
@@ -128,9 +128,9 @@
 </script>
 
 <figure class="chart" class:compact>
-  {#if title && !compact}
+  {#if !compact}
     <figcaption class="head">
-      <span class="title">{title}</span>
+      {#if title}<span class="title">{title}</span>{/if}
       <span class="legend">
         <span class="key"
           ><svg width="16" height="8" aria-hidden="true"
@@ -141,7 +141,7 @@
           <span class="key"
             ><svg width="16" height="8" aria-hidden="true"
               ><line class="key-reference" x1="1" x2="15" y1="4" y2="4" /></svg
-            >IPK <span class="num">{reference.toFixed(2)}</span></span
+            >IPK</span
           >
         {/if}
       </span>
@@ -328,6 +328,7 @@
   }
   .legend {
     display: inline-flex;
+    margin-inline-start: auto;
     flex-wrap: wrap;
     gap: var(--space-3);
     color: var(--fg-muted);

@@ -18,6 +18,9 @@ export type AgendaEvent = {
   submission?: Submission;
   /** Lecturers of a class, from MIA. */
   lecturers?: string[];
+  /** MIA course code and class letter of a class, for finding it in Classroom. */
+  courseCode?: string;
+  classLetter?: string;
   /** Classroom gave no due date; shown as due at the end of this week. */
   undated?: boolean;
   title: string;
@@ -40,6 +43,15 @@ export type ClassroomDeadline = {
   kind: ActivityKind;
   submission: Submission;
   undated?: boolean;
+};
+
+/** One enrolled Classroom course and its course page. */
+export type ClassroomCourse = {
+  id: number;
+  name: string;
+  shortName: string | null;
+  idNumber: string | null;
+  url: string;
 };
 
 /** Deadlines from Classroom's action timeline (fast). */
@@ -305,7 +317,7 @@ const months = [
   ["december", "desember"],
 ];
 
-function miaDate(value: string | null) {
+export function miaDate(value: string | null) {
   const text = value?.trim() ?? "";
   let date = text.match(/^\d{4}-\d{2}-\d{2}(?=$|[ T])/)?.[0];
   if (!date) {
@@ -326,7 +338,7 @@ function miaDate(value: string | null) {
     return date;
 }
 
-function miaTime(value: string | null) {
+export function miaTime(value: string | null) {
   const match = value
     ?.trim()
     .match(/^([01]?\d|2[0-3])[:.]([0-5]\d)(?::[0-5]\d)?$/);
@@ -381,6 +393,8 @@ export function classEvents(
           endTime,
           location: slot.kode_ruang || undefined,
           lecturers: (course.pengajar ?? []).map(lecturerName).filter(Boolean),
+          courseCode: course.kode_mk,
+          classLetter: course.kelas,
           url: "https://mia.its.ac.id/presensi/jadwal-perkuliahan",
           description:
             kind === "recurring"
@@ -870,7 +884,9 @@ export function sampleTranscript(): Transcript {
     0,
   );
   return {
-    ipk: Math.round((points / sks) * 100) / 100,
+    // The sample has no MIA-reported IPK, so the panel works one out from
+    // the grades and says so, instead of contradicting the record's IPK.
+    ipk: null,
     sks_lulus: sks,
     sks_tempuh: sks,
     tahap_kuliah: [

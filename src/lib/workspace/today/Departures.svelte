@@ -1,6 +1,7 @@
 <script lang="ts">
   import CourseTag from "$lib/components/course/CourseTag.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { submissionBadge } from "../assignments/status";
   import { eventTimestamp, type AgendaEvent } from "../data";
   import {
     courseOf,
@@ -35,11 +36,14 @@
   function statusText(event: AgendaEvent, state: Standing) {
     const start = eventTimestamp(event);
     if (event.kind === "deadline")
-      return state === "done" ? "Passed" : `Due ${relativeTime(start, now)}`;
+      return state === "done"
+        ? (submissionBadge(event.submission, true)?.label ?? "Deadline passed")
+        : `Due ${relativeTime(start, now)}`;
     if (state === "done") return "Done";
     if (state === "now")
       return `Ends ${relativeTime(endTimestamp(event), now)}`;
-    return relativeTime(start, now);
+    // Matches the side peek: "Starts in 18 h", like "Ends in" and "Due in".
+    return `Starts ${relativeTime(start, now)}`;
   }
 
   function progress(event: AgendaEvent) {
@@ -123,7 +127,10 @@
 
 <style>
   .board {
-    --cols: 4.5rem minmax(0, 1fr) 6.75rem 8.5rem;
+    --cols: 4.5rem minmax(0, 1fr) 7.5rem 8.5rem;
+    /* The board stacks by its own width, not the window's, so it also
+       fits narrow places such as the login preview and the rail. */
+    container: board / inline-size;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -240,6 +247,12 @@
     white-space: nowrap;
     vertical-align: middle;
   }
+  /* The room is half of "where next": a long plate wraps onto a second
+     line instead of losing its number to an ellipsis. */
+  .room .plate {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .sub-room {
     margin-inline-start: var(--space-1-5);
   }
@@ -308,16 +321,18 @@
     transform-origin: left;
     transition: transform 600ms var(--ease-out);
   }
+  /* Finished rows step back in ink, not opacity, so they keep AA contrast. */
   .done .time,
-  .done .names,
-  .done .room {
-    opacity: 0.55;
+  .done .title,
+  .done .plate {
+    color: var(--fg-muted);
   }
   .done .status {
     color: var(--fg-muted);
   }
-  @media (max-width: 40rem) {
-    .board {
+  @container board (max-width: 34rem) {
+    .columns,
+    .row {
       --cols: 3.5rem minmax(0, 1fr);
     }
     .columns,

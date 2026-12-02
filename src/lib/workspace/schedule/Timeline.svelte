@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "$lib/components/ui/Icon.svelte";
   import { courseLine, lineStyle } from "$lib/components/course/courses.svelte";
   import {
     formatDay,
@@ -28,7 +29,7 @@
     now: number;
     onselect: (event: AgendaEvent) => void;
     onday: (day: string) => void;
-    /** The week's shape at a glance: thin bars, diamonds without labels. */
+    /** The week's shape at a glance: thin bars, flags without labels. */
     compact?: boolean;
   } = $props();
 
@@ -130,7 +131,13 @@
               title={compact ? `${event.title}, due ${event.time}` : undefined}
               onclick={() => onselect(event)}
             >
-              <span class="diamond" aria-hidden="true"></span>
+              <span class="flag" aria-hidden="true"
+                ><Icon
+                  name="flag"
+                  weight="fill"
+                  size={compact ? 9 : 11}
+                /></span
+              >
               <span class="ms-label"
                 ><span class="num">{event.time}</span> {event.title}</span
               >
@@ -210,9 +217,8 @@
   .compact .date {
     font-size: var(--text-sm);
   }
-  .compact .diamond {
-    width: 0.625rem;
-    height: 0.625rem;
+  .compact .milestone {
+    --flag-size: 0.875rem;
   }
   .head {
     position: sticky;
@@ -252,7 +258,7 @@
     border-radius: var(--radius-xs);
     background: var(--accent);
     color: var(--accent-on);
-    font-size: 0.625rem;
+    font-size: var(--text-3xs);
     font-weight: 600;
   }
   .row {
@@ -366,7 +372,8 @@
     max-width: 16rem;
     height: var(--ms-h);
     padding: 0 var(--space-1-5) 0 0;
-    translate: -0.4375rem 0;
+    /* Centres the flag on the due time. */
+    translate: calc(var(--flag-size, 1.125rem) / -2) 0;
     border: 0;
     border-radius: var(--radius-xs);
     background: transparent;
@@ -382,14 +389,17 @@
   .milestone:hover .ms-label {
     text-decoration: underline;
   }
-  .diamond {
+  /* The same deadline flag as the board and the day ribbon. */
+  .flag {
+    display: grid;
     flex: none;
-    width: 0.875rem;
-    height: 0.875rem;
-    rotate: 45deg;
-    border: 1.5px solid var(--course-solid);
-    border-radius: 2px;
-    background: var(--course-fill);
+    place-items: center;
+    width: var(--flag-size, 1.125rem);
+    height: var(--flag-size, 1.125rem);
+    border: 1px solid var(--course-edge);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--course-ink);
   }
   .ms-label {
     overflow: hidden;
@@ -404,7 +414,7 @@
   }
   .code {
     margin-inline-end: var(--space-1);
-    font: 600 0.5625rem / 1 var(--font-mono);
+    font: 600 var(--text-3xs) / 1 var(--font-mono);
     letter-spacing: 0.02em;
   }
   .ms-label .num {

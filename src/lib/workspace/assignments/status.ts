@@ -10,6 +10,16 @@ export const activityLabels: Record<ActivityKind, string> = {
   other: "Activity",
 };
 
+/** Written out, because "Quiz" does not pluralise by adding an s. */
+export const activityPlurals: Record<ActivityKind, string> = {
+  assign: "Assignments",
+  quiz: "Quizzes",
+  forum: "Forums",
+  lesson: "Lessons",
+  workshop: "Workshops",
+  other: "Activities",
+};
+
 export const activityIcons: Record<ActivityKind, IconName> = {
   assign: "clipboard-text",
   quiz: "list-checks",

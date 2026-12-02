@@ -3,19 +3,11 @@
   import { page } from "$app/state";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
   import { lineStyle } from "$lib/components/course/courses.svelte";
-  import CountUp from "$lib/components/ui/CountUp.svelte";
   import Badge from "$lib/components/ui/Badge.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import Meter from "$lib/components/ui/Meter.svelte";
-  import {
-    addDays,
-    eventTimestamp,
-    formatDay,
-    mondayOf,
-    type AgendaEvent,
-  } from "$lib/workspace/data";
+  import { addDays, eventTimestamp, formatDay } from "$lib/workspace/data";
   import {
     classLoad,
     courseOf,
@@ -26,28 +18,16 @@
     longDate,
     relativeTime,
   } from "$lib/workspace/format";
-  import GradeChange from "$lib/workspace/record/GradeChange.svelte";
-  import IpsChart from "$lib/workspace/record/IpsChart.svelte";
-  import {
-    academicRecord,
-    creditTarget,
-    currentSks,
-    ipkMaximum,
-    ipsSummary,
-  } from "$lib/workspace/record/record";
   import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
   import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
   import DayRibbon from "$lib/workspace/today/DayRibbon.svelte";
   import Departures from "$lib/workspace/today/Departures.svelte";
-  import Timeline from "$lib/workspace/schedule/Timeline.svelte";
   import DueSoon from "$lib/workspace/today/DueSoon.svelte";
   import AttendanceWatch from "$lib/workspace/today/AttendanceWatch.svelte";
   import Announcements from "$lib/workspace/today/Announcements.svelte";
-  import FreeTime from "$lib/workspace/today/FreeTime.svelte";
   import { getWorkspace } from "$lib/workspace/workspace.svelte";
 
   const ws = getWorkspace();
-  $effect(() => ws.ensureAcademicRecord());
   $effect(() => ws.ensureTeachingWeek());
 
   // Links from the previous single-page layout keep working.
@@ -68,43 +48,24 @@
   const todayItems = $derived(
     ws.events.filter((event) => event.date === ws.today),
   );
+  /** Today ends at tomorrow; planning the rest of the week is Schedule's job. */
   const tomorrow = $derived(addDays(ws.today, 1));
-  /** This week Monday to Sunday, for the week-at-a-glance Gantt. */
-  const weekDays = $derived(
-    Array.from({ length: 7 }, (_, index) => addDays(mondayOf(ws.today), index)),
+  // Semester-wide, so Sunday's tomorrow is next week's Monday.
+  const tomorrowItems = $derived(
+    ws.calendarEvents.filter((event) => event.date === tomorrow),
   );
-  const weekByDay = $derived.by(() => {
-    const map = new Map<string, AgendaEvent[]>();
-    for (const event of ws.events) {
-      if (!weekDays.includes(event.date)) continue;
-      const list = map.get(event.date) ?? [];
-      list.push(event);
-      map.set(event.date, list);
-    }
-    return map;
-  });
-  function openDay(day: string) {
-    ws.schedule.date = day;
-    ws.schedule.view = "day";
+  const tomorrowLoad = $derived(classLoad(tomorrowItems));
+  function planWeek() {
+    ws.schedule.date = ws.today;
+    ws.schedule.view = "timeline";
     void goto("/schedule");
   }
-  /** The next six days that have something on them, for planning ahead. */
-  const aheadDays = $derived.by(() => {
-    const days: { day: string; items: typeof ws.events }[] = [];
-    for (let offset = 1; offset <= 6; offset++) {
-      const day = addDays(ws.today, offset);
-      const items = ws.events.filter((event) => event.date === day);
-      if (items.length) days.push({ day, items });
-    }
-    return days;
-  });
   const nextToday = $derived(
     todayItems.find((event) => eventTimestamp(event) > ws.now),
   );
   const todayLoad = $derived(classLoad(todayItems));
   const classCount = $derived(todayLoad.count);
   const dueCount = $derived(todayLoad.deadlines);
-  const weekLoad = $derived(classLoad([...weekByDay.values()].flat()));
   /** "3 classes (6 h 40 min)": how many, and how long in class. */
   function classesLabel(load: { count: number; minutes: number }) {
     const count = `${load.count} ${load.count === 1 ? "class" : "classes"}`;
@@ -113,10 +74,12 @@
   const todaySummary = $derived(
     `${classesLabel(todayLoad)} · ${dueCount} ${dueCount === 1 ? "deadline" : "deadlines"}`,
   );
-  const weekSummary = $derived(
+  const tomorrowSummary = $derived(
     [
-      `${formatDay(weekDays[0], { day: "numeric", month: "short" })} – ${formatDay(weekDays[6], { day: "numeric", month: "short" })}`,
-      weekLoad.count ? classesLabel(weekLoad) : "",
+      tomorrowLoad.count ? classesLabel(tomorrowLoad) : "",
+      tomorrowLoad.deadlines
+        ? `${tomorrowLoad.deadlines} ${tomorrowLoad.deadlines === 1 ? "deadline" : "deadlines"}`
+        : "",
     ]
       .filter(Boolean)
       .join(" · "),
@@ -161,8 +124,6 @@
     ws.pastDeadlines.filter((event) => event.date >= addDays(ws.today, -14))
       .length,
   );
-  const record = $derived(academicRecord(ws.demo, ws.progress, ws.history));
-  const ipsTrend = $derived(ipsSummary(record.points));
   const greeting = $derived.by(() => {
     const hour = Number(
       new Intl.DateTimeFormat("en-GB", {
@@ -206,16 +167,7 @@
 <div class="today-frame">
   <div class="today">
     <div class="primary">
-      <SyncNotices
-        services={[
-          "classroom",
-          "mia",
-          "progress",
-          "history",
-          "week",
-          "attendance",
-        ]}
-      />
+      <SyncNotices services={["classroom", "mia", "week", "attendance"]} />
 
       <section
         class={["day-panel", lead.event && "course-tone glow"]}
@@ -307,7 +259,6 @@
             {/each}
           </div>
         {:else if todayItems.length}
-          <FreeTime events={todayItems} />
           <Departures
             events={todayItems}
             now={ws.now}
@@ -328,60 +279,42 @@
           </EmptyState>
         {/if}
       </section>
-      {#if weekByDay.size}
-        <section class="block week" aria-labelledby="week-title">
-          <header class="block-head">
-            <h2 id="week-title">This week</h2>
-            <span class="count num">{weekSummary}</span>
-          </header>
-          <Timeline
-            compact
-            days={weekDays}
-            byDay={weekByDay}
-            today={ws.today}
+
+      <section class="block" aria-labelledby="tomorrow-title">
+        <header class="block-head">
+          <h2 id="tomorrow-title">
+            Tomorrow
+            <span class="count"
+              >{formatDay(tomorrow, {
+                weekday: "long",
+                day: "numeric",
+                month: "short",
+              })}</span
+            >
+          </h2>
+          {#if tomorrowItems.length}
+            <span class="count num">{tomorrowSummary}</span>
+          {/if}
+        </header>
+        {#if tomorrowItems.length}
+          <Departures
+            dense
+            events={tomorrowItems}
             now={ws.now}
+            label={`Classes and deadlines on ${formatDay(tomorrow, longDate)}`}
             onselect={(event) => ws.openEvent(event)}
-            onday={openDay}
           />
-        </section>
-      {/if}
+        {:else if !loadingSchedule}
+          <p class="quiet-line">Nothing scheduled tomorrow.</p>
+        {/if}
+        <button type="button" class="plan-week" onclick={planWeek}>
+          Plan the rest of the week in Schedule
+          <Icon name="arrow-right" size={12} />
+        </button>
+      </section>
     </div>
 
-    <section class="ahead block" aria-labelledby="ahead-title">
-      <header class="block-head">
-        <h2 id="ahead-title">Coming up</h2>
-        <a class="more" href="/schedule"
-          >Schedule <Icon name="arrow-right" size={12} /></a
-        >
-      </header>
-      {#if aheadDays.length}
-        <div class="ahead-days">
-          {#each aheadDays as { day, items }, index (day)}
-            <div class="ahead-day enter" style:--i={index}>
-              <h3>
-                {formatDay(day, { weekday: "long" })}
-                <span class="count"
-                  >{day === tomorrow
-                    ? "Tomorrow"
-                    : formatDay(day, { day: "numeric", month: "short" })}</span
-                >
-              </h3>
-              <Departures
-                dense
-                events={items}
-                now={ws.now}
-                label={`Classes and deadlines on ${formatDay(day, longDate)}`}
-                onselect={(event) => ws.openEvent(event)}
-              />
-            </div>
-          {/each}
-        </div>
-      {:else if !loadingSchedule}
-        <p class="quiet-line">Nothing scheduled in the next six days.</p>
-      {/if}
-    </section>
-
-    <aside class="rail" aria-label="Deadlines, attendance and record">
+    <aside class="rail" aria-label="Deadlines, announcements and attendance">
       <section class="block" aria-labelledby="due-title">
         <header class="block-head">
           <h2 id="due-title">Due this week</h2>
@@ -432,67 +365,6 @@
       <Announcements />
 
       <AttendanceWatch />
-
-      <section class="block" aria-labelledby="record-title">
-        <header class="block-head">
-          <h2 id="record-title">Record</h2>
-          <a class="more" href="/record"
-            >Details <Icon name="arrow-right" size={12} /></a
-          >
-        </header>
-        {#if ws.progressLoading}
-          <div class="skeleton-rows" role="status" aria-label="Loading record">
-            <span class="skeleton" style="width: 40%; height: 1.5rem"></span>
-            <span class="skeleton" style="width: 90%; height: 0.5rem"></span>
-          </div>
-        {:else}
-          <dl class="figures">
-            <div>
-              <dt>IPK</dt>
-              <dd class="num">
-                {#if record.ipk != null}<CountUp
-                    value={record.ipk}
-                    decimals={2}
-                  />{:else}—{/if}<span class="of"
-                  >/ {ipkMaximum.toFixed(2)}</span
-                >
-              </dd>
-            </div>
-            <div>
-              <dt>SKS earned</dt>
-              <dd class="num">
-                {#if record.earned != null}<CountUp
-                    value={record.earned}
-                  />{:else}—{/if}<span class="of">/ {creditTarget}</span>
-              </dd>
-            </div>
-          </dl>
-          {#if record.earned != null}
-            {@const thisSemester = ws.demo ? 21 : currentSks(ws.courses)}
-            <Meter
-              value={record.earned}
-              pending={thisSemester}
-              max={creditTarget}
-              label="SKS toward graduation"
-              valueText={`${record.earned} SKS earned and ${thisSemester} this semester, of ${creditTarget}`}
-            />
-          {/if}
-        {/if}
-        {#if record.points.length > 1}
-          <div class="ips">
-            <div class="ips-head">
-              <span class="ips-label">IPS by semester</span>
-              {#if ipsTrend?.change != null && ipsTrend.previous}
-                <GradeChange
-                  change={ipsTrend.change}
-                  from={ipsTrend.previous.term}
-                />
-              {/if}
-            </div>
-            <IpsChart points={record.points} height={92} compact />
-          </div>
-        {/if}
-      </section>
     </aside>
   </div>
 </div>
@@ -500,8 +372,8 @@
 <style>
   /*
     The page follows the width it actually has (sidebar open or collapsed):
-    one column, then board + rail with "Coming up" under the board, then
-    three columns on large screens so nothing sits empty.
+    one column, then the day (board, then tomorrow) beside the rail. Today
+    ends at tomorrow; the week belongs to Schedule.
   */
   .today-frame {
     container-type: inline-size;
@@ -509,17 +381,14 @@
   .today {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "primary" "ahead" "rail";
+    grid-template-areas: "primary" "rail";
     align-items: start;
     gap: var(--space-6) var(--space-8);
-    max-width: 128rem;
+    max-width: 96rem;
     padding: var(--space-5) var(--page-gutter) 0;
   }
   .primary {
     grid-area: primary;
-  }
-  .ahead {
-    grid-area: ahead;
   }
   .primary,
   .rail {
@@ -531,60 +400,42 @@
     grid-area: rail;
     gap: var(--space-5);
   }
-  /* The week's shape only earns its space in the three-column layout. */
-  .week {
-    display: none;
+  .block-head .count {
+    margin-inline-start: var(--space-1-5);
+    font-weight: 400;
   }
-  .ahead-days {
-    display: grid;
-    gap: var(--space-4);
-  }
-  .ahead-day h3 {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-2);
-    margin: 0 0 var(--space-1);
-    padding: 0 var(--space-3);
+  .plan-week {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: none;
+    color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .plan-week:hover {
+    color: var(--fg);
   }
   @container (min-width: 40rem) and (max-width: 61.99rem) {
     .today .rail {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-8);
     }
-    .today .rail .block + .block {
-      padding-top: 0;
-      border-top: 0;
-    }
   }
   @container (min-width: 62rem) {
     .today {
       grid-template-columns: minmax(0, 1fr) 19rem;
-      grid-template-areas: "primary rail" "ahead rail";
+      grid-template-areas: "primary rail";
     }
     .rail {
       position: sticky;
       top: calc(var(--header-height) + var(--space-5));
     }
-  }
-  @container (min-width: 98rem) {
-    .today {
-      grid-template-columns: minmax(0, 1fr) minmax(19rem, 23rem) 20rem;
-      grid-template-areas: "primary ahead rail";
-    }
-    .ahead {
-      padding-inline-start: var(--space-6);
-      border-inline-start: 1px solid var(--line);
-    }
-    .week {
-      display: grid;
-    }
-  }
-  .rail .block + .block {
-    padding-top: var(--space-5);
-    border-top: 1px solid var(--line);
   }
   .sep {
     color: var(--fg-faint);
@@ -740,45 +591,6 @@
   .skeleton-row {
     display: flex;
     gap: var(--space-4);
-  }
-  .figures {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-3);
-    margin: 0;
-  }
-  .figures dt {
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-  }
-  .figures dd {
-    margin: 0;
-    font-size: var(--text-xl);
-    font-weight: 600;
-    letter-spacing: -0.02em;
-  }
-  .of {
-    margin-inline-start: 0.25em;
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-weight: 400;
-    letter-spacing: 0;
-  }
-  .ips {
-    --chart-ring: var(--bg);
-    display: grid;
-    gap: var(--space-1);
-    margin-top: var(--space-2);
-  }
-  .ips-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-  }
-  .ips-label {
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
   }
   @media (max-width: 47.99rem) {
     .today {

@@ -38,7 +38,7 @@
         month: "long",
       })}
     >
-      <h3 class:today={day === today}>
+      <h2 class:today={day === today}>
         <span class="num date">{formatDay(day, { day: "numeric" })}</span>
         <span class="label"
           >{formatDay(day, {
@@ -47,7 +47,7 @@
               class="rel">{` · ${dayLabel(day, today)}`}</span
             >{/if}</span
         >
-      </h3>
+      </h2>
       {#if items.length}
         <Departures
           dense
@@ -81,7 +81,7 @@
   .day + .day {
     border-top: 1px solid var(--line);
   }
-  h3 {
+  h2 {
     display: flex;
     align-items: baseline;
     gap: var(--space-2);
@@ -108,7 +108,7 @@
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
-  .empty h3 {
+  .empty h2 {
     color: var(--fg-muted);
   }
   @media (max-width: 40rem) {
@@ -116,7 +116,7 @@
       grid-template-columns: minmax(0, 1fr);
       padding: var(--space-2);
     }
-    h3 {
+    h2 {
       padding: var(--space-1) var(--space-2) 0;
     }
   }

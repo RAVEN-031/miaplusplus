@@ -45,8 +45,8 @@
                 >{event.submission === "submitted"
                   ? "Submitted"
                   : event.submission === "draft"
-                    ? "Draft only"
-                    : relativeTime(eventTimestamp(event), now)}</span
+                    ? "Draft, not submitted"
+                    : `Due ${relativeTime(eventTimestamp(event), now)}`}</span
               >
             </span>
           </span>

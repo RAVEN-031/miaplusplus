@@ -209,7 +209,7 @@
   }
   .day-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: center;
     gap: var(--space-1-5);
     height: 2.5rem;
@@ -217,10 +217,6 @@
     border-left: 1px solid var(--line);
     background: transparent;
     color: var(--fg);
-  }
-  .single .day-head {
-    justify-content: flex-start;
-    padding-inline: var(--space-3);
   }
   .day-head:not(:disabled):hover {
     background: var(--hover);
@@ -242,7 +238,7 @@
     min-width: 1.5rem;
     height: 1.5rem;
     padding-inline: 0.25rem;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--accent);
     color: var(--accent-on);
   }

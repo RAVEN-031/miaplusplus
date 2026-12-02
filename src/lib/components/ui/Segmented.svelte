@@ -152,7 +152,7 @@
   .tabs .indicator {
     bottom: -1px;
     height: 2px;
-    border-radius: 2px;
+    border-radius: var(--radius-2xs);
     background: var(--fg);
   }
   button {

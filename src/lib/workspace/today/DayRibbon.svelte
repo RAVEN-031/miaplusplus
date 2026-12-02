@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from "$lib/components/ui/Icon.svelte";
   import Tooltip from "$lib/components/ui/Tooltip.svelte";
-  import { lineStyle } from "$lib/components/course/courses.svelte";
+  import { courseLine, lineStyle } from "$lib/components/course/courses.svelte";
   import { formatJakartaTime, minutesOf, type AgendaEvent } from "../data";
   import { courseOf, timeRange } from "../format";
   import { lanes } from "../schedule/schedule";
@@ -41,6 +41,14 @@
   );
   /** Label every other hour when the day runs long. */
   const labelStep = $derived(hours.length > 13 ? 2 : 1);
+  /** The last hour always carries a label, so the stepped label just before
+   *  it gives way instead of colliding with it. */
+  const labelled = (index: number) => {
+    const last = hours.length - 1;
+    return (
+      index === last || (index % labelStep === 0 && last - index >= labelStep)
+    );
+  };
   const x = (minute: number) =>
     ((minute - range.start) / (range.end - range.start)) * 100;
   const classes = $derived(events.filter((event) => event.kind === "class"));
@@ -54,19 +62,24 @@
   const showNow = $derived(
     isToday && nowMinute >= range.start && nowMinute <= range.end,
   );
+  /** Hour labels give way to the now tag by distance on screen, not by
+   *  minutes, so a narrow ribbon hides the ones the tag would cover. */
+  let hoursWidth = $state(0);
+  const coveredByNow = (hour: number) =>
+    showNow && (Math.abs(x(nowMinute) - x(hour * 60)) / 100) * hoursWidth < 32;
   const label = (event: AgendaEvent) =>
     `${event.title}, ${timeRange(event)}${event.location ? `, ${event.location}` : ""}`;
 </script>
 
 <div class="ribbon" role="group" aria-label="Today drawn to scale">
-  <div class="hours" aria-hidden="true">
+  <div class="hours" aria-hidden="true" bind:clientWidth={hoursWidth}>
     {#each hours as hour, index (hour)}
-      {#if index % labelStep === 0 || index === hours.length - 1}
+      {#if labelled(index)}
         <span
           class="hour num"
           class:first={index === 0}
           class:last={index === hours.length - 1}
-          class:covered={showNow && Math.abs(nowMinute - hour * 60) < 50}
+          class:covered={coveredByNow(hour)}
           style:left={`${x(hour * 60)}%`}>{String(hour).padStart(2, "0")}</span
         >
       {/if}
@@ -103,7 +116,7 @@
             aria-label={label(event)}
             onclick={() => onselect(event)}
           >
-            <span>{event.location ?? ""}</span>
+            <span>{courseLine(courseOf(event)).code}</span>
           </button>
         {/snippet}
       </Tooltip>
@@ -211,9 +224,20 @@
   .segment:hover {
     filter: brightness(0.97) saturate(1.2);
   }
+  .segment {
+    container-type: inline-size;
+  }
   .segment span {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* Segments carry the course code; the room stays on the board, in the
+     tooltip and in the label. Too narrow for the code, a segment stays a
+     colour block. */
+  @container (max-width: 1.375rem) {
+    .segment span {
+      display: none;
+    }
   }
   .flag {
     position: absolute;
@@ -244,7 +268,7 @@
     bottom: -0.25rem;
     width: 2px;
     translate: -1px 0;
-    border-radius: 1px;
+    border-radius: var(--radius-2xs);
     background: var(--accent);
     pointer-events: none;
     transition: left 600ms var(--ease-out);
@@ -258,7 +282,7 @@
     border-radius: var(--radius-xs);
     background: var(--accent);
     color: var(--accent-on);
-    font-size: 0.625rem;
+    font-size: var(--text-3xs);
     font-weight: 600;
   }
   @media (forced-colors: active) {

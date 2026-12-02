@@ -98,7 +98,7 @@
   ::-webkit-scrollbar-thumb {
     background: var(--line-strong);
     border: 3px solid transparent;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background-clip: content-box;
   }
   ::-webkit-scrollbar-thumb:hover {

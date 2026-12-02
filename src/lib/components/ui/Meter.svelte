@@ -44,7 +44,7 @@
     position: relative;
     height: 0.375rem;
     overflow: hidden;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--hover);
   }
   span {

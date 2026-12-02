@@ -27,7 +27,7 @@
     border-radius: var(--radius-xs);
     background: var(--surface);
     color: var(--fg-muted);
-    font: 500 0.625rem / 1 var(--font-mono);
+    font: 500 var(--text-3xs) / 1 var(--font-mono);
     text-transform: none;
   }
   .inverse kbd {

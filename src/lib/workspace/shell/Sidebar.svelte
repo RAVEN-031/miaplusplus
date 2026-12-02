@@ -264,7 +264,7 @@
     right: 0.0625rem;
     min-width: 0.875rem;
     padding: 0.0625rem 0.1875rem;
-    font-size: 0.5625rem;
+    font-size: var(--text-3xs);
   }
   .foot {
     display: grid;

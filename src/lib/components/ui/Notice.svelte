@@ -10,8 +10,12 @@
     icon,
     children,
     action,
+    live = false,
   }: {
     tone?: "warning" | "danger" | "neutral";
+    /** Announce a neutral notice too, for one that appears in answer to
+     *  something the person just did (stepping to another week, say). */
+    live?: boolean;
     icon?: IconName;
     children: Snippet;
     action?: Snippet;
@@ -24,7 +28,7 @@
 
 <div
   class={["notice", tone]}
-  role={tone === "neutral" ? undefined : "status"}
+  role={tone === "neutral" && !live ? undefined : "status"}
   transition:slide={{ duration: prefersReducedMotion.current ? 0 : 180 }}
 >
   <Icon

@@ -40,11 +40,11 @@ function deadline(
 }
 
 describe("dueNotices", () => {
-  it("reminds about a class within 15 minutes of its start only", () => {
-    const [notice] = dueNotices([lesson(14)], now, new Set(), prefs);
-    expect(notice.title).toBe("Algorithms starts at 08:14");
+  it("reminds about a class within 30 minutes of its start only", () => {
+    const [notice] = dueNotices([lesson(29)], now, new Set(), prefs);
+    expect(notice.title).toBe("Algorithms starts at 08:29");
     expect(notice.body).toBe("Room IF-101, IF1 class A.");
-    expect(dueNotices([lesson(16)], now, new Set(), prefs)).toEqual([]);
+    expect(dueNotices([lesson(31)], now, new Set(), prefs)).toEqual([]);
     expect(dueNotices([lesson(-5)], now, new Set(), prefs)).toEqual([]);
   });
 
