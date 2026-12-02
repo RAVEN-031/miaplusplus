@@ -1,6 +1,7 @@
 use super::{AuthResult, Connection, Context, decode_cookie, read_body_with_limit};
 use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
 use std::collections::HashSet;
 
 pub(in crate::auth) const SESSION_EXPIRED: &str =
@@ -10,11 +11,9 @@ const PAGE_SIZE: usize = 100;
 const STATS_CONCURRENCY: usize = 6;
 
 #[derive(Serialize)]
-pub struct MiaDashboard {
-    pub(in crate::auth) schedule: Result<Vec<MiaCourse>, String>,
-    pub(in crate::auth) progress: Result<Option<AcademicProgress>, String>,
-    pub(in crate::auth) history: Result<Vec<StudyTerm>, String>,
-    teaching_week: Option<f64>,
+pub struct MiaRecord {
+    transcript: AuthResult<Transcript>,
+    history: AuthResult<Vec<StudyTerm>>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -381,20 +380,19 @@ impl Connection {
 
     /// MIA's active semester id, read once per connection.
     async fn active_semester(&self, context: &Context) -> AuthResult<String> {
-        if let Some(id) = self.memo.lock().unwrap().semester.clone() {
-            return Ok(id);
-        }
-        let semesters = self
-            .mia_data::<Vec<Semester>>("/api/periode-akademik/semester", &[], context)
-            .await?;
-        let id = semesters
-            .into_iter()
-            .find(|term| term.is_aktif)
-            .ok_or("MIA did not identify an active semester.")?
-            .id
-            .query_value();
-        self.memo.lock().unwrap().semester = Some(id.clone());
-        Ok(id)
+        self.semester
+            .get_or_try_init(|| async {
+                let semesters = self
+                    .mia_data::<Vec<Semester>>("/api/periode-akademik/semester", &[], context)
+                    .await?;
+                let semester = semesters
+                    .into_iter()
+                    .find(|term| term.is_aktif)
+                    .ok_or("MIA did not identify an active semester.")?;
+                Ok(semester.id.query_value())
+            })
+            .await
+            .cloned()
     }
 
     pub(in crate::auth) async fn mia_attendance(
@@ -429,10 +427,11 @@ impl Connection {
             None
         };
         let all = if all_stats {
-            let ids: Vec<String> = courses
+            let mut seen = HashSet::new();
+            let ids: Vec<_> = courses
                 .iter()
                 .map(|course| course.id_kelas.query_value())
-                .filter(|id| valid_class_id(id))
+                .filter(|id| valid_class_id(id) && seen.insert(id.clone()))
                 .collect();
             let all = stream::iter(ids)
                 .map(|id| async move {
@@ -487,20 +486,37 @@ impl Connection {
         Ok(meetings)
     }
 
-    pub(in crate::auth) async fn mia_transcript(
-        &self,
-        context: &Context,
-    ) -> AuthResult<Transcript> {
-        let mut transcript: Transcript = self
-            .mia_data("/api/penilaian/transkrip/transkrip-matkul", &[], context)
-            .await?;
-        transcript
-            .transkrip
-            .retain(|course| course.sks.is_some_and(|sks| sks > 0.0));
-        Ok(transcript)
+    pub(in crate::auth) async fn mia_record(&self, context: &Context) -> AuthResult<MiaRecord> {
+        let response = self
+            .mia_data::<Value>("/api/penilaian/transkrip/transkrip-matkul", &[], context)
+            .await;
+        let (transcript, terms) = match response {
+            Ok(data) => transcript_and_terms(data),
+            Err(error) if error == SESSION_EXPIRED => return Err(error),
+            Err(error) => (Err(error), Vec::new()),
+        };
+        let history = if terms.is_empty() {
+            context.check()?;
+            self.mia_plan_history(context).await
+        } else {
+            Ok(terms)
+        };
+        if history
+            .as_ref()
+            .is_err_and(|error| error == SESSION_EXPIRED)
+        {
+            return Err(SESSION_EXPIRED.into());
+        }
+        Ok(MiaRecord {
+            transcript,
+            history,
+        })
     }
 
-    async fn mia_schedule(&self, context: &Context) -> AuthResult<Vec<MiaCourse>> {
+    pub(in crate::auth) async fn mia_schedule(
+        &self,
+        context: &Context,
+    ) -> AuthResult<Vec<MiaCourse>> {
         let semester = self.active_semester(context).await?;
         let mut courses = Vec::new();
         let mut seen = HashSet::new();
@@ -530,25 +546,6 @@ impl Connection {
             }
         }
         Err("MIA returned too many courses. Open MIA to see your full timetable.".into())
-    }
-
-    /// IPS for every graded semester from the transcript's counted grades,
-    /// matching the Transcript panel. Falls back to study plans.
-    async fn mia_study_history(&self, context: &Context) -> AuthResult<Vec<StudyTerm>> {
-        match self
-            .mia_data::<GradeList>("/api/penilaian/transkrip/transkrip-matkul", &[], context)
-            .await
-        {
-            Ok(list) => {
-                let terms = list.semesters();
-                if !terms.is_empty() {
-                    return Ok(terms);
-                }
-            }
-            Err(error) if error == SESSION_EXPIRED => return Err(error),
-            Err(_) => {}
-        }
-        self.mia_plan_history(context).await
     }
 
     /// The older source: study plans, with IPS backfilled from the next
@@ -581,28 +578,49 @@ impl Connection {
                     context,
                 )
                 .await;
-            if let Ok(detail) = detail {
-                terms[index - 1].ips = detail.ips_lalu.filter(|ips| *ips <= 4.0);
+            match detail {
+                Ok(detail) => terms[index - 1].ips = detail.ips_lalu.filter(|ips| *ips <= 4.0),
+                Err(error) if error == SESSION_EXPIRED => return Err(error),
+                Err(_) => {}
             }
         }
         terms.retain(|term| term.status_mhs.as_deref() != Some("C"));
         Ok(terms)
     }
 
-    pub(in crate::auth) async fn mia_dashboard(&self, context: &Context) -> MiaDashboard {
-        let (schedule, progress, history, week) = tokio::join!(
-            self.mia_schedule(context),
-            self.mia_data("/api/frs/mahasiswa/me/informasi-terbaru", &[], context),
-            self.mia_study_history(context),
-            self.mia_data::<PresensiWeek>("/api/presensi/dashboard", &[], context),
-        );
-        MiaDashboard {
-            schedule,
-            progress,
-            history,
-            teaching_week: week.ok().and_then(|data| data.minggu_ke),
-        }
+    pub(in crate::auth) async fn mia_progress(
+        &self,
+        context: &Context,
+    ) -> AuthResult<Option<AcademicProgress>> {
+        self.mia_data("/api/frs/mahasiswa/me/informasi-terbaru", &[], context)
+            .await
     }
+
+    pub(in crate::auth) async fn mia_teaching_week(
+        &self,
+        context: &Context,
+    ) -> AuthResult<Option<f64>> {
+        let week: PresensiWeek = self
+            .mia_data("/api/presensi/dashboard", &[], context)
+            .await?;
+        Ok(week.minggu_ke)
+    }
+}
+
+/// The counted IPS rows can still be useful when other transcript fields are invalid.
+fn transcript_and_terms(data: Value) -> (AuthResult<Transcript>, Vec<StudyTerm>) {
+    let terms = GradeList::deserialize(&data)
+        .map(|grades| grades.semesters())
+        .unwrap_or_default();
+    let transcript = serde_json::from_value::<Transcript>(data)
+        .map(|mut transcript| {
+            transcript
+                .transkrip
+                .retain(|course| course.sks.is_some_and(|sks| sks > 0.0));
+            transcript
+        })
+        .map_err(|_| "MIA returned an unexpected transcript.".into());
+    (transcript, terms)
 }
 
 #[cfg(test)]
@@ -674,25 +692,25 @@ mod tests {
     }
 
     #[test]
-    fn transcript_drops_identity_fields() {
-        let transcript: Transcript = serde_json::from_value(serde_json::json!({
+    fn transcript_payload_supplies_both_views_and_drops_identity_fields() {
+        let (transcript, terms) = transcript_and_terms(serde_json::json!({
             "ipk": 3.76, "sks_lulus": "120", "nama": "Student", "nrp": "5025",
             "tgl_lahir": "2004-01-01T00:00:00Z", "tmpt_lahir": "City",
             "tahap_kuliah": [{"id_tahap_kuliah": 2, "nama": "Sarjana", "ip": 3.54, "total_sks": 48}],
             "transkrip": [
                 {"kode_mk": "IF184101", "nama": "Kalkulus", "nama_en": "Calculus", "sks": 4,
-                 "nilai_huruf": "A", "nilai_angka": 4, "semester": "Gasal 2022/2023",
+                 "nilai_huruf": "A", "nilai_angka": 4, "sxn": 16, "semester": "Gasal 2022/2023",
                  "id_smt": "20221", "id_tahap_kuliah": 2},
                 {"kode_mk": "X", "nama": "Zero", "sks": 0}
             ]
-        }))
-        .unwrap();
-        let out = serde_json::to_value(&transcript).unwrap();
+        }));
+        assert_eq!(terms[0].ips, Some(4.0));
+        let out = serde_json::to_value(transcript.unwrap()).unwrap();
         for key in ["nama", "nrp", "tgl_lahir", "tmpt_lahir"] {
             assert!(out.get(key).is_none(), "{key} must not be kept");
         }
         assert_eq!(out["sks_lulus"], 120.0);
-        assert_eq!(out["transkrip"].as_array().unwrap().len(), 2);
+        assert_eq!(out["transkrip"].as_array().unwrap().len(), 1);
     }
 
     #[test]

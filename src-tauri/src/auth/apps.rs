@@ -162,6 +162,8 @@ pub struct Connection {
     jar: Arc<ScopedJar>,
     origin: Url,
     classroom_key: Option<String>,
+    /// MIA's active semester, shared by the timetable and attendance.
+    semester: tokio::sync::OnceCell<String>,
     /// What this connection has already read, kept in memory only.
     memo: std::sync::Mutex<Memo>,
 }
@@ -169,12 +171,10 @@ pub struct Connection {
 /// Per-connection memory: never written to disk, gone on sign-out.
 #[derive(Default)]
 pub(super) struct Memo {
-    /// MIA's active semester id, which does not change within a session.
-    semester: Option<String>,
     /// Classroom's in-progress courses.
     courses: Option<(std::time::Instant, Vec<(u64, String)>)>,
-    /// Classroom course pages by path.
-    pages: std::collections::HashMap<String, (std::time::Instant, String)>,
+    /// Assignment links and announcement forums from Classroom course pages.
+    pages: std::collections::HashMap<u64, (std::time::Instant, Arc<classroom::CoursePage>)>,
     /// What each assignment page said, by module id.
     statuses: std::collections::HashMap<u64, (std::time::Instant, classroom::PageFacts)>,
 }
@@ -202,6 +202,7 @@ impl Connection {
             jar,
             origin: origin.parse().unwrap(),
             classroom_key: None,
+            semester: tokio::sync::OnceCell::new(),
             memo: Default::default(),
         })
     }

@@ -32,9 +32,12 @@ import {
   type ClassroomSubmissions,
   type ClassroomTimeline,
   type Meeting,
-  type MiaDashboard,
-  type Transcript,
+  type MiaCourse,
+  type MiaProgress,
+  type MiaRecord,
   type SkemProgress,
+  type StudyTerm,
+  type Transcript,
 } from "./data";
 
 /** The five places in the workspace, in navigation order. */
@@ -95,31 +98,80 @@ export class Workspace {
     "classroom_get_timeline",
     "Classroom",
   );
-  academic = new DashboardSource<MiaDashboard>("mia_get_dashboard", "MIA");
+  timetable = new DashboardSource<MiaCourse[]>(
+    "mia_get_schedule",
+    "the timetable",
+  );
+  academicProgress = new DashboardSource<MiaProgress | null>(
+    "mia_get_progress",
+    "academic progress",
+  );
+  week = new DashboardSource<number | null>(
+    "mia_get_teaching_week",
+    "the teaching week",
+  );
+  record = new DashboardSource<MiaRecord>("mia_get_record", "the MIA record", {
+    receive: (data) => {
+      if ("Ok" in data.transcript) this.transcript = data.transcript.Ok;
+      if ("Ok" in data.history) this.history = data.history.Ok;
+    },
+  });
+  history = $state.raw<StudyTerm[]>();
+  transcript = $state.raw<Transcript | null>(null);
   skem = new DashboardSource<SkemProgress>("skem_get_progress", "SKEM");
   attendance = new DashboardSource<Attendance>(
     "mia_get_attendance",
     "Presensi",
+    { receive: (data, previous) => this.#acceptAttendance(data, previous) },
   );
-  attendanceDetails = new SvelteMap<string, AttendanceDetail>();
-  transcript = new DashboardSource<Transcript>(
-    "mia_get_transcript",
-    "MIA transcript",
-  );
+  #attendanceDetails = new SvelteMap<string, AttendanceDetail>();
   classroomSubmissions = new DashboardSource<ClassroomSubmissions>(
     "classroom_get_submissions",
     "Classroom submissions",
+    {
+      partialMessage: (data) =>
+        data.complete
+          ? ""
+          : "Some submission statuses or undated assignments could not be loaded.",
+    },
   );
   classroomFinished = new DashboardSource<ClassroomFinished>(
     "classroom_get_finished",
-    "Classroom",
+    "finished Classroom work",
+    {
+      partialMessage: (data) =>
+        data.complete
+          ? ""
+          : "Some finished work or submission statuses could not be loaded.",
+    },
   );
-  /** Today is showing announcements, so load them in the Classroom chain. */
-  #wantAnnouncements = false;
   announcements = new DashboardSource<ClassroomAnnouncements>(
     "classroom_get_announcements",
     "Classroom announcements",
+    {
+      partialMessage: (data) =>
+        data.complete
+          ? ""
+          : "Announcements from some courses could not be loaded.",
+    },
   );
+  #classroomSources = [
+    this.classroom,
+    this.classroomSubmissions,
+    this.announcements,
+    this.classroomFinished,
+  ];
+  #miaSources = [
+    this.timetable,
+    this.academicProgress,
+    this.week,
+    this.record,
+    this.attendance,
+  ];
+  #sources = [...this.#classroomSources, ...this.#miaSources, this.skem];
+  #classroomRun = $state.raw<Promise<void> | null>(null);
+  #classroomRevision = 0;
+  #wantAnnouncements = false;
 
   mounted = $state(false);
   now = $state(Date.now());
@@ -163,25 +215,37 @@ export class Workspace {
   );
 
   timeline = $derived(this.classroom.data);
-  mia = $derived(this.academic.data);
-  courses = $derived(
-    this.mia && "Ok" in this.mia.schedule ? this.mia.schedule.Ok : null,
+  courses = $derived(this.timetable.data);
+  progress = $derived(this.academicProgress.data);
+  progressLoading = $derived(
+    !this.demo &&
+      this.academicProgress.updatedAt === null &&
+      !this.academicProgress.error &&
+      this.miaState !== "failed",
   );
-  progress = $derived(
-    this.mia && "Ok" in this.mia.progress ? this.mia.progress.Ok : null,
+  transcriptError = $derived(
+    this.record.loading
+      ? ""
+      : this.record.error ||
+          (this.record.data && "Err" in this.record.data.transcript
+            ? this.record.data.transcript.Err
+            : ""),
   );
-  history = $derived(
-    this.mia?.history && "Ok" in this.mia.history
-      ? this.mia.history.Ok
-      : undefined,
+  historyError = $derived(
+    this.record.loading
+      ? ""
+      : this.record.error ||
+          (this.record.data && "Err" in this.record.data.history
+            ? this.record.data.history.Err
+            : ""),
   );
-  scheduleError = $derived(
-    this.mia && "Err" in this.mia.schedule ? this.mia.schedule.Err : "",
+  historyLoading = $derived(
+    !this.demo &&
+      !this.history &&
+      !this.historyError &&
+      this.miaState !== "failed",
   );
-  progressError = $derived(
-    this.mia && "Err" in this.mia.progress ? this.mia.progress.Err : "",
-  );
-  teachingWeek = $derived(this.demo ? 12 : this.mia?.teaching_week);
+  teachingWeek = $derived(this.demo ? 12 : this.week.data);
 
   events = $derived.by(() =>
     this.demo
@@ -224,14 +288,14 @@ export class Workspace {
   classesLoading = $derived(
     !this.demo &&
       !this.courses &&
-      (!this.miaState || this.miaState === "checking" || this.academic.loading),
+      this.miaState !== "failed" &&
+      !this.timetable.error,
   );
   deadlinesLoading = $derived(
     !this.demo &&
       !this.timeline &&
-      (!this.classroomState ||
-        this.classroomState === "checking" ||
-        this.classroom.loading),
+      this.classroomState !== "failed" &&
+      !this.classroom.error,
   );
   /** Classroom's loaded window: the past 14 days and the next 6 weeks. */
   firstDate = $derived(
@@ -249,14 +313,14 @@ export class Workspace {
         : addDays(this.today, 42),
   );
 
+  classroomBusy = $derived(this.#classroomRun !== null);
   refreshing = $derived(
-    this.classroom.loading ||
-      this.academic.loading ||
-      this.skem.loading ||
-      this.attendance.loading,
+    this.classroomBusy ||
+      this.#sources.some((source) => source.loading) ||
+      [...this.#attendanceDetails.values()].some((detail) => detail.loading),
   );
   canRefresh = $derived(
-    !this.demo &&
+    this.signedIn &&
       !this.refreshing &&
       !this.auth.busy &&
       [this.classroomState, this.miaState, this.skemState].includes(
@@ -264,12 +328,8 @@ export class Workspace {
       ),
   );
   updatedAt = $derived(
-    Math.max(
-      0,
-      ...[this.classroom, this.academic, this.skem, this.attendance].map(
-        (source) => source.updatedAt ?? 0,
-      ),
-    ) || null,
+    Math.max(0, ...this.#sources.map((source) => source.updatedAt ?? 0)) ||
+      null,
   );
 
   #appState(name: string) {
@@ -311,24 +371,6 @@ export class Workspace {
     });
 
     $effect(() => {
-      if (this.signedIn && this.classroomState === "connected")
-        untrack(() => void this.loadClassroom());
-    });
-    $effect(() => {
-      if (this.signedIn && this.miaState === "connected")
-        untrack(() => void this.academic.load());
-    });
-    // Once MIA has answered, fetch what the other pages need (memory only).
-    $effect(() => {
-      if (this.signedIn && this.mia) {
-        this.ensureAttendance();
-        this.ensureTranscript();
-      }
-    });
-    $effect(() => {
-      if (this.signedIn && (this.mia || this.academic.error)) this.ensureSkem();
-    });
-    $effect(() => {
       if (!this.signedIn) {
         untrack(() => {
           this.#clearSources();
@@ -337,6 +379,31 @@ export class Workspace {
           if (this.auth.native) this.commandOpen = false;
         });
       }
+    });
+
+    // Start the agenda reads before page effects ask for supporting data.
+    $effect.pre(() => {
+      if (!this.signedIn) return;
+      if (this.classroomState === "connected")
+        untrack(() => void this.loadClassroom());
+      else untrack(() => this.#invalidateClassroom());
+    });
+    $effect.pre(() => {
+      if (!this.signedIn) return;
+      if (this.miaState === "connected")
+        untrack(() => void this.timetable.ensure());
+      else
+        untrack(() => {
+          for (const source of this.#miaSources) source.invalidate();
+          for (const [id, detail] of this.#attendanceDetails) {
+            if (detail.loading)
+              this.#attendanceDetails.set(id, { ...detail, loading: false });
+          }
+        });
+    });
+    $effect.pre(() => {
+      if (this.signedIn && this.skemState !== "connected")
+        untrack(() => this.skem.invalidate());
     });
 
     $effect.pre(() => {
@@ -355,16 +422,19 @@ export class Workspace {
   }
 
   #clearSources() {
-    this.classroom.clear();
-    this.academic.clear();
-    this.skem.clear();
-    this.attendance.clear();
-    this.attendanceDetails.clear();
-    this.announcements.clear();
-    this.classroomSubmissions.clear();
-    this.classroomFinished.clear();
+    this.#classroomRevision++;
+    this.#classroomRun = null;
+    for (const source of this.#sources) source.clear();
+    this.#attendanceDetails.clear();
     this.#wantAnnouncements = false;
-    this.transcript.clear();
+    this.transcript = null;
+    this.history = undefined;
+  }
+
+  #invalidateClassroom() {
+    this.#classroomRevision++;
+    this.#classroomRun = null;
+    for (const source of this.#classroomSources) source.invalidate();
   }
 
   persistSidebar() {
@@ -385,32 +455,34 @@ export class Workspace {
 
   /** Load SKEM the first time the Record page asks for it. */
   ensureSkem() {
-    // Untracked so the caller's effect never retries a failed load in a loop.
-    if (this.signedIn && this.skemState === "connected" && !this.skem.data)
-      untrack(() => void this.skem.load());
+    if (this.signedIn && this.skemState === "connected")
+      untrack(() => void this.skem.ensure());
   }
 
-  /** Load the MIA transcript the first time the Record page asks. */
-  ensureTranscript() {
-    if (this.signedIn && this.miaState === "connected" && !this.transcript.data)
-      untrack(() => void this.transcript.load());
+  ensureAcademicRecord() {
+    if (this.signedIn && this.miaState === "connected")
+      untrack(() => {
+        void this.academicProgress.ensure();
+        void this.record.ensure();
+      });
+  }
+
+  ensureTeachingWeek() {
+    if (this.signedIn && this.miaState === "connected")
+      untrack(() => void this.week.ensure());
   }
 
   /** Every planned meeting of a class, from the bulk Presensi load. */
   meetings(id: string): Meeting[] | null {
     if (this.demo) return sampleMeetings(id, this.today);
-    const item = this.attendance.data?.all?.find(
-      (entry) => String(entry.id_kelas) === id,
-    );
+    const item = this.#attendanceById.get(id);
     return item?.meetings && "Ok" in item.meetings ? item.meetings.Ok : null;
   }
 
   /** Meetings planned for a class this semester, when MIA reports it. */
   plannedMeetings(id: string): number | undefined {
     if (this.demo) return 16;
-    const item = this.attendance.data?.all?.find(
-      (entry) => String(entry.id_kelas) === id,
-    );
+    const item = this.#attendanceById.get(id);
     return item?.planned ?? undefined;
   }
 
@@ -420,17 +492,57 @@ export class Workspace {
    * undated work, then announcements if Today wants them, then finished
    * work from the calendars (slow on a fresh session).
    */
-  async loadClassroom(force = false) {
-    await this.classroom.load();
-    const timeline = this.classroom.data;
-    if (!timeline || !this.signedIn) return;
+  loadClassroom(force = false) {
+    return this.#runClassroom(async (current) => {
+      const timeline = await this.classroom.load({ force });
+      if (!current()) return;
+      if (timeline) await this.#loadSubmissions(timeline);
+      if (!current()) return;
+      const announcements = force || this.#wantAnnouncements;
+      if (announcements) await this.announcements.load();
+      if (!current()) return;
+      if (timeline) await this.#loadFinished(timeline);
+      if (current() && this.#wantAnnouncements && !announcements)
+        await this.announcements.ensure();
+    });
+  }
+
+  retryClassroom(stage: "submissions" | "announcements" | "finished") {
+    const timeline = this.timeline;
+    if (stage !== "announcements" && (!timeline || this.classroom.error))
+      return this.loadClassroom();
+    return this.#runClassroom(async () => {
+      if (stage === "announcements") await this.announcements.load();
+      else if (timeline && stage === "submissions")
+        await this.#loadSubmissions(timeline);
+      else if (timeline) await this.#loadFinished(timeline);
+    });
+  }
+
+  #runClassroom(run: (current: () => boolean) => Promise<void>) {
+    if (!this.signedIn || this.classroomState !== "connected") return;
+    if (this.#classroomRun) return this.#classroomRun;
+    const revision = this.#classroomRevision;
+    const current = () =>
+      revision === this.#classroomRevision &&
+      this.signedIn &&
+      this.classroomState === "connected";
+    const pending = run(current).finally(() => {
+      if (this.#classroomRun === pending) this.#classroomRun = null;
+    });
+    this.#classroomRun = pending;
+    return pending;
+  }
+
+  #loadSubmissions(timeline: ClassroomTimeline) {
     const known = timeline.deadlines
       .filter((item) => item.kind === "assign")
       .map(({ id, url }) => ({ id, url }));
-    await this.classroomSubmissions.load({ known, force });
-    if (this.#wantAnnouncements || this.announcements.data)
-      await this.announcements.load({ force: false });
-    await this.classroomFinished.load({
+    return this.classroomSubmissions.load({ known });
+  }
+
+  #loadFinished(timeline: ClassroomTimeline) {
+    return this.classroomFinished.load({
       known: timeline.deadlines.map((item) => item.id),
     });
   }
@@ -440,47 +552,85 @@ export class Workspace {
     !this.demo &&
       !!this.timeline &&
       !this.classroomSubmissions.data &&
-      !this.classroomSubmissions.error,
+      !this.classroomSubmissions.error &&
+      this.classroomBusy,
+  );
+  classroomDetailsLoading = $derived(
+    this.checkingSubmissions ||
+      (!this.demo &&
+        !!this.timeline &&
+        !this.classroomFinished.data &&
+        !this.classroomFinished.error &&
+        this.classroomBusy),
   );
 
   /** Load course announcements the first time Today shows them. */
   ensureAnnouncements() {
+    if (!this.signedIn) return;
     this.#wantAnnouncements = true;
-    // Inside the Classroom chain they load after submission status; only
-    // start them here once that chain has moved on.
-    if (!this.classroomSubmissions.data && !this.classroomSubmissions.error)
-      return;
     if (
-      this.signedIn &&
       this.classroomState === "connected" &&
-      !this.announcements.data
+      !this.classroomBusy &&
+      this.classroom.requested &&
+      !this.announcements.requested
     )
-      untrack(() => void this.announcements.load());
+      untrack(() => void this.retryClassroom("announcements"));
   }
 
   /** Load the Presensi course list, with every class's totals, the first
    *  time it is needed. */
   ensureAttendance() {
-    if (this.signedIn && this.miaState === "connected" && !this.attendance.data)
-      untrack(() => void this.attendance.load({ allStats: true }));
+    if (this.signedIn && this.miaState === "connected")
+      untrack(() => void this.attendance.ensure({ allStats: true }));
   }
 
-  /** Totals from the bulk load, keyed by class id. */
-  bulkAttendance = $derived(
+  loadAttendance() {
+    return this.attendance.load({ allStats: true });
+  }
+
+  #attendanceById = $derived(
     new Map(
-      (this.attendance.data?.all ?? []).flatMap((item) =>
-        "Ok" in item.stats ? [[String(item.id_kelas), item.stats.Ok]] : [],
-      ),
+      (this.attendance.data?.all ?? []).map((item) => [item.id_kelas, item]),
     ),
+  );
+  incompleteAttendance = $derived(
+    [...this.#attendanceById].some(([id, item]) => {
+      const detail = this.#attendanceDetails.get(id);
+      return "Err" in item.stats && (!detail?.stats || !!detail.error);
+    }),
   );
 
   attendanceDetail(id: string): AttendanceDetail | undefined {
     if (this.demo)
       return { loading: false, error: "", stats: sampleAttendanceStats(id) };
-    const own = this.attendanceDetails.get(id);
-    if (own?.stats || own?.loading || own?.error) return own;
-    const bulk = this.bulkAttendance.get(id);
-    return bulk ? { loading: false, error: "", stats: bulk } : own;
+    const bulk = this.#attendanceById.get(id)?.stats;
+    if (bulk && "Ok" in bulk)
+      return { loading: false, error: "", stats: bulk.Ok };
+    return (
+      this.#attendanceDetails.get(id) ??
+      (bulk ? { loading: false, error: bulk.Err, stats: null } : undefined)
+    );
+  }
+
+  #acceptAttendance(data: Attendance, previous: Attendance | null) {
+    const previousTotals = new Map(
+      previous?.all?.map((item) => [item.id_kelas, item.stats]),
+    );
+    const details = new Map(this.#attendanceDetails);
+    this.#attendanceDetails.clear();
+    for (const item of data.all ?? []) {
+      if ("Ok" in item.stats) continue;
+      const old = previousTotals.get(item.id_kelas);
+      const stats =
+        details.get(item.id_kelas)?.stats ??
+        (old && "Ok" in old ? old.Ok : null);
+      if (stats)
+        this.#attendanceDetails.set(item.id_kelas, {
+          loading: false,
+          error: item.stats.Err,
+          stats,
+        });
+    }
   }
 
   /** Each required course's distance from the attendance minimum. */
@@ -507,27 +657,40 @@ export class Workspace {
   });
 
   async loadAttendanceDetail(id: string, force = false) {
-    if (this.demo || !this.signedIn || this.miaState !== "connected") return;
-    const existing = untrack(() => this.attendanceDetails.get(id));
-    // A finished or failed load waits for an explicit retry or refresh.
-    if (existing?.loading || ((existing?.stats || existing?.error) && !force))
+    if (
+      !this.signedIn ||
+      this.miaState !== "connected" ||
+      this.attendance.loading ||
+      !this.attendance.data
+    )
       return;
-    this.attendanceDetails.set(id, {
+    const bulk = this.#attendanceById.get(id)?.stats;
+    if (bulk && "Ok" in bulk) return;
+    const existing = this.#attendanceDetails.get(id);
+    if (existing?.loading || (existing && !force)) return;
+    const pending = {
       loading: true,
       error: "",
       stats: existing?.stats ?? null,
-    });
+    };
+    this.#attendanceDetails.set(id, pending);
+    const current = () =>
+      this.signedIn &&
+      this.miaState === "connected" &&
+      this.#attendanceDetails.get(id) === pending;
     try {
       const data = await invoke<Attendance>("mia_get_attendance", {
         classId: id,
       });
-      this.attendanceDetails.set(id, {
+      if (!current()) return;
+      this.#attendanceDetails.set(id, {
         loading: false,
         error: "",
         stats: data.stats,
       });
     } catch (error) {
-      this.attendanceDetails.set(id, {
+      if (!current()) return;
+      this.#attendanceDetails.set(id, {
         loading: false,
         error:
           typeof error === "string"
@@ -538,23 +701,23 @@ export class Workspace {
     }
   }
 
-  refresh() {
+  async refresh() {
     if (!this.canRefresh) return;
     this.now = Date.now();
-    if (this.classroomState === "connected") {
-      void this.loadClassroom(true);
-    }
+    const loads: Promise<unknown>[] = [];
+    const classroom = this.loadClassroom(true);
+    if (classroom) loads.push(classroom);
     if (this.miaState === "connected") {
-      void this.academic.load();
-      if (this.transcript.data || this.transcript.error)
-        void this.transcript.load();
-      if (this.attendance.data || this.attendance.error)
-        void this.attendance.load({ allStats: true });
-      for (const id of this.attendanceDetails.keys())
-        void this.loadAttendanceDetail(id, true);
+      loads.push(
+        this.timetable.load(),
+        this.academicProgress.load(),
+        this.week.load(),
+        this.record.load(),
+        this.loadAttendance(),
+      );
     }
-    if (this.skemState === "connected" && (this.skem.data || this.skem.error))
-      void this.skem.load();
+    if (this.skemState === "connected") loads.push(this.skem.load());
+    await Promise.all(loads);
   }
 
   reconnect() {

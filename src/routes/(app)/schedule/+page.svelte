@@ -59,7 +59,10 @@
       (days[days.length - 1] < ws.firstDate || days[0] > ws.lastDate),
   );
   const loading = $derived(
-    !ws.events.length && (ws.classesLoading || ws.deadlinesLoading),
+    !ws.events.length &&
+      (ws.classesLoading ||
+        ws.deadlinesLoading ||
+        (prefs.deadlines && ws.classroomDetailsLoading)),
   );
 
   /**

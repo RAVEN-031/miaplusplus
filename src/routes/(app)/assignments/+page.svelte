@@ -275,6 +275,10 @@
         menu.
       </EmptyState>
     </div>
+  {:else if !total && ws.classroomDetailsLoading}
+    <div class="list" role="status">
+      <p class="foot">Checking Classroom for more deadlines…</p>
+    </div>
   {:else if !total}
     <div class="list">
       {#if words.length}
@@ -400,9 +404,7 @@
             ? "Sample deadlines with sample submission statuses."
             : ws.checkingSubmissions
               ? "Checking submission status in Classroom…"
-              : ws.classroomFinished.data?.complete === false
-                ? "Submission status comes from each assignment page. Classroom's calendar could not be read, so work you already submitted may be missing."
-                : "Submission status comes from each assignment page in Classroom. Quizzes and other activities show no status."}
+              : "Submission status comes from each assignment page in Classroom. Quizzes and other activities show no status."}
         </p>
       </div>
       {#if wide.current && selected}

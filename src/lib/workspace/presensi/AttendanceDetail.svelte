@@ -22,7 +22,8 @@
 
   $effect(() => {
     const target = id;
-    untrack(() => void ws.loadAttendanceDetail(target));
+    if (!ws.attendance.loading)
+      untrack(() => void ws.loadAttendanceDetail(target));
   });
 
   const parts = $derived.by(() => {
@@ -123,24 +124,29 @@
         {/each}
       </dl>
     </div>
-  {:else if detail?.error}
-    <div class="state">
-      <p>{detail.error}</p>
-      <Button
-        size="sm"
-        variant="secondary"
-        icon="arrows-clockwise"
-        onclick={() => ws.loadAttendanceDetail(id, true)}>Try again</Button
-      >
-    </div>
-  {:else if detail?.loading || (!ws.demo && ws.miaState === "connected")}
+  {:else if !detail?.error && !ws.demo && ws.miaState === "connected"}
     <div class="summary" role="status" aria-label="Loading attendance totals">
       <span class="skeleton" style="width: 6rem; height: 1.75rem"></span>
       <span class="skeleton" style="width: 100%; height: 0.5rem"></span>
       <span class="skeleton" style="width: 80%; height: 1rem"></span>
     </div>
-  {:else}
+  {:else if !detail?.error}
     <p class="state">Connect MIA to load attendance totals.</p>
+  {/if}
+  {#if detail?.error}
+    <div class="state">
+      <p>{detail.error}</p>
+      {#if stats}<p>Showing the last successful totals.</p>{/if}
+      {#if ws.miaState === "connected"}
+        <Button
+          size="sm"
+          variant="secondary"
+          icon="arrows-clockwise"
+          disabled={ws.attendance.loading}
+          onclick={() => ws.loadAttendanceDetail(id, true)}>Try again</Button
+        >
+      {/if}
+    </div>
   {/if}
 
   {#if classMeetings?.length}

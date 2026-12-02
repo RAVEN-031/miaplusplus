@@ -20,7 +20,15 @@
   );
   const posts = $derived(data?.posts.slice(0, 5) ?? []);
   const loading = $derived(
-    !ws.demo && !data && (ws.announcements.loading || !ws.classroomState),
+    !ws.demo &&
+      !data &&
+      !ws.announcements.error &&
+      ws.classroomState !== "failed",
+  );
+  const problem = $derived(
+    ws.announcements.error && ws.announcements.updatedAt !== null
+      ? ws.announcements.error + " Showing the last successful announcements."
+      : ws.announcements.error,
   );
 
   function when(postedAt: string | null) {
@@ -42,29 +50,33 @@
         {data.coursesChecked === 1 ? "course" : "courses"}</span
       >{/if}
   </header>
+  {#if problem}
+    <div class="state">
+      <p>{problem}</p>
+      {#if ws.classroomState === "connected"}
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="arrows-clockwise"
+          disabled={ws.classroomBusy}
+          onclick={() => ws.retryClassroom("announcements")}>Try again</Button
+        >
+      {/if}
+    </div>
+  {/if}
   {#if loading}
     <div class="rows" role="status" aria-label="Loading announcements">
       {#each [82, 66, 74] as width (width)}
         <span class="skeleton" style="width: {width}%; height: 0.875rem"></span>
       {/each}
     </div>
-  {:else if ws.announcements.error && !data}
-    <div class="state">
-      <p>Announcements are unavailable.</p>
-      <Button
-        size="sm"
-        variant="ghost"
-        icon="arrows-clockwise"
-        onclick={() => ws.announcements.load()}>Try again</Button
-      >
-    </div>
-  {:else if !posts.length}
+  {:else if !posts.length && !problem}
     <p class="state">
       {ws.classroomState === "connected" || ws.demo
         ? "No announcements in your current courses."
         : "Connect Classroom to see course announcements."}
     </p>
-  {:else}
+  {:else if posts.length}
     <ul>
       {#each posts as post (`${post.course}-${post.id}`)}
         {@const url = post.url || itsApps[2].url}

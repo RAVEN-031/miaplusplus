@@ -78,33 +78,28 @@ impl Connection {
         let home = self.skem_page(self.url("/beranda"), context).await?;
         let (mut progress, application) = parse_home(&home, &self.origin);
         // The home page's status card is filled from this endpoint.
-        if let Some(id) = student_id(&home) {
+        let statistic = student_id(&home).map(|id| {
             let mut url = self.url("/skem/mahasiswa/skem-statistic");
             url.query_pairs_mut().append_pair("id_mhs", &id);
-            match self.skem_page(url, context).await {
-                Ok(body) => apply_statistic(&mut progress, &body),
-                Err(error) if error == SESSION_EXPIRED => return Err(error),
-                Err(_) => {}
-            }
+            url
+        });
+        progress.application_url = application.as_ref().map(ToString::to_string);
+        let (statistic, application) = tokio::try_join!(
+            self.skem_optional_page(statistic, context),
+            self.skem_optional_page(application, context),
+        )?;
+        if let Some(body) = statistic {
+            apply_statistic(&mut progress, &body);
         }
-        if let Some(url) = application {
-            progress.application_url = Some(url.to_string());
-            let reply = self.skem_page(url, context).await;
-            match reply {
-                Ok(body) => {
-                    let document = Html::parse_document(&body);
-                    let detail = parse_progress(&document);
-                    progress.credits = detail.credits.or(progress.credits);
-                    progress.target = detail.target.or(progress.target);
-                    progress.ipk = detail.ipk.or(progress.ipk);
-                    progress.complete = detail.complete.or(progress.complete);
-                    progress.current_semester =
-                        detail.current_semester.or(progress.current_semester);
-                    progress.semesters = parse_semesters(&document);
-                }
-                Err(error) if error == SESSION_EXPIRED => return Err(error),
-                Err(_) => {}
-            }
+        if let Some(body) = application {
+            let document = Html::parse_document(&body);
+            let detail = parse_progress(&document);
+            progress.credits = detail.credits.or(progress.credits);
+            progress.target = detail.target.or(progress.target);
+            progress.ipk = detail.ipk.or(progress.ipk);
+            progress.complete = detail.complete.or(progress.complete);
+            progress.current_semester = detail.current_semester.or(progress.current_semester);
+            progress.semesters = parse_semesters(&document);
         }
         if progress.credits.is_none()
             && progress.ipk.is_none()
@@ -116,6 +111,21 @@ impl Connection {
             return Err("SKEM figures are unavailable here. View them in Kemahasiswaan.".into());
         }
         Ok(progress)
+    }
+
+    async fn skem_optional_page(
+        &self,
+        url: Option<Url>,
+        context: &Context,
+    ) -> AuthResult<Option<String>> {
+        let Some(url) = url else {
+            return Ok(None);
+        };
+        match self.skem_page(url, context).await {
+            Ok(body) => Ok(Some(body)),
+            Err(error) if error == SESSION_EXPIRED => Err(error),
+            Err(_) => Ok(None),
+        }
     }
 
     async fn skem_page(&self, url: Url, context: &Context) -> AuthResult<String> {
