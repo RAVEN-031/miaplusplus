@@ -271,6 +271,8 @@ pub(super) struct Memo {
     pages: std::collections::HashMap<u64, (std::time::Instant, Arc<classroom::CoursePage>)>,
     /// What each assignment page said, by module id.
     statuses: std::collections::HashMap<u64, (std::time::Instant, classroom::PageFacts)>,
+    /// Announcement forum pages as last read, by forum link.
+    forums: std::collections::HashMap<String, classroom::ForumCopy>,
 }
 
 /// Whether something stored at `at` is still younger than `ttl` at `now`.
