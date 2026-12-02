@@ -1,282 +1,394 @@
-﻿<script lang="ts">
+<script lang="ts">
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import { AuthSession } from "$lib/auth.svelte";
-  import { ArrowRight, MapPin } from "@lucide/svelte";
-  import Brand from "$lib/ui/Brand.svelte";
-  import { Button } from "$lib/ui";
+  import AppearanceMenu from "$lib/components/AppearanceMenu.svelte";
+  import Brand from "$lib/components/Brand.svelte";
+  import { registerCourses } from "$lib/components/course/courses.svelte";
+  import Button from "$lib/components/ui/Button.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
+  import Spinner from "$lib/components/ui/Spinner.svelte";
+  import {
+    createSampleEvents,
+    eventTimestamp,
+    formatDay,
+    jakartaToday,
+  } from "$lib/workspace/data";
+  import { courseOf, longDate } from "$lib/workspace/format";
+  import DayRibbon from "$lib/workspace/today/DayRibbon.svelte";
+  import Departures from "$lib/workspace/today/Departures.svelte";
 
   const auth = new AuthSession();
   let navigationError = $state("");
-  onMount(() => auth.mount());
+  let now = $state(Date.now());
+
+  onMount(() => {
+    const stop = auth.mount();
+    const timer = setInterval(() => (now = Date.now()), 30_000);
+    return () => {
+      stop();
+      clearInterval(timer);
+    };
+  });
+
+  const today = $derived(jakartaToday(new Date(now)));
+  const sample = $derived(createSampleEvents(today));
+  const sampleToday = $derived.by(() => {
+    const items = sample.filter((event) => event.date === today);
+    // Weekends have no sample classes; show the next weekday instead.
+    if (items.some((event) => event.kind === "class")) return items;
+    const next = sample.find(
+      (event) => event.kind === "class" && event.date > today,
+    );
+    return next ? sample.filter((event) => event.date === next.date) : items;
+  });
+  const previewDay = $derived(sampleToday[0]?.date ?? today);
+  const next = $derived(
+    sampleToday.find((event) => eventTimestamp(event) > now),
+  );
+  $effect.pre(() => registerCourses(sample.map(courseOf)));
 
   async function openDashboard() {
     navigationError = "";
     try {
       await goto("/dashboard", { replaceState: true });
     } catch {
-      navigationError = "Could not open your dashboard. Please try again.";
+      navigationError = "Could not open your workspace. Try again.";
     }
   }
 
   $effect(() => {
     if (auth.status.state === "signed_in") void openDashboard();
   });
+
+  const status = $derived(
+    navigationError ||
+      auth.message ||
+      auth.status.message ||
+      (auth.status.state === "checking"
+        ? "Checking for a saved sign-in…"
+        : auth.status.state === "signing_in"
+          ? "Finish signing in in the myITS window."
+          : ""),
+  );
+  const failed = $derived(auth.status.state === "error" || !!navigationError);
+  const sources = [
+    {
+      icon: "calendar-dots",
+      name: "MIA",
+      text: "Timetable, rooms, IPK and SKS",
+    },
+    { icon: "clipboard-text", name: "Classroom", text: "Assignment deadlines" },
+    {
+      icon: "graduation-cap",
+      name: "Kemahasiswaan",
+      text: "SKEM credits and applications",
+    },
+  ] as const;
 </script>
 
 <svelte:head>
   <title>Sign in · MIA++</title>
-  <meta name="description" content="Sign in to MIA++ with your ITS account." />
+  <meta
+    name="description"
+    content="Sign in to MIA++ with your myITS account."
+  />
 </svelte:head>
 
-<main class="entry">
-  <div class="entry-body">
-    <header><Brand /></header>
-    <section aria-labelledby="login-heading">
-      <h1 id="login-heading">Your study desk<span>.</span></h1>
-      <p class="description">
-        Your class timetable, Classroom deadlines and academic progress at ITS,
-        together in one place.
+<div class="login">
+  <main class="access">
+    <header class="bar">
+      <Brand />
+      <AppearanceMenu />
+    </header>
+
+    <div class="copy">
+      <h1 class="enter" style:--i={0}>
+        Your classes, deadlines and record in one place.
+      </h1>
+      <p class="lede enter" style:--i={1}>
+        Sign in once with myITS. MIA++ brings together what MIA, Classroom and
+        Kemahasiswaan each show on their own.
       </p>
-      <div class="actions">
+
+      <div class="actions enter" style:--i={2}>
         {#if auth.status.state === "signed_in"}
-          <Button size="lg" onclick={openDashboard}
-            >Open dashboard <ArrowRight aria-hidden="true" /></Button
+          <Button
+            size="lg"
+            variant="primary"
+            iconRight="arrow-right"
+            onclick={openDashboard}>Open your workspace</Button
           >
         {:else if !auth.native && auth.status.state === "signed_out"}
-          <Button size="lg" href="/dashboard"
-            >View sample dashboard <ArrowRight aria-hidden="true" /></Button
+          <Button
+            size="lg"
+            variant="primary"
+            href="/dashboard"
+            iconRight="arrow-right">Explore the sample workspace</Button
           >
           <p class="hint">
-            Sign in with myITS in the desktop app to see your own schedule.
+            Signing in works in the desktop app. In a browser you can look
+            around with sample data.
           </p>
         {:else}
           <Button
             size="lg"
-            disabled={auth.busy}
+            variant="primary"
             loading={auth.busy}
+            disabled={auth.busy}
             onclick={() => auth.action("auth_start_login")}
           >
-            Sign in with myITS {#if !auth.busy}<ArrowRight
-                aria-hidden="true"
-              />{/if}
+            {auth.status.state === "signing_in"
+              ? "Waiting for myITS…"
+              : auth.status.state === "checking"
+                ? "Checking sign-in…"
+                : "Sign in with myITS"}
           </Button>
-        {/if}
-        {#if auth.status.state === "error" && auth.native}
-          <Button
-            variant="ghost"
-            onclick={() => auth.action("auth_forget_session")}
-            >Reset saved sign-in</Button
-          >
-        {:else if auth.status.state === "signing_in"}
-          <Button
-            variant="ghost"
-            onclick={() => auth.action("auth_cancel_login")}
-            >Cancel sign-in</Button
-          >
+          {#if auth.status.state === "signing_in"}
+            <Button
+              size="lg"
+              variant="ghost"
+              onclick={() => auth.action("auth_cancel_login")}>Cancel</Button
+            >
+          {:else if auth.status.state === "error" && auth.native}
+            <Button
+              size="lg"
+              variant="ghost"
+              onclick={() => auth.action("auth_forget_session")}
+              >Clear saved sign-in</Button
+            >
+          {/if}
         {/if}
       </div>
-      <p
-        class="status"
-        class:error={auth.status.state === "error" || !!navigationError}
-        role="status"
+
+      {#if status}
+        <p class="status" class:failed role={failed ? "alert" : "status"}>
+          {#if failed}<Icon
+              name="warning-circle"
+              weight="fill"
+              size={16}
+            />{:else}<Spinner size={14} />{/if}
+          {status}
+        </p>
+      {/if}
+
+      <ul
+        class="sources enter"
+        style:--i={3}
+        aria-label="Where your data comes from"
       >
-        {navigationError ||
-          auth.message ||
-          auth.status.message ||
-          (auth.status.state === "checking"
-            ? "Checking your saved session…"
-            : auth.status.state === "signing_in"
-              ? "Continue in the ITS sign-in window."
-              : "")}
+        {#each sources as source (source.name)}
+          <li>
+            <Icon name={source.icon} size={16} />
+            <span><strong>{source.name}</strong> {source.text}</span>
+          </li>
+        {/each}
+      </ul>
+    </div>
+
+    <footer class="foot">
+      <p>
+        An independent student project, not affiliated with ITS. Sign-in uses
+        the official myITS window, and the session stays in your system
+        keychain.
       </p>
-    </section>
-    <footer>Independent student project</footer>
-  </div>
-  <figure>
-    <picture>
-      <source
-        media="(prefers-color-scheme: dark)"
-        srcset="/its-library-evening.webp"
-      />
-      <img
-        src="/its-library.webp"
-        alt="The ITS central library in Surabaya"
-        width="1023"
-        height="614"
-      />
-    </picture>
-    <figcaption>
-      <span><MapPin size={14} aria-hidden="true" /> Sukolilo, Surabaya</span>
-      <strong>ITS Library</strong>
-      <a href="/its-library-credit.txt" target="_blank" rel="noreferrer"
-        >Photo credit</a
-      >
-    </figcaption>
-  </figure>
-</main>
+    </footer>
+  </main>
+
+  <aside class="preview" aria-labelledby="preview-title">
+    <div class="frame enter" style:--i={2}>
+      <header class="frame-head">
+        <div>
+          <h2 id="preview-title">
+            {previewDay === today
+              ? "Today"
+              : formatDay(previewDay, { weekday: "long" })}
+          </h2>
+          <p>{formatDay(previewDay, longDate)}</p>
+        </div>
+        <span class="sample">Sample data</span>
+      </header>
+      <div class="frame-body" inert>
+        <div class="frame-ribbon">
+          <DayRibbon
+            events={sampleToday}
+            {now}
+            isToday={previewDay === today}
+            onselect={() => {}}
+          />
+        </div>
+        <Departures
+          events={sampleToday}
+          now={previewDay === today
+            ? now
+            : Date.parse(`${previewDay}T06:00:00+07:00`)}
+          next={previewDay === today ? next : sampleToday[0]}
+          label="Sample schedule"
+          onselect={() => {}}
+        />
+      </div>
+    </div>
+  </aside>
+</div>
 
 <style>
-  .entry {
+  .login {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: clamp(1.5rem, 4vw, 4rem);
-    max-width: 100rem;
-    margin: auto;
-    padding: clamp(1rem, 2.1vw, 2rem);
+    grid-template-columns: minmax(22rem, 34rem) minmax(0, 1fr);
     min-height: 100dvh;
   }
-  .entry-body {
-    display: grid;
-    grid-template-rows: auto 1fr auto;
-    padding: clamp(0.75rem, 3vw, 3rem);
-    min-width: 0;
+  .access {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    padding: var(--space-5) var(--space-10) var(--space-6);
   }
-  section {
-    align-self: center;
-    max-width: 32rem;
-    margin-block: 3rem;
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .copy {
+    display: grid;
+    align-content: center;
+    gap: var(--space-5);
+    flex: 1;
+    max-width: 28rem;
   }
   h1 {
-    font: 400 clamp(3.65rem, 6.5vw, 6.7rem)/1.04 var(--display);
-    letter-spacing: -0.035em;
-    text-wrap: balance;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-2xl);
+    font-weight: 400;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
   }
-  h1 span {
-    color: var(--primary);
-  }
-  .description {
-    max-width: 31ch;
-    margin: 1.15rem 0 1.8rem;
-    color: var(--muted-foreground);
-    font-size: clamp(0.95rem, 1.3vw, 1.15rem);
-    line-height: 1.6;
+  .lede {
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: var(--text-md);
+    line-height: 1.55;
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.85rem;
-  }
-  .actions :global(.mia-button) {
-    justify-content: space-between;
-    gap: 1.75rem;
-  }
-  .hint,
-  .status,
-  footer {
-    font-size: 0.8rem;
-    color: var(--muted-foreground);
+    gap: var(--space-2);
   }
   .hint {
-    max-width: 35ch;
     flex-basis: 100%;
-  }
-  .status:not(:empty) {
-    margin-top: 1rem;
-    padding-left: 0.7rem;
-    border-left: 2px solid var(--primary);
-  }
-  .error {
-    color: var(--destructive);
-  }
-  footer {
-    border-top: 1px solid var(--border);
-    padding-top: 1rem;
-  }
-  figure {
     margin: 0;
-    position: relative;
-    isolation: isolate;
-    min-width: 0;
-    overflow: hidden;
-    border-radius: var(--radius-panel);
-    background: var(--pine);
-    color: var(--on-pine);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
   }
-  figure img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: 52% 50%;
-    filter: saturate(0.78);
-  }
-  figure::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      0deg,
-      rgba(8, 31, 23, 0.96) 0%,
-      rgba(8, 31, 23, 0.78) 17%,
-      transparent 48%
-    );
-    pointer-events: none;
-  }
-  figcaption {
-    position: absolute;
-    inset: auto clamp(1.25rem, 3vw, 3.5rem) clamp(1.25rem, 3vw, 3.5rem);
-    z-index: 1;
-    display: grid;
-    gap: 0.4rem;
-    color: #fff;
-  }
-  figcaption span {
+  .status {
     display: flex;
-    gap: 0.3rem;
     align-items: center;
-    font-size: 0.8rem;
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    color: var(--fg);
+    font-size: var(--text-sm);
   }
-  figcaption strong {
-    font: 400 clamp(2.1rem, 4.5vw, 5rem)/1.15 var(--display);
-    letter-spacing: -0.04em;
+  .status.failed {
+    background: var(--danger-soft);
   }
-  figcaption a {
-    justify-self: start;
-    color: inherit;
-    font-size: 0.75rem;
-    text-underline-offset: 3px;
-    text-decoration: underline;
+  .status.failed :global(.icon) {
+    color: var(--danger);
   }
-  @media (max-width: 42.99rem) {
-    .entry {
+  .sources {
+    display: grid;
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
+    padding: var(--space-4) 0 0;
+    border-top: 1px solid var(--line);
+    list-style: none;
+  }
+  .sources li {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2-5, 0.625rem);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  .sources li :global(.icon) {
+    margin-top: 0.125rem;
+    color: var(--fg);
+  }
+  .sources strong {
+    color: var(--fg);
+    font-weight: 500;
+  }
+  .foot p {
+    max-width: 30rem;
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    line-height: 1.6;
+  }
+  .preview {
+    display: grid;
+    place-items: center;
+    padding: var(--space-10);
+    border-left: 1px solid var(--line);
+    background: var(--bg-sidebar);
+  }
+  .frame {
+    width: min(100%, 44rem);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .frame-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5) var(--space-3);
+  }
+  .frame-head h2 {
+    margin: 0;
+    font-size: var(--text-md);
+  }
+  .frame-head p {
+    margin: var(--space-0-5) 0 0;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  .sample {
+    padding: 0.1875rem 0.4375rem;
+    border-radius: var(--radius-xs);
+    background: var(--hover);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+  .frame-ribbon {
+    padding: var(--space-1) var(--space-2) var(--space-5);
+    border-bottom: 1px solid var(--line);
+  }
+  .frame :global(.board) {
+    padding: var(--space-2) var(--space-2) var(--space-2);
+  }
+  @media (max-width: 63.99rem) {
+    .login {
       grid-template-columns: minmax(0, 1fr);
-      min-height: 100dvh;
-      grid-template-rows: auto 1fr;
-      gap: 0.75rem;
-      padding: 1rem;
     }
-    .entry-body {
-      padding: 0.45rem 0.25rem 0.6rem;
+    .access {
+      min-height: auto;
+      padding: var(--space-4) var(--space-5) var(--space-6);
+      gap: var(--space-6);
     }
-    section {
-      margin: 2.35rem 0 1.75rem;
+    .copy {
+      max-width: 34rem;
     }
-    h1 {
-      font-size: clamp(3.2rem, 11vw, 4.5rem);
-    }
-    .description {
-      margin: 0.8rem 0 1.2rem;
-    }
-    figure {
-      min-height: 13rem;
-    }
-    figure img {
-      object-position: 50% 52%;
-    }
-  }
-  @media (prefers-color-scheme: dark) {
-    figure img {
-      object-position: 60% 50%;
-    }
-  }
-  @media (forced-colors: active) {
-    figure figcaption {
-      background: Canvas;
-      color: CanvasText;
-      padding: 0.5rem;
+    .preview {
+      padding: var(--space-5);
+      border-left: 0;
+      border-top: 1px solid var(--line);
     }
   }
 </style>

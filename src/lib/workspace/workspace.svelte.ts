@@ -1,0 +1,437 @@
+import { getContext, setContext, untrack } from "svelte";
+import { SvelteMap } from "svelte/reactivity";
+import { goto } from "$app/navigation";
+import { invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { toast } from "svelte-sonner";
+import { AuthSession } from "$lib/auth.svelte";
+import { registerCourses } from "$lib/components/course/courses.svelte";
+import { DashboardSource } from "./source.svelte";
+import { courseOf, endTimestamp } from "./format";
+import {
+  addDays,
+  assignmentEvents,
+  classEvents,
+  createSampleEvents,
+  eventTimestamp,
+  jakartaToday,
+  sampleAttendance,
+  sampleAttendanceStats,
+  type AgendaEvent,
+  type Attendance,
+  type AttendanceStats,
+  type ClassroomTimeline,
+  type MiaDashboard,
+  type SkemProgress,
+} from "./data";
+
+/** The five places in the workspace, in navigation order. */
+export const sections = [
+  {
+    id: "today",
+    href: "/dashboard",
+    label: "Today",
+    icon: "sun-horizon",
+    key: "T",
+    description: "What's next and what's due",
+  },
+  {
+    id: "schedule",
+    href: "/schedule",
+    label: "Schedule",
+    icon: "calendar-dots",
+    key: "S",
+    description: "Classes and deadlines by week",
+  },
+  {
+    id: "assignments",
+    href: "/assignments",
+    label: "Assignments",
+    icon: "clipboard-text",
+    key: "A",
+    description: "Classroom deadlines",
+  },
+  {
+    id: "presensi",
+    href: "/presensi",
+    label: "Presensi",
+    icon: "user-check",
+    key: "P",
+    description: "Attendance by course",
+  },
+  {
+    id: "record",
+    href: "/record",
+    label: "Record",
+    icon: "graduation-cap",
+    key: "R",
+    description: "IPK, SKS and SKEM",
+  },
+] as const;
+
+export type SectionId = (typeof sections)[number]["id"];
+export type ScheduleView = "timeline" | "week" | "day" | "month" | "agenda";
+type AttendanceDetail = {
+  loading: boolean;
+  error: string;
+  stats: AttendanceStats | null;
+};
+
+export class Workspace {
+  auth = new AuthSession();
+  classroom = new DashboardSource<ClassroomTimeline>(
+    "classroom_get_timeline",
+    "Classroom",
+  );
+  academic = new DashboardSource<MiaDashboard>("mia_get_dashboard", "MIA");
+  skem = new DashboardSource<SkemProgress>("skem_get_progress", "SKEM");
+  attendance = new DashboardSource<Attendance>(
+    "mia_get_attendance",
+    "Presensi",
+  );
+  attendanceDetails = new SvelteMap<string, AttendanceDetail>();
+
+  mounted = $state(false);
+  now = $state(Date.now());
+
+  /* Overlays and chrome. */
+  selected = $state<AgendaEvent | null>(null);
+  sheetOpen = $state(false);
+  commandOpen = $state(false);
+  shortcutsOpen = $state(false);
+  logoutOpen = $state(false);
+  sidebarCollapsed = $state(false);
+  /** Tablet widths always show the icon rail. */
+  railOnly = $state(false);
+  /** True between "G" and the key that completes a go-to shortcut. */
+  keyLeader = $state(false);
+
+  /* Schedule context survives moving between pages. */
+  schedule = $state<{
+    view: ScheduleView;
+    date?: string;
+    classes: boolean;
+    deadlines: boolean;
+  }>({ view: "timeline", classes: true, deadlines: true });
+
+  demo = $derived(this.mounted && !this.auth.native);
+  ready = $derived(
+    this.demo ||
+      this.auth.status.state === "signed_in" ||
+      this.auth.status.state === "signing_out",
+  );
+  today = $derived(jakartaToday(new Date(this.now)));
+
+  classroomState = $derived(this.#appState("classroom"));
+  miaState = $derived(this.#appState("mia"));
+  skemState = $derived(this.#appState("kemahasiswaan"));
+  connecting = $derived(
+    this.auth.status.apps.some((app) => app.state === "checking"),
+  );
+  failedApps = $derived(
+    this.auth.status.apps.filter((app) => app.state === "failed"),
+  );
+
+  timeline = $derived(this.classroom.data);
+  mia = $derived(this.academic.data);
+  courses = $derived(
+    this.mia && "Ok" in this.mia.schedule ? this.mia.schedule.Ok : null,
+  );
+  progress = $derived(
+    this.mia && "Ok" in this.mia.progress ? this.mia.progress.Ok : null,
+  );
+  history = $derived(
+    this.mia?.history && "Ok" in this.mia.history
+      ? this.mia.history.Ok
+      : undefined,
+  );
+  scheduleError = $derived(
+    this.mia && "Err" in this.mia.schedule ? this.mia.schedule.Err : "",
+  );
+  progressError = $derived(
+    this.mia && "Err" in this.mia.progress ? this.mia.progress.Err : "",
+  );
+  teachingWeek = $derived(this.demo ? 12 : this.mia?.teaching_week);
+
+  events = $derived.by(() =>
+    this.demo
+      ? createSampleEvents(this.today)
+      : [
+          ...(this.timeline ? assignmentEvents(this.timeline) : []),
+          ...(this.courses ? classEvents(this.courses, this.today) : []),
+        ].sort((a, b) => eventTimestamp(a) - eventTimestamp(b)),
+  );
+  classes = $derived(this.events.filter((event) => event.kind === "class"));
+  deadlines = $derived(
+    this.events.filter((event) => event.kind === "deadline"),
+  );
+  currentClass = $derived(
+    this.classes.find(
+      (event) =>
+        eventTimestamp(event) <= this.now && endTimestamp(event) > this.now,
+    ),
+  );
+  nextClass = $derived(
+    this.classes.find((event) => eventTimestamp(event) > this.now),
+  );
+  upcomingDeadlines = $derived(
+    this.deadlines.filter((event) => eventTimestamp(event) >= this.now),
+  );
+  pastDeadlines = $derived(
+    this.deadlines
+      .filter((event) => eventTimestamp(event) < this.now)
+      .reverse(),
+  );
+
+  classesReady = $derived(this.demo || !!this.courses);
+  deadlinesReady = $derived(this.demo || !!this.timeline);
+  classesLoading = $derived(
+    !this.demo &&
+      !this.courses &&
+      (!this.miaState || this.miaState === "checking" || this.academic.loading),
+  );
+  deadlinesLoading = $derived(
+    !this.demo &&
+      !this.timeline &&
+      (!this.classroomState ||
+        this.classroomState === "checking" ||
+        this.classroom.loading),
+  );
+  /** Classroom's loaded window: the past 14 days and the next 6 weeks. */
+  firstDate = $derived(
+    this.timeline
+      ? jakartaToday(new Date(this.timeline.from * 1000))
+      : this.demo
+        ? undefined
+        : addDays(this.today, -14),
+  );
+  lastDate = $derived(
+    this.timeline
+      ? jakartaToday(new Date(this.timeline.through * 1000))
+      : this.demo
+        ? undefined
+        : addDays(this.today, 42),
+  );
+
+  refreshing = $derived(
+    this.classroom.loading ||
+      this.academic.loading ||
+      this.skem.loading ||
+      this.attendance.loading,
+  );
+  canRefresh = $derived(
+    !this.demo &&
+      !this.refreshing &&
+      !this.auth.busy &&
+      [this.classroomState, this.miaState, this.skemState].includes(
+        "connected",
+      ),
+  );
+  updatedAt = $derived(
+    Math.max(
+      0,
+      ...[this.classroom, this.academic, this.skem, this.attendance].map(
+        (source) => source.updatedAt ?? 0,
+      ),
+    ) || null,
+  );
+
+  #appState(name: string) {
+    return this.auth.status.apps.find((app) => app.app === name)?.state;
+  }
+
+  /** Wire loading, redirects and the clock. Call during component init. */
+  start() {
+    // Untracked: this setup must run once per workspace, never re-run.
+    $effect(() =>
+      untrack(() => {
+        const stop = this.auth.mount();
+        this.mounted = true;
+        // Phones open the schedule as a list; wider screens as the timeline.
+        if (matchMedia("(max-width: 47.99rem)").matches)
+          this.schedule.view = "agenda";
+        try {
+          this.sidebarCollapsed =
+            localStorage.getItem("mia-sidebar") === "collapsed";
+        } catch {
+          // Keep the default layout.
+        }
+        const timer = setInterval(() => (this.now = Date.now()), 30_000);
+        return () => {
+          this.#clearSources();
+          stop();
+          clearInterval(timer);
+        };
+      }),
+    );
+
+    $effect(() => {
+      if (
+        this.auth.native &&
+        (this.auth.status.state === "signed_out" ||
+          this.auth.status.state === "error")
+      )
+        void goto("/login", { replaceState: true });
+    });
+
+    $effect(() => {
+      if (this.signedIn && this.classroomState === "connected")
+        untrack(() => void this.classroom.load());
+    });
+    $effect(() => {
+      if (this.signedIn && this.miaState === "connected")
+        untrack(() => void this.academic.load());
+    });
+    $effect(() => {
+      if (!this.signedIn) {
+        untrack(() => {
+          this.#clearSources();
+          this.sheetOpen = false;
+          this.selected = null;
+          if (this.auth.native) this.commandOpen = false;
+        });
+      }
+    });
+
+    $effect.pre(() => {
+      registerCourses([
+        ...this.events.map(courseOf),
+        ...(this.demo
+          ? sampleAttendance
+          : (this.attendance.data?.courses ?? [])
+        ).map((course) => course.nama_mk),
+      ]);
+    });
+  }
+
+  get signedIn() {
+    return this.auth.status.state === "signed_in";
+  }
+
+  #clearSources() {
+    this.classroom.clear();
+    this.academic.clear();
+    this.skem.clear();
+    this.attendance.clear();
+    this.attendanceDetails.clear();
+  }
+
+  persistSidebar() {
+    try {
+      localStorage.setItem(
+        "mia-sidebar",
+        this.sidebarCollapsed ? "collapsed" : "expanded",
+      );
+    } catch {
+      // Not persisted; the choice still applies now.
+    }
+  }
+
+  toggleSidebar() {
+    this.sidebarCollapsed = !this.sidebarCollapsed;
+    this.persistSidebar();
+  }
+
+  /** Load SKEM the first time the Record page asks for it. */
+  ensureSkem() {
+    // Untracked so the caller's effect never retries a failed load in a loop.
+    if (this.signedIn && this.skemState === "connected" && !this.skem.data)
+      untrack(() => void this.skem.load());
+  }
+
+  /** Load the Presensi course list the first time it is needed. */
+  ensureAttendance() {
+    if (this.signedIn && this.miaState === "connected" && !this.attendance.data)
+      untrack(() => void this.attendance.load());
+  }
+
+  attendanceDetail(id: string): AttendanceDetail | undefined {
+    if (this.demo)
+      return { loading: false, error: "", stats: sampleAttendanceStats(id) };
+    return this.attendanceDetails.get(id);
+  }
+
+  async loadAttendanceDetail(id: string, force = false) {
+    if (this.demo || !this.signedIn || this.miaState !== "connected") return;
+    const existing = untrack(() => this.attendanceDetails.get(id));
+    // A finished or failed load waits for an explicit retry or refresh.
+    if (existing?.loading || ((existing?.stats || existing?.error) && !force))
+      return;
+    this.attendanceDetails.set(id, {
+      loading: true,
+      error: "",
+      stats: existing?.stats ?? null,
+    });
+    try {
+      const data = await invoke<Attendance>("mia_get_attendance", {
+        classId: id,
+      });
+      this.attendanceDetails.set(id, {
+        loading: false,
+        error: "",
+        stats: data.stats,
+      });
+    } catch (error) {
+      this.attendanceDetails.set(id, {
+        loading: false,
+        error:
+          typeof error === "string"
+            ? error
+            : "Could not load attendance totals. Please try again.",
+        stats: existing?.stats ?? null,
+      });
+    }
+  }
+
+  refresh() {
+    if (!this.canRefresh) return;
+    this.now = Date.now();
+    if (this.classroomState === "connected") void this.classroom.load();
+    if (this.miaState === "connected") {
+      void this.academic.load();
+      if (this.attendance.data || this.attendance.error)
+        void this.attendance.load();
+      for (const id of this.attendanceDetails.keys())
+        void this.loadAttendanceDetail(id, true);
+    }
+    if (this.skemState === "connected" && (this.skem.data || this.skem.error))
+      void this.skem.load();
+  }
+
+  reconnect() {
+    void this.auth.action("auth_connect_apps");
+  }
+
+  openEvent(event: AgendaEvent) {
+    this.selected = event;
+    this.sheetOpen = true;
+  }
+
+  /**
+   * Opens an ITS page. The desktop app hands it to the default browser; the
+   * browser preview follows the link normally.
+   */
+  openExternal(event: MouseEvent | null, url: string) {
+    if (!this.auth.native) {
+      if (!event) window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    event?.preventDefault();
+    openUrl(url).catch(() =>
+      toast.error("Could not open the link in your browser.", {
+        description: "Check that a default browser is set, then try again.",
+      }),
+    );
+  }
+}
+
+const key = Symbol("workspace");
+
+export function setWorkspace(workspace: Workspace) {
+  setContext(key, workspace);
+  return workspace;
+}
+
+export function getWorkspace(): Workspace {
+  return getContext<Workspace>(key);
+}

@@ -1,0 +1,559 @@
+<script lang="ts">
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
+  import CourseTag from "$lib/components/course/CourseTag.svelte";
+  import Badge from "$lib/components/ui/Badge.svelte";
+  import Button from "$lib/components/ui/Button.svelte";
+  import EmptyState from "$lib/components/ui/EmptyState.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
+  import SearchField from "$lib/components/ui/SearchField.svelte";
+  import Segmented from "$lib/components/ui/Segmented.svelte";
+  import {
+    addDays,
+    eventTimestamp,
+    formatDay,
+    itsApps,
+    mondayOf,
+    type AgendaEvent,
+  } from "$lib/workspace/data";
+  import { courseOf, dayLabel, relativeTime } from "$lib/workspace/format";
+  import { isTyping } from "$lib/workspace/keys";
+  import { MediaQuery } from "svelte/reactivity";
+  import DeadlineDetail from "$lib/workspace/assignments/DeadlineDetail.svelte";
+  import Workload from "$lib/workspace/assignments/Workload.svelte";
+  import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
+  import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
+  import { getWorkspace } from "$lib/workspace/workspace.svelte";
+
+  type Filter = "all" | "upcoming" | "today" | "past";
+  const ws = getWorkspace();
+  const initial = page.url.searchParams.get("filter");
+  let filter = $state<Filter>(
+    initial === "past" || initial === "today" || initial === "upcoming"
+      ? initial
+      : "all",
+  );
+  let query = $state("");
+  let search = $state<HTMLInputElement>();
+
+  const words = $derived(
+    query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean),
+  );
+  const matchesQuery = (event: AgendaEvent) =>
+    words.every((word) =>
+      `${event.title} ${event.course}`.toLocaleLowerCase().includes(word),
+    );
+  const upcoming = $derived(ws.upcomingDeadlines.filter(matchesQuery));
+  const past = $derived(ws.pastDeadlines.filter(matchesQuery));
+  const dueToday = $derived(
+    ws.deadlines.filter(
+      (event) => event.date === ws.today && matchesQuery(event),
+    ),
+  );
+  const counts = $derived({
+    all: upcoming.length + past.length,
+    upcoming: upcoming.length,
+    today: dueToday.length,
+    past: past.length,
+  });
+  const filters = $derived([
+    { value: "all" as const, label: "All", count: counts.all },
+    { value: "upcoming" as const, label: "Upcoming", count: counts.upcoming },
+    { value: "today" as const, label: "Today", count: counts.today },
+    { value: "past" as const, label: "Passed", count: counts.past },
+  ]);
+
+  /** Upcoming deadlines bucketed by how soon they are due. */
+  const groups = $derived.by(() => {
+    const tomorrow = addDays(ws.today, 1);
+    const weekEnd = addDays(mondayOf(ws.today), 6);
+    const nextWeekEnd = addDays(weekEnd, 7);
+    const buckets: {
+      id: string;
+      title: string;
+      items: AgendaEvent[];
+      past?: boolean;
+    }[] = [
+      { id: "today", title: "Later today", items: [] },
+      { id: "tomorrow", title: "Tomorrow", items: [] },
+      { id: "week", title: "Later this week", items: [] },
+      { id: "next", title: "Next week", items: [] },
+      { id: "later", title: "Later", items: [] },
+    ];
+    const source =
+      filter === "past"
+        ? []
+        : filter === "today"
+          ? dueToday.filter((e) => eventTimestamp(e) >= ws.now)
+          : upcoming;
+    for (const event of source) {
+      const bucket =
+        event.date === ws.today
+          ? 0
+          : event.date === tomorrow
+            ? 1
+            : event.date <= weekEnd
+              ? 2
+              : event.date <= nextWeekEnd
+                ? 3
+                : 4;
+      buckets[bucket].items.push(event);
+    }
+    const passed =
+      filter === "upcoming"
+        ? []
+        : filter === "today"
+          ? dueToday.filter((e) => eventTimestamp(e) < ws.now).reverse()
+          : past;
+    return [
+      ...buckets,
+      {
+        id: "past",
+        title: filter === "today" ? "Passed today" : "Passed",
+        items: passed,
+        past: true,
+      },
+    ].filter((group) => group.items.length);
+  });
+  const total = $derived(
+    groups.reduce((sum, group) => sum + group.items.length, 0),
+  );
+  const loading = $derived(ws.deadlinesLoading && !ws.deadlines.length);
+
+  /**
+   * Wide screens keep the list and the selected deadline side by side, like a
+   * mail client; narrower screens open the deadline in a sheet.
+   */
+  const wide = new MediaQuery("(min-width: 80rem)");
+  let chosenId = $state<string>();
+  const listed = $derived(groups.flatMap((group) => group.items));
+  const selected = $derived(
+    ws.deadlines.find((event) => event.id === chosenId) ?? listed[0],
+  );
+  function choose(item: AgendaEvent) {
+    if (wide.current) chosenId = item.id;
+    else ws.openEvent(item);
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    if (
+      event.key === "/" &&
+      !isTyping(event) &&
+      !ws.keyLeader &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      event.preventDefault();
+      search?.focus();
+    }
+  }
+
+  function showOnTimeline() {
+    ws.schedule.view = "timeline";
+    ws.schedule.classes = false;
+    ws.schedule.deadlines = true;
+    ws.schedule.date = undefined;
+    void goto("/schedule");
+  }
+
+  function open(event: MouseEvent, item: AgendaEvent) {
+    event.stopPropagation();
+    ws.openExternal(event, item.url || itsApps[2].url);
+  }
+</script>
+
+<svelte:window {onkeydown} />
+
+<PageHeader title="Assignments">
+  {#snippet context()}
+    {#if ws.demo}<span>Sample deadlines</span
+      >{:else if ws.firstDate && ws.lastDate}
+      <span
+        >Classroom deadlines, {formatDay(ws.firstDate, {
+          day: "numeric",
+          month: "short",
+        })} to {formatDay(ws.lastDate, {
+          day: "numeric",
+          month: "short",
+        })}</span
+      >
+    {/if}
+  {/snippet}
+  {#snippet actions()}
+    {#if ws.demo}<Badge icon="info">Sample data</Badge>{/if}
+    <Button
+      size="sm"
+      variant="ghost"
+      icon="chart-bar-horizontal"
+      onclick={showOnTimeline}>Timeline</Button
+    >
+  {/snippet}
+  {#snippet toolbar()}
+    <Segmented
+      bind:value={filter}
+      options={filters}
+      label="Show"
+      variant="tabs"
+    />
+    <div class="search">
+      <SearchField
+        bind:value={query}
+        bind:ref={search}
+        label="Filter assignments"
+        placeholder="Filter by title or course"
+        shortcut="/"
+      />
+    </div>
+  {/snippet}
+</PageHeader>
+
+<div class="content">
+  <SyncNotices services={["classroom"]} />
+
+  {#if loading}
+    <div class="list" role="status" aria-label="Loading deadlines">
+      {#each [70, 52, 64, 45] as width (width)}
+        <div class="skeleton-row">
+          <span class="skeleton" style="width: 2.25rem; height: 1.125rem"
+          ></span>
+          <span class="skeleton" style="width: {width}%; height: 1rem"></span>
+          <span
+            class="skeleton"
+            style="width: 6rem; height: 1rem; margin-left: auto"
+          ></span>
+        </div>
+      {/each}
+    </div>
+  {:else if !ws.deadlinesReady}
+    <div class="list">
+      <EmptyState icon="cloud-slash" title="Deadlines are unavailable">
+        Classroom has not loaded. Reconnect from the notice above or the account
+        menu.
+      </EmptyState>
+    </div>
+  {:else if !total}
+    <div class="list">
+      {#if words.length}
+        <EmptyState icon="magnifying-glass" title="No assignments match">
+          Nothing in this view matches “{query.trim()}”.
+          {#snippet action()}
+            <Button size="sm" variant="secondary" onclick={() => (query = "")}
+              >Clear filter</Button
+            >
+          {/snippet}
+        </EmptyState>
+      {:else if filter === "past"}
+        <EmptyState icon="calendar-check" title="No deadlines passed recently">
+          Deadlines from the last 14 days appear here.
+        </EmptyState>
+      {:else}
+        <EmptyState
+          icon="calendar-check"
+          title={filter === "today" ? "Nothing due today" : "Nothing due"}
+        >
+          {filter === "today"
+            ? "No Classroom deadlines fall on today."
+            : "No upcoming Classroom deadlines in the next six weeks."}
+        </EmptyState>
+      {/if}
+    </div>
+  {:else}
+    <div class="split" class:wide={wide.current}>
+      <div class="main">
+        <div class="list">
+          {#each groups as group, groupIndex (group.id)}
+            <section class="group" aria-labelledby={`group-${group.id}`}>
+              <h2 id={`group-${group.id}`}>
+                {group.title}<span class="n num">{group.items.length}</span>
+              </h2>
+              <ul>
+                {#each group.items as item, index (item.id)}
+                  {@const left = eventTimestamp(item) - ws.now}
+                  <li
+                    class="enter"
+                    style:--i={groupIndex * 2 + index}
+                    class:past={group.past}
+                    class:soon={!group.past && left < 86_400_000}
+                  >
+                    <button
+                      type="button"
+                      class="row"
+                      class:selected={wide.current && selected?.id === item.id}
+                      aria-current={wide.current && selected?.id === item.id
+                        ? "true"
+                        : undefined}
+                      onclick={() => choose(item)}
+                    >
+                      <span class="glyph" aria-hidden="true">
+                        {#if group.past}<Icon
+                            name="check-circle"
+                            size={16}
+                          />{:else if left < 86_400_000}<Icon
+                            name="clock-countdown"
+                            weight="fill"
+                            size={16}
+                          />{:else}<Icon name="clock" size={16} />{/if}
+                      </span>
+                      <span class="what">
+                        <span class="title">{item.title}</span>
+                        <span class="course">
+                          <CourseTag name={courseOf(item)} size="sm" />
+                          <span>{item.course}</span>
+                        </span>
+                      </span>
+                      <span class="when num">
+                        <span class="date"
+                          >{dayLabel(item.date, ws.today)}, {item.time}</span
+                        >
+                        <span
+                          class="rel"
+                          class:soon={!group.past && left < 86_400_000}
+                          >{group.past ? "passed " : "due "}{relativeTime(
+                            eventTimestamp(item),
+                            ws.now,
+                          )}</span
+                        >
+                      </span>
+                    </button>
+                    <a
+                      class="open"
+                      href={item.url || itsApps[2].url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Open ${item.title} in Classroom`}
+                      title="Open in Classroom"
+                      onclick={(event) => open(event, item)}
+                      ><Icon name="arrow-square-out" size={16} /></a
+                    >
+                  </li>
+                {/each}
+              </ul>
+            </section>
+          {/each}
+        </div>
+        <p class="foot">
+          Classroom does not report submissions, so passed deadlines may already
+          be done.
+        </p>
+      </div>
+      {#if wide.current && selected}
+        <aside class="pane" aria-label="Selected deadline">
+          {#key selected.id}
+            <DeadlineDetail
+              event={selected}
+              onselect={(other) => (chosenId = other.id)}
+            />
+          {/key}
+          <Workload
+            deadlines={ws.deadlines}
+            today={ws.today}
+            selectedId={selected.id}
+            onselect={(item) => (chosenId = item.id)}
+          />
+        </aside>
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .search {
+    width: min(18rem, 100%);
+    margin-inline-start: auto;
+  }
+  .content {
+    display: grid;
+    gap: var(--space-3);
+    max-width: 128rem;
+    padding: var(--space-4) var(--page-gutter) 0;
+  }
+  /* List kept to a readable width; the panel takes the rest. */
+  .split.wide {
+    display: grid;
+    grid-template-columns: minmax(0, 56rem) minmax(22rem, 1fr);
+    align-items: start;
+    gap: var(--space-5);
+  }
+  .main {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+  }
+  .pane {
+    display: grid;
+    gap: var(--space-4);
+    position: sticky;
+    top: calc(var(--header-height) + 3.5rem);
+  }
+  .row.selected {
+    background: var(--active);
+  }
+  .list {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .skeleton-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+  .skeleton-row + .skeleton-row {
+    border-top: 1px solid var(--line);
+  }
+  .group + .group {
+    border-top: 1px solid var(--line);
+  }
+  h2 {
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-2) var(--space-4);
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-2);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+  .n {
+    color: var(--fg-muted);
+    font-weight: 500;
+  }
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    position: relative;
+  }
+  li + li {
+    border-top: 1px solid var(--line);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 3.5rem;
+    padding: var(--space-2) 3.25rem var(--space-2) var(--space-4);
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    text-align: start;
+    transition: background-color var(--dur-1) var(--ease-out);
+  }
+  .row:hover {
+    background: var(--hover);
+  }
+  .row:focus-visible {
+    outline-offset: -2px;
+  }
+  .glyph {
+    display: grid;
+    color: var(--fg-muted);
+  }
+  .soon .glyph {
+    color: var(--accent);
+  }
+  .what {
+    display: grid;
+    gap: 0.1875rem;
+    min-width: 0;
+  }
+  .title {
+    overflow: hidden;
+    font-size: var(--text-base);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .course {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1-5);
+    min-width: 0;
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  .course span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .when {
+    display: grid;
+    justify-items: end;
+    gap: 0.125rem;
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+  .rel {
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  .rel.soon {
+    color: var(--accent-ink);
+    font-weight: 500;
+  }
+  .past .title,
+  .past .date {
+    color: var(--fg-muted);
+  }
+  .open {
+    position: absolute;
+    top: 50%;
+    right: var(--space-2);
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    translate: 0 -50%;
+    border-radius: var(--radius-sm);
+    color: var(--fg-muted);
+    opacity: 0;
+    transition: opacity var(--dur-1) var(--ease-out);
+  }
+  li:hover .open,
+  .open:focus-visible {
+    opacity: 1;
+  }
+  .open:hover {
+    background: var(--active);
+    color: var(--fg);
+  }
+  .foot {
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  @media (hover: none) {
+    .open {
+      opacity: 1;
+    }
+  }
+  @media (max-width: 47.99rem) {
+    .search {
+      width: 100%;
+    }
+    .row {
+      grid-template-columns: minmax(0, 1fr);
+      padding-left: var(--space-4);
+    }
+    .glyph {
+      display: none;
+    }
+    .when {
+      justify-items: start;
+      grid-auto-flow: column;
+      justify-content: start;
+      gap: var(--space-2);
+      font-size: var(--text-xs);
+    }
+  }
+</style>

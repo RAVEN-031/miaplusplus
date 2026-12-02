@@ -1,0 +1,206 @@
+<script lang="ts">
+  import { goto } from "$app/navigation";
+  import CourseTag from "$lib/components/course/CourseTag.svelte";
+  import Badge from "$lib/components/ui/Badge.svelte";
+  import Button from "$lib/components/ui/Button.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
+  import Sheet from "$lib/components/ui/Sheet.svelte";
+  import { eventTimestamp, formatDay, itsApps, mondayOf } from "../data";
+  import {
+    courseOf,
+    duration,
+    endTimestamp,
+    longDate,
+    relativeTime,
+  } from "../format";
+  import { getWorkspace } from "../workspace.svelte";
+
+  /** Peek at one class or deadline, with its source link. */
+  const ws = getWorkspace();
+  const event = $derived(ws.selected);
+  const source = $derived(event?.kind === "class" ? itsApps[1] : itsApps[2]);
+  const url = $derived(event?.url || source.url);
+  const status = $derived.by(() => {
+    if (!event) return null;
+    const start = eventTimestamp(event);
+    if (event.kind === "deadline")
+      return start < ws.now
+        ? { tone: "neutral", text: `Passed ${relativeTime(start, ws.now)}` }
+        : {
+            tone: start - ws.now < 86_400_000 ? "accent" : "neutral",
+            text: `Due ${relativeTime(start, ws.now)}`,
+          };
+    const end = endTimestamp(event);
+    if (end < ws.now) return { tone: "neutral", text: "Finished" };
+    if (start <= ws.now)
+      return {
+        tone: "accent",
+        text: `In progress, ends ${relativeTime(end, ws.now)}`,
+      };
+    return { tone: "neutral", text: `Starts ${relativeTime(start, ws.now)}` };
+  });
+
+  function showInSchedule() {
+    if (!event) return;
+    ws.schedule.date = event.date;
+    ws.schedule.view = event.kind === "class" ? "week" : "timeline";
+    ws.sheetOpen = false;
+    void goto("/schedule");
+  }
+</script>
+
+<Sheet
+  bind:open={ws.sheetOpen}
+  title={event?.title ?? "Details"}
+  onclosed={() => (ws.selected = null)}
+>
+  {#snippet header()}
+    {#if event}
+      <CourseTag name={courseOf(event)} />
+      <span class="kind">
+        <Icon
+          name={event.kind === "class" ? "calendar-blank" : "flag"}
+          size={14}
+        />
+        {event.kind === "class" ? "Class" : "Deadline"}
+      </span>
+      {#if ws.demo}<Badge>Sample</Badge>{/if}
+    {/if}
+  {/snippet}
+
+  {#if event}
+    {#if status}
+      <div class="status">
+        <Badge tone={status.tone as "accent" | "neutral"} dot
+          >{status.text}</Badge
+        >
+      </div>
+    {/if}
+    <dl>
+      <div>
+        <dt>
+          <Icon name="clock" size={16} /><span
+            >{event.kind === "class" ? "When" : "Due"}</span
+          >
+        </dt>
+        <dd>
+          {formatDay(event.date, longDate)}
+          <span class="sub num"
+            >{event.time}{event.endTime ? `–${event.endTime}` : ""} WIB{#if event.endTime}
+              · {duration(event.time, event.endTime)}{/if}</span
+          >
+        </dd>
+      </div>
+      {#if event.location}
+        <div>
+          <dt><Icon name="map-pin" size={16} /><span>Room</span></dt>
+          <dd><span class="plate">{event.location}</span></dd>
+        </div>
+      {/if}
+      <div>
+        <dt><Icon name="graduation-cap" size={16} /><span>Course</span></dt>
+        <dd>
+          {event.kind === "class" ? event.course : event.course || "Classroom"}
+        </dd>
+      </div>
+      <div>
+        <dt><Icon name="info" size={16} /><span>Source</span></dt>
+        <dd>
+          {ws.demo
+            ? "Sample data"
+            : event.kind === "class"
+              ? "MIA timetable"
+              : "Classroom"}
+        </dd>
+      </div>
+    </dl>
+    {#if event.description}<p class="description">{event.description}</p>{/if}
+  {/if}
+
+  {#snippet footer()}
+    {#if event}
+      <Button
+        variant="primary"
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        iconRight="arrow-square-out"
+        onclick={(click: MouseEvent) => ws.openExternal(click, url)}
+      >
+        {event.kind === "deadline" && event.url
+          ? "Open in Classroom"
+          : `Open ${source.name}`}
+      </Button>
+      <Button variant="ghost" icon="calendar-dots" onclick={showInSchedule}
+        >Show in schedule</Button
+      >
+    {/if}
+  {/snippet}
+</Sheet>
+
+<style>
+  .kind {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .status {
+    margin-bottom: var(--space-4);
+  }
+  dl {
+    display: grid;
+    margin: 0;
+    border-top: 1px solid var(--line);
+  }
+  /* Details settle in once the sheet has arrived. */
+  dl > div {
+    animation: rise-in 300ms var(--ease-out) both;
+    animation-delay: calc(120ms + var(--row, 0) * 40ms);
+  }
+  dl > div:nth-child(2) {
+    --row: 1;
+  }
+  dl > div:nth-child(3) {
+    --row: 2;
+  }
+  dl > div:nth-child(4) {
+    --row: 3;
+  }
+  dl > div {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-2-5, 0.625rem) 0;
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-sm);
+  }
+  dt {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 1.25rem;
+    color: var(--fg-muted);
+  }
+  dd {
+    display: grid;
+    gap: var(--space-0-5);
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .sub {
+    color: var(--fg-muted);
+  }
+  .plate {
+    justify-self: start;
+    padding: 0.0625rem 0.375rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-xs);
+    font: 500 var(--text-xs) / 1.4 var(--font-mono);
+  }
+  .description {
+    margin: var(--space-4) 0 0;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+</style>

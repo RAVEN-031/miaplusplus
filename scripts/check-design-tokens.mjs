@@ -1,68 +1,139 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
+
+/*
+  Verifies WCAG 2.2 AA contrast for the MIA++ token pairs in light, dark and
+  both high-contrast variants: 4.5:1 for text, 3:1 for boundaries and marks.
+*/
 const css = readFileSync(
-  new URL("../src/lib/styles/system.css", import.meta.url),
+  new URL("../src/lib/styles/tokens.css", import.meta.url),
   "utf8",
 );
-const properties = (block) =>
-  Object.fromEntries(
-    [...block.matchAll(/(--[\w-]+):\s*(#[\da-f]+)/gi)].map((m) => [m[1], m[2]]),
+// Mirrors courseHues and courseChroma in src/lib/components/course/courses.svelte.ts.
+const hues = [210, 150, 340, 290, 190, 0, 130, 315, 170, 235, 110, 85];
+const chromaScale = [1, 1, 1, 1, 1, 1, 1, 1, 1, 0.6, 0.85, 0.7];
+
+const block = (source, selector) => {
+  const match = source.match(
+    new RegExp(selector.replace(/[[\]"]/g, "\\$&") + "\\s*\\{([^}]+)\\}"),
   );
-const light = properties(css.match(/:root\s*\{([^}]+)\}/)[1]);
-const dark = {
-  ...light,
-  ...properties(css.match(/:root\[data-theme="dark"\]\s*\{([^}]+)\}/)[1]),
+  assert.ok(match, `missing ${selector} block`);
+  return match[1];
 };
-const highContrast = css.slice(css.indexOf("@media (prefers-contrast: more)"));
-const highLight = {
-  ...light,
-  ...properties(highContrast.match(/:root\s*\{([^}]+)\}/)[1]),
-};
-const highDark = {
-  ...dark,
-  ...properties(
-    highContrast.match(/:root\[data-theme="dark"\]\s*\{([^}]+)\}/)[1],
-  ),
-};
-function luminance(hex) {
-  hex = hex.slice(1);
-  if (hex.length === 3) hex = [...hex].map((c) => c + c).join("");
-  const c = hex
-    .match(/../g)
-    .map((x) => parseInt(x, 16) / 255)
-    .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
-  return c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+const colours = (text) =>
+  Object.fromEntries(
+    [
+      ...text.matchAll(
+        /(--[\w-]+):\s*(#[\da-f]{3,8}\b|oklch\(\s*[\d.]+%?\s+[\d.]+\s+[\d.]+\s*\))/gi,
+      ),
+    ].map((m) => [m[1], m[2]]),
+  );
+const numbers = (text) =>
+  Object.fromEntries(
+    [...text.matchAll(/(--c[feis]-[lc]):\s*([\d.]+)\s*;/g)].map((m) => [
+      m[1],
+      Number(m[2]),
+    ]),
+  );
+const theme = (text) => ({ ...colours(text), ...numbers(text) });
+
+const light = theme(block(css, ":root"));
+const dark = { ...light, ...theme(block(css, ':root[data-theme="dark"]')) };
+const more = css.slice(css.indexOf("@media (prefers-contrast: more)"));
+const highLight = { ...light, ...theme(block(more, ":root")) };
+const highDark = { ...dark, ...theme(block(more, ':root[data-theme="dark"]')) };
+
+const clamp = (x) => Math.min(1, Math.max(0, x));
+function linearRgb(value) {
+  if (value.startsWith("#")) {
+    let hex = value.slice(1);
+    if (hex.length === 3) hex = [...hex].map((c) => c + c).join("");
+    return hex
+      .slice(0, 6)
+      .match(/../g)
+      .map((x) => parseInt(x, 16) / 255)
+      .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+  }
+  const [l, c, h] = value.slice(6, -1).trim().split(/\s+/).map(parseFloat);
+  const a = c * Math.cos((h * Math.PI) / 180);
+  const b = c * Math.sin((h * Math.PI) / 180);
+  const L = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const M = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const S = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * L - 3.3077115913 * M + 0.2309699292 * S,
+    -1.2684380046 * L + 2.6097574011 * M - 0.3413193965 * S,
+    -0.0041960863 * L - 0.7034186147 * M + 1.707614701 * S,
+  ].map(clamp);
 }
+const luminance = (value) => {
+  const [r, g, b] = linearRgb(value);
+  return r * 0.2126 + g * 0.7152 + b * 0.0722;
+};
 const contrast = (a, b) =>
   (Math.max(luminance(a), luminance(b)) + 0.05) /
   (Math.min(luminance(a), luminance(b)) + 0.05);
-for (const [name, theme] of Object.entries({
-  light,
-  dark,
-  highLight,
-  highDark,
-})) {
-  for (const bg of ["--background", "--surface", "--muted"])
-    for (const fg of ["--foreground", "--muted-foreground", "--destructive"])
-      assert.ok(
-        contrast(theme[fg], theme[bg]) >= 4.5,
-        `${name}: ${fg} on ${bg} must meet 4.5:1`,
-      );
-  for (const bg of ["--background", "--surface"])
-    assert.ok(
-      contrast(theme["--control-border"], theme[bg]) >= 3,
-      `${name}: control border must meet 3:1`,
-    );
-  for (const bg of ["--primary-foreground", "--accent-soft"])
-    assert.ok(
-      contrast(theme["--primary"], theme[bg]) >= 4.5,
-      `${name}: primary text on ${bg} must meet 4.5:1`,
-    );
+
+let checks = 0;
+function check(name, label, fg, bg, minimum) {
+  assert.ok(fg && bg, `${name}: ${label} is missing a colour`);
+  const ratio = contrast(fg, bg);
+  checks++;
   assert.ok(
-    contrast(theme["--action"], theme["--action-foreground"]) >= 4.5,
-    `${name}: action labels must meet 4.5:1`,
+    ratio >= minimum,
+    `${name}: ${label} is ${ratio.toFixed(2)}:1, needs ${minimum}:1`,
   );
-  console.log(
-    `${name}: text >=4.5:1; control boundaries >=3:1; primary ${contrast(theme["--primary"], theme["--primary-foreground"]).toFixed(2)}:1`,
-  );
+  return ratio;
 }
+
+for (const [name, t] of Object.entries({ light, dark, highLight, highDark })) {
+  const pair = (fg, bg, minimum, label = `${fg} on ${bg}`) =>
+    check(name, label, t[fg], t[bg], minimum);
+
+  for (const bg of [
+    "--bg",
+    "--bg-sidebar",
+    "--surface",
+    "--surface-2",
+    "--hover",
+    "--active",
+    "--accent-soft",
+  ])
+    for (const fg of ["--fg", "--fg-muted"]) pair(fg, bg, 4.5);
+  for (const bg of ["--bg", "--surface", "--accent-soft"])
+    pair("--accent-ink", bg, 4.5);
+  pair("--accent-on", "--accent", 4.5, "accent labels");
+  pair("--primary-on", "--primary", 4.5, "primary buttons");
+  pair("--primary-on", "--primary-hover", 4.5, "hovered primary buttons");
+  pair("--danger-on", "--danger", 4.5, "danger buttons");
+  for (const tone of ["--danger", "--warning", "--success"]) {
+    pair(tone, `${tone}-soft`, 4.5);
+    pair(tone, "--surface", 4.5);
+  }
+  for (const bg of ["--bg", "--surface", "--bg-sidebar"]) {
+    pair("--control-edge", bg, 3, `control edge on ${bg}`);
+    pair("--ring", bg, 3, `focus ring on ${bg}`);
+    pair("--accent", bg, 3, `now line on ${bg}`);
+  }
+
+  // Course lines: text on the tint, the tag, and marks on the page.
+  hues.forEach((hue, index) => {
+    const scale = chromaScale[index];
+    const tone = (l, c) => `oklch(${t[l]} ${t[c] * scale} ${hue})`;
+    const fill = tone("--cf-l", "--cf-c");
+    const ink = tone("--ci-l", "--ci-c");
+    const solid = tone("--cs-l", "--cs-c");
+    const edge = tone("--ce-l", "--ce-c");
+    check(name, `course ${hue} ink on fill`, ink, fill, 4.5);
+    check(name, `text on course ${hue} fill`, t["--fg"], fill, 4.5);
+    check(name, `course ${hue} ink on surface`, ink, t["--surface"], 4.5);
+    check(name, `course ${hue} tag text`, t["--cs-on"], solid, 4.5);
+    check(name, `course ${hue} mark on surface`, solid, t["--surface"], 3);
+    if (name.startsWith("high"))
+      check(name, `course ${hue} edge on surface`, edge, t["--surface"], 3);
+  });
+}
+
+console.log(
+  `Design tokens pass ${checks} contrast checks in light, dark and high-contrast themes.`,
+);

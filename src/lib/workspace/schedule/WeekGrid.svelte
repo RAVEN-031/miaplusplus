@@ -1,0 +1,440 @@
+<script lang="ts">
+  import { lineStyle } from "$lib/components/course/courses.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
+  import {
+    formatDay,
+    formatJakartaTime,
+    minutesOf,
+    type AgendaEvent,
+  } from "../data";
+  import { courseOf, timeRange } from "../format";
+  import { hourRange, lanes } from "./schedule";
+
+  /**
+   * A time grid: days across, hours down, every class at its real start and
+   * length. Deadlines sit in a due strip above the hours.
+   */
+  let {
+    days,
+    byDay,
+    today,
+    now,
+    onselect,
+    onday,
+  }: {
+    days: string[];
+    byDay: Map<string, AgendaEvent[]>;
+    today: string;
+    now: number;
+    onselect: (event: AgendaEvent) => void;
+    onday: (day: string) => void;
+  } = $props();
+
+  const single = $derived(days.length === 1);
+  const all = $derived(days.flatMap((day) => byDay.get(day) ?? []));
+  const range = $derived(hourRange(all, false));
+  const hours = $derived(
+    Array.from(
+      { length: (range.end - range.start) / 60 },
+      (_, index) => range.start / 60 + index,
+    ),
+  );
+  const columns = $derived(
+    days.map((day) => {
+      const items = byDay.get(day) ?? [];
+      return {
+        day,
+        placed: lanes(items.filter((event) => event.kind === "class")),
+        deadlines: items.filter((event) => event.kind === "deadline"),
+      };
+    }),
+  );
+  const hasDeadlines = $derived(
+    columns.some((column) => column.deadlines.length),
+  );
+  const y = (minute: number) =>
+    ((minute - range.start) / (range.end - range.start)) * 100;
+  const nowMinute = $derived(minutesOf(formatJakartaTime(new Date(now))));
+  const nowVisible = $derived(
+    days.includes(today) && nowMinute >= range.start && nowMinute <= range.end,
+  );
+</script>
+
+<div
+  class="grid"
+  class:single
+  style:--days={days.length}
+  style:--hours={hours.length}
+>
+  <div class="head">
+    <span class="gutter-head" aria-hidden="true">WIB</span>
+    {#each days as day (day)}
+      {@const isToday = day === today}
+      <button
+        type="button"
+        class="day-head"
+        class:today={isToday}
+        aria-current={isToday ? "date" : undefined}
+        aria-label={`${formatDay(day, { weekday: "long", day: "numeric", month: "long" })}${single ? "" : ", open in day view"}`}
+        disabled={single}
+        onclick={() => onday(day)}
+      >
+        <span class="weekday"
+          >{formatDay(day, { weekday: single ? "long" : "short" })}</span
+        >
+        <span class="date num">{formatDay(day, { day: "numeric" })}</span>
+      </button>
+    {/each}
+  </div>
+
+  {#if hasDeadlines}
+    <div class="due-strip">
+      <span class="gutter-head due-label">Due</span>
+      {#each columns as column, columnIndex (column.day)}
+        <div class="due-cell">
+          {#each column.deadlines as event, index (event.id)}
+            <button
+              type="button"
+              class="due course-tone drop-in"
+              style:--i={columnIndex + index}
+              style={lineStyle(courseOf(event))}
+              title={`${event.title}, due ${event.time}`}
+              onclick={() => onselect(event)}
+            >
+              <Icon name="flag" weight="fill" size={10} />
+              <span class="num">{event.time}</span>
+              <span class="due-title">{event.title}</span>
+            </button>
+          {/each}
+        </div>
+      {/each}
+    </div>
+  {/if}
+
+  <div class="body">
+    <div class="gutter" aria-hidden="true">
+      {#each hours as hour (hour)}
+        <span class="num" style:top={`${y(hour * 60)}%`}
+          >{String(hour).padStart(2, "0")}:00</span
+        >
+      {/each}
+    </div>
+    {#each columns as column, columnIndex (column.day)}
+      {@const isToday = column.day === today}
+      <div
+        class="column"
+        class:today={isToday}
+        role="list"
+        aria-label={formatDay(column.day, {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+        })}
+      >
+        {#each hours as hour (hour)}
+          <span class="line" style:top={`${y(hour * 60)}%`} aria-hidden="true"
+          ></span>
+        {/each}
+        {#if isToday && nowVisible}
+          <span
+            class="past"
+            style:height={`${y(nowMinute)}%`}
+            aria-hidden="true"
+          ></span>
+        {/if}
+        {#each column.placed as item, index (item.event.id)}
+          {@const event = item.event}
+          {@const short = item.end - item.start < 60}
+          <div
+            role="listitem"
+            class="slot"
+            style:top={`${y(item.start)}%`}
+            style:height={`${y(item.end) - y(item.start)}%`}
+            style:--lane={item.lane}
+            style:--lanes={item.lanes}
+          >
+            <button
+              type="button"
+              class="block course-tone grow-y"
+              style:--i={columnIndex + index}
+              class:short
+              style={lineStyle(courseOf(event))}
+              aria-label={`${event.title}, ${timeRange(event)} WIB${event.location ? `, room ${event.location}` : ""}`}
+              onclick={() => onselect(event)}
+            >
+              <span class="block-time num">{timeRange(event)}</span>
+              <span class="block-title">{event.title}</span>
+              {#if event.location && !short}<span class="block-room"
+                  >{event.location}</span
+                >{/if}
+            </button>
+          </div>
+        {/each}
+        {#if isToday && nowVisible}
+          <span
+            class="now cursor-in"
+            style:top={`${y(nowMinute)}%`}
+            aria-hidden="true"
+          ></span>
+        {/if}
+      </div>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .grid {
+    --gutter: 3.5rem;
+    --hour-h: 3.25rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .head,
+  .due-strip,
+  .body {
+    display: grid;
+    grid-template-columns: var(--gutter) repeat(var(--days), minmax(0, 1fr));
+  }
+  .head {
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+  .gutter-head {
+    display: grid;
+    place-items: center;
+    color: var(--fg-muted);
+    font-size: var(--text-2xs);
+  }
+  .day-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: var(--space-1-5);
+    height: 2.5rem;
+    border: 0;
+    border-left: 1px solid var(--line);
+    background: transparent;
+    color: var(--fg);
+  }
+  .single .day-head {
+    justify-content: flex-start;
+    padding-inline: var(--space-3);
+  }
+  .day-head:not(:disabled):hover {
+    background: var(--hover);
+  }
+  .day-head:disabled {
+    cursor: default;
+  }
+  .weekday {
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  .date {
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .day-head.today .date {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    padding-inline: 0.25rem;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-on);
+  }
+  .due-strip {
+    border-bottom: 1px solid var(--line);
+  }
+  .due-label {
+    align-self: start;
+    padding-top: var(--space-1-5);
+  }
+  .due-cell {
+    display: grid;
+    align-content: start;
+    gap: 0.1875rem;
+    min-width: 0;
+    padding: var(--space-1);
+    border-left: 1px solid var(--line);
+  }
+  .due {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+    height: 1.375rem;
+    padding: 0 0.3125rem;
+    border: 1px solid var(--course-edge);
+    border-radius: var(--radius-xs);
+    background: var(--surface);
+    color: var(--course-ink);
+    font-size: var(--text-2xs);
+    text-align: start;
+  }
+  .due:hover {
+    background: var(--course-fill);
+  }
+  .due .num {
+    font-weight: 600;
+  }
+  .due-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg);
+  }
+  .body {
+    position: relative;
+    height: calc(var(--hours) * var(--hour-h));
+  }
+  .gutter {
+    position: relative;
+  }
+  .gutter span {
+    position: absolute;
+    right: var(--space-2);
+    translate: 0 -50%;
+    color: var(--fg-muted);
+    font-size: var(--text-2xs);
+  }
+  .gutter span:first-child {
+    translate: 0 0.125rem;
+  }
+  .column {
+    position: relative;
+    border-left: 1px solid var(--line);
+  }
+  .column.today {
+    background: color-mix(in oklch, var(--accent-soft) 35%, transparent);
+  }
+  .line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--line);
+    opacity: 0.7;
+  }
+  .past {
+    position: absolute;
+    inset: 0 0 auto;
+    background: repeating-linear-gradient(
+      135deg,
+      transparent 0 6px,
+      color-mix(in oklch, var(--fg) 4%, transparent) 6px 7px
+    );
+    pointer-events: none;
+  }
+  .slot {
+    position: absolute;
+    left: calc(2px + (100% - 4px) * var(--lane) / var(--lanes));
+    width: calc((100% - 4px) / var(--lanes));
+    padding: 1px;
+  }
+  .block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.0625rem;
+    width: 100%;
+    height: 100%;
+    padding: 0.25rem 0.375rem;
+    overflow: hidden;
+    border: 1px solid var(--course-edge);
+    border-radius: var(--radius-sm);
+    background: var(--course-fill);
+    color: var(--course-ink);
+    text-align: start;
+    transition: box-shadow var(--dur-1) var(--ease-out);
+  }
+  .block:hover {
+    box-shadow: var(--shadow-popover);
+    position: relative;
+    z-index: 2;
+  }
+  .block-time {
+    font-size: var(--text-2xs);
+    font-weight: 500;
+  }
+  .block-title {
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    color: var(--fg);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .block.short {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .block.short .block-title {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+  .block-room {
+    margin-top: auto;
+    font: 500 var(--text-2xs) / 1.2 var(--font-mono);
+  }
+  .single .block {
+    padding: var(--space-1-5) var(--space-2);
+  }
+  .single .block-title {
+    font-size: var(--text-sm);
+  }
+  .now {
+    position: absolute;
+    left: -1px;
+    right: 0;
+    height: 2px;
+    translate: 0 -1px;
+    background: var(--accent);
+    z-index: 3;
+    pointer-events: none;
+  }
+  .now::before {
+    content: "";
+    position: absolute;
+    left: -4px;
+    top: -3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse-ring 1.6s var(--ease-out) 600ms 2;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .now::before {
+      animation: none;
+    }
+  }
+  @media (max-width: 47.99rem) {
+    .grid {
+      --gutter: 2.75rem;
+      --hour-h: 3rem;
+    }
+    .grid:not(.single) .block-room,
+    .grid:not(.single) .block-time {
+      display: none;
+    }
+    .grid:not(.single) .due-title {
+      display: none;
+    }
+    .grid:not(.single) .weekday {
+      display: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .now,
+    .now::before {
+      background: Highlight;
+    }
+  }
+</style>

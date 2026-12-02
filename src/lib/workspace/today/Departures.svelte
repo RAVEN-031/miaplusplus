@@ -1,0 +1,351 @@
+<script lang="ts">
+  import CourseTag from "$lib/components/course/CourseTag.svelte";
+  import Icon from "$lib/components/ui/Icon.svelte";
+  import { eventTimestamp, type AgendaEvent } from "../data";
+  import {
+    courseOf,
+    duration,
+    endTimestamp,
+    relativeTime,
+    standing,
+    type Standing,
+  } from "../format";
+
+  /**
+   * The day as a departures board: time, line, room, and where each item
+   * stands right now. The next departure carries the signal colour.
+   */
+  let {
+    events,
+    now,
+    next,
+    label,
+    onselect,
+    dense = false,
+  }: {
+    events: AgendaEvent[];
+    now: number;
+    /** The next item still to come, highlighted. */
+    next?: AgendaEvent;
+    label: string;
+    onselect: (event: AgendaEvent) => void;
+    dense?: boolean;
+  } = $props();
+
+  function statusText(event: AgendaEvent, state: Standing) {
+    const start = eventTimestamp(event);
+    if (event.kind === "deadline")
+      return state === "done" ? "Passed" : `Due ${relativeTime(start, now)}`;
+    if (state === "done") return "Done";
+    if (state === "now")
+      return `Ends ${relativeTime(endTimestamp(event), now)}`;
+    return relativeTime(start, now);
+  }
+
+  function progress(event: AgendaEvent) {
+    const start = eventTimestamp(event);
+    const end = endTimestamp(event);
+    return Math.min(1, Math.max(0, (now - start) / (end - start || 1)));
+  }
+</script>
+
+<ol class="board" class:dense aria-label={label}>
+  {#if !dense}
+    <li class="columns" aria-hidden="true">
+      <span>Time</span><span>Course</span><span>Room</span><span>Status</span>
+    </li>
+  {/if}
+  {#each events as event, index (event.id)}
+    {@const state = standing(event, now, next)}
+    {@const deadline = event.kind === "deadline"}
+    <li class="enter" style:--i={index}>
+      <button
+        type="button"
+        class={["row", state]}
+        class:deadline
+        onclick={() => onselect(event)}
+      >
+        <span class="time num">
+          <span class="start">
+            {#if deadline}<Icon name="flag" size={12} weight="fill" />{/if}
+            {event.time}
+          </span>
+          {#if event.endTime}<span class="end">{event.endTime}</span>{/if}
+        </span>
+        <span class="course">
+          <CourseTag name={courseOf(event)} />
+          <span class="names">
+            <span class="title">{event.title}</span>
+            <span class="sub"
+              >{deadline
+                ? `Deadline · ${event.course}`
+                : event.course && event.course !== event.title
+                  ? event.course
+                  : duration(event.time, event.endTime) ||
+                    "Class"}{#if event.location}<span class="sub-room"
+                  ><span class="plate small">{event.location}</span></span
+                >{/if}</span
+            >
+          </span>
+        </span>
+        {#if !dense}
+          <span class="room">
+            {#if event.location}<span class="plate">{event.location}</span
+              >{:else if deadline}<span class="muted">Classroom</span>{/if}
+          </span>
+        {/if}
+        <span class="status">
+          {#if state === "now"}<span class="live pulse" aria-hidden="true"
+            ></span>{:else if state === "done" && !deadline}<Icon
+              name="check"
+              size={12}
+            />{/if}
+          <span class="status-text">
+            {#if state === "now"}<span class="sr-only"
+                >In progress.
+              </span>{:else if state === "next"}<span class="next-label"
+                >Next</span
+              >
+            {/if}{statusText(event, state)}
+          </span>
+        </span>
+        {#if state === "now" && !deadline}
+          <span
+            class="elapsed"
+            style:transform={`scaleX(${progress(event)})`}
+            aria-hidden="true"
+          ></span>
+        {/if}
+      </button>
+    </li>
+  {/each}
+</ol>
+
+<style>
+  .board {
+    --cols: 4.5rem minmax(0, 1fr) 6.75rem 8.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .dense {
+    --cols: 3.25rem minmax(0, 1fr) auto;
+  }
+  .columns {
+    display: grid;
+    grid-template-columns: var(--cols);
+    gap: var(--space-3);
+    padding: 0 var(--space-3) var(--space-1-5);
+    border-bottom: 1px solid var(--line);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  .columns span:last-child {
+    text-align: end;
+  }
+  li + li .row,
+  .columns + li .row {
+    border-top: 1px solid var(--line);
+  }
+  .columns + li .row {
+    border-top: 0;
+  }
+  .row {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--cols);
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 3.5rem;
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    text-align: start;
+    transition: background-color var(--dur-1) var(--ease-out);
+  }
+  .dense .row {
+    min-height: 2.75rem;
+    padding-block: var(--space-1-5);
+  }
+  .row:hover {
+    background: var(--hover);
+  }
+  .row:focus-visible {
+    z-index: 1;
+    outline-offset: -2px;
+    border-radius: var(--radius-sm);
+  }
+  .time {
+    display: grid;
+    gap: 0.125rem;
+  }
+  .start {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-md);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.1;
+  }
+  .dense .start {
+    font-size: var(--text-sm);
+  }
+  .start :global(.icon) {
+    color: var(--fg-muted);
+  }
+  .end {
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  .course {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2-5, 0.625rem);
+    min-width: 0;
+  }
+  .names {
+    display: grid;
+    min-width: 0;
+  }
+  .title,
+  .sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .title {
+    font-size: var(--text-base);
+    font-weight: 500;
+  }
+  .dense .title {
+    font-size: var(--text-sm);
+  }
+  .sub {
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  .plate {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    padding: 0.125rem 0.375rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-xs);
+    background: var(--surface);
+    font: 500 var(--text-xs) / 1.3 var(--font-mono);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+  .sub-room {
+    margin-inline-start: var(--space-1-5);
+  }
+  .board:not(.dense) .sub-room {
+    display: none;
+  }
+  .plate.small {
+    padding: 0 0.3125rem;
+    font-size: var(--text-2xs);
+    line-height: 1.45;
+  }
+  .muted {
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  .status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-1-5);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    text-align: end;
+    white-space: nowrap;
+  }
+  .dense .status {
+    font-size: var(--text-xs);
+  }
+  .next-label {
+    margin-inline-end: var(--space-1-5);
+    padding: 0.125rem 0.3125rem;
+    border-radius: var(--radius-xs);
+    background: var(--accent);
+    color: var(--accent-on);
+    font-size: var(--text-2xs);
+    font-weight: 600;
+  }
+  .next .status,
+  .now .status {
+    color: var(--accent-ink);
+    font-weight: 500;
+  }
+  .next {
+    background: var(--accent-soft);
+  }
+  .next:hover {
+    background: color-mix(in oklch, var(--accent-soft) 80%, var(--hover));
+  }
+  .now {
+    background: var(--accent-soft);
+  }
+  .live {
+    width: 0.4375rem;
+    height: 0.4375rem;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 22%, transparent);
+  }
+  .elapsed {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: var(--accent);
+    transform-origin: left;
+    transition: transform 600ms var(--ease-out);
+  }
+  .done .time,
+  .done .names,
+  .done .room {
+    opacity: 0.55;
+  }
+  .done .status {
+    color: var(--fg-muted);
+  }
+  @media (max-width: 40rem) {
+    .board {
+      --cols: 3.5rem minmax(0, 1fr);
+    }
+    .columns,
+    .room {
+      display: none;
+    }
+    .board:not(.dense) .sub-room {
+      display: inline;
+    }
+    .row {
+      grid-template-rows: auto auto;
+      row-gap: var(--space-1);
+      align-items: start;
+    }
+    .status {
+      grid-row: 2;
+      grid-column: 2;
+      justify-content: flex-start;
+      /* Line up with the title, past the course tag. */
+      padding-inline-start: calc(2.25rem + var(--space-2-5, 0.625rem));
+      font-size: var(--text-xs);
+    }
+  }
+  @media (forced-colors: active) {
+    .next,
+    .now {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+</style>

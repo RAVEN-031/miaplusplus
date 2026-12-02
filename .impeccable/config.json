@@ -1,0 +1,21 @@
+{
+  "buildPath": "code",
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-12-01T16:32:33.379Z",
+        "reason": "User's overhaul brief specified 'Geist or Inter' for typography"
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist mono",
+        "createdAt": "2026-12-01T16:32:33.480Z",
+        "reason": "User's overhaul brief specified Geist; Geist Mono is its companion for room codes and keys"
+      }
+    ]
+  }
+}

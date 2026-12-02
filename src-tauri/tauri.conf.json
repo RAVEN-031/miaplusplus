@@ -14,8 +14,10 @@
       {
         "title": "MIA++",
         "url": "/login",
-        "width": 800,
-        "height": 600
+        "width": 1280,
+        "height": 820,
+        "minWidth": 360,
+        "minHeight": 560
       }
     ],
     "security": {

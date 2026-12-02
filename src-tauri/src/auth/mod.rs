@@ -632,6 +632,31 @@ pub async fn mia_get_dashboard(
 }
 
 #[tauri::command]
+pub async fn mia_get_attendance(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    class_id: Option<String>,
+) -> AuthResult<mia::Attendance> {
+    authorize(&window)?;
+    let state = app.state::<AuthState>();
+    let (id, connection, context) = app_connection(&state, App::Mia)?;
+    let result = connection
+        .mia_attendance(class_id.as_deref(), &context)
+        .await;
+    let expired = result
+        .as_ref()
+        .is_err_and(|error| error == mia::SESSION_EXPIRED);
+    finish_app_request(
+        &app,
+        App::Mia,
+        id,
+        &connection,
+        expired.then_some(mia::SESSION_EXPIRED),
+    )?;
+    result
+}
+
+#[tauri::command]
 pub async fn skem_get_progress(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,

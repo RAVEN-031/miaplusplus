@@ -1,0 +1,263 @@
+/*
+  MIA++ design tokens.
+  Graphite neutrals (hue 265, near-zero chroma), one calm blue accent for
+  now, next, focus and selection, ink-coloured primary actions, and twelve
+  muted course "line" hues that identify a course everywhere it appears.
+  Contrast pairs are verified by scripts/check-design-tokens.mjs.
+*/
+
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/geist-variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+/* One weight only: the serif is a display voice, set at 400 and never bolded. */
+@font-face {
+  font-family: "Geist Serif";
+  src: url("/fonts/geist-serif-regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/geist-mono-variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces, from the window outward. */
+  --bg: oklch(0.992 0.002 265);
+  --bg-sidebar: oklch(0.971 0.003 265);
+  --surface: oklch(1 0 0);
+  --surface-2: oklch(0.968 0.003 265);
+  --hover: oklch(0.948 0.004 265);
+  --active: oklch(0.928 0.005 265);
+  --line: oklch(0.915 0.004 265);
+  --line-strong: oklch(0.865 0.005 265);
+  --control-edge: oklch(0.63 0.01 265);
+
+  /* Ink. */
+  --fg: oklch(0.205 0.008 265);
+  --fg-muted: oklch(0.475 0.012 265);
+  --fg-faint: oklch(0.62 0.01 265);
+
+  /* Primary actions are set in ink, not colour. */
+  --primary: oklch(0.225 0.008 265);
+  --primary-hover: oklch(0.32 0.01 265);
+  --primary-on: oklch(0.99 0.002 265);
+
+  /* Accent: the now line, the next departure, focus, selection. */
+  --accent: oklch(0.55 0.16 258);
+  --accent-ink: oklch(0.5 0.16 258);
+  --accent-soft: oklch(0.962 0.022 255);
+  --accent-on: oklch(1 0 0);
+  --ring: oklch(0.58 0.15 258);
+
+  /* Status. */
+  --danger: oklch(0.53 0.19 25);
+  --danger-on: oklch(1 0 0);
+  --danger-soft: oklch(0.963 0.022 20);
+  --warning: oklch(0.52 0.11 80);
+  --warning-soft: oklch(0.968 0.04 85);
+  --success: oklch(0.5 0.12 155);
+  --success-soft: oklch(0.963 0.03 155);
+
+  /* Course lines: theme lightness and chroma; hue comes from --h per course. */
+  --cf-l: 0.956;
+  --cf-c: 0.026;
+  --ce-l: 0.84;
+  --ce-c: 0.055;
+  --ci-l: 0.42;
+  --ci-c: 0.085;
+  --cs-l: 0.52;
+  --cs-c: 0.1;
+  --cs-on: oklch(1 0 0);
+
+  /* Type. */
+  --font-sans:
+    "Geist", ui-sans-serif, system-ui, "Segoe UI", Roboto, Helvetica, Arial,
+    sans-serif;
+  /* Page titles and the one item a view is about; never figures or UI. */
+  --font-display: "Geist Serif", ui-serif, Georgia, "Times New Roman", serif;
+  --font-mono:
+    "Geist Mono", ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono",
+    monospace;
+  --text-2xs: 0.6875rem; /* 11 */
+  --text-xs: 0.75rem; /* 12 */
+  --text-sm: 0.8125rem; /* 13 */
+  --text-base: 0.875rem; /* 14 */
+  --text-md: 1rem; /* 16 */
+  --text-lg: 1.25rem; /* 20 */
+  --text-xl: 1.5rem; /* 24 */
+  --text-2xl: 2rem; /* 32 */
+
+  /* 4px spacing scale. */
+  --space-0-5: 0.125rem;
+  --space-1: 0.25rem;
+  --space-1-5: 0.375rem;
+  --space-2: 0.5rem;
+  --space-2-5: 0.625rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  /* Radii: tags, controls, panels, overlays. */
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+
+  /* Elevation: only overlays float. */
+  --shadow-xs: 0 1px 2px oklch(0.2 0.01 265 / 0.06);
+  --shadow-popover:
+    0 1px 2px oklch(0.2 0.01 265 / 0.06),
+    0 10px 28px -6px oklch(0.2 0.01 265 / 0.16);
+  --shadow-dialog:
+    0 2px 4px oklch(0.2 0.01 265 / 0.06),
+    0 28px 64px -12px oklch(0.2 0.01 265 / 0.28);
+  --scrim: oklch(0.2 0.01 265 / 0.36);
+
+  /* Motion. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-1: 100ms;
+  --dur-2: 160ms;
+  --dur-3: 240ms;
+
+  /* Layout. */
+  --sidebar-width: 15rem;
+  --sidebar-rail: 3.25rem;
+  --header-height: 3.25rem;
+  --tabbar-height: 3.5rem;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: oklch(0.178 0.005 265);
+  --bg-sidebar: oklch(0.155 0.005 265);
+  --surface: oklch(0.212 0.006 265);
+  --surface-2: oklch(0.198 0.005 265);
+  --hover: oklch(0.248 0.006 265);
+  --active: oklch(0.285 0.007 265);
+  --line: oklch(0.268 0.006 265);
+  --line-strong: oklch(0.33 0.007 265);
+  --control-edge: oklch(0.54 0.01 265);
+
+  --fg: oklch(0.955 0.003 265);
+  --fg-muted: oklch(0.73 0.01 265);
+  --fg-faint: oklch(0.56 0.01 265);
+
+  --primary: oklch(0.945 0.003 265);
+  --primary-hover: oklch(0.86 0.004 265);
+  --primary-on: oklch(0.19 0.006 265);
+
+  --accent: oklch(0.72 0.12 256);
+  --accent-ink: oklch(0.79 0.1 256);
+  --accent-soft: oklch(0.285 0.045 260);
+  --accent-on: oklch(0.18 0.03 260);
+  --ring: oklch(0.72 0.12 256);
+
+  --danger: oklch(0.73 0.16 24);
+  --danger-on: oklch(0.18 0.02 25);
+  --danger-soft: oklch(0.285 0.06 22);
+  --warning: oklch(0.83 0.13 82);
+  --warning-soft: oklch(0.29 0.05 75);
+  --success: oklch(0.79 0.13 155);
+  --success-soft: oklch(0.275 0.045 155);
+
+  --cf-l: 0.285;
+  --cf-c: 0.032;
+  --ce-l: 0.46;
+  --ce-c: 0.06;
+  --ci-l: 0.87;
+  --ci-c: 0.055;
+  --cs-l: 0.75;
+  --cs-c: 0.085;
+  --cs-on: oklch(0.19 0.02 265);
+
+  --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.3);
+  --shadow-popover:
+    0 0 0 1px oklch(1 0 0 / 0.04) inset, 0 1px 2px oklch(0 0 0 / 0.3),
+    0 12px 32px -6px oklch(0 0 0 / 0.55);
+  --shadow-dialog:
+    0 0 0 1px oklch(1 0 0 / 0.05) inset, 0 2px 6px oklch(0 0 0 / 0.35),
+    0 32px 72px -12px oklch(0 0 0 / 0.65);
+  --scrim: oklch(0.08 0.005 265 / 0.6);
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --line: oklch(0.7 0.01 265);
+    --line-strong: oklch(0.55 0.01 265);
+    --control-edge: oklch(0.45 0.01 265);
+    --fg-muted: oklch(0.36 0.012 265);
+    --ce-l: 0.6;
+  }
+  :root[data-theme="dark"] {
+    --line: oklch(0.5 0.008 265);
+    --line-strong: oklch(0.65 0.008 265);
+    --control-edge: oklch(0.72 0.01 265);
+    --fg-muted: oklch(0.86 0.008 265);
+    --ce-l: 0.7;
+  }
+}
+
+/* Course tone: any element that sets --h (and optionally --cc) gets the line. */
+.course-tone {
+  --course-fill: oklch(var(--cf-l) calc(var(--cf-c) * var(--cc, 1)) var(--h));
+  --course-edge: oklch(var(--ce-l) calc(var(--ce-c) * var(--cc, 1)) var(--h));
+  --course-ink: oklch(var(--ci-l) calc(var(--ci-c) * var(--cc, 1)) var(--h));
+  --course-solid: oklch(var(--cs-l) calc(var(--cs-c) * var(--cc, 1)) var(--h));
+}
+
+@media (forced-colors: active) {
+  :root,
+  :root[data-theme="dark"] {
+    --bg: Canvas;
+    --bg-sidebar: Canvas;
+    --surface: Canvas;
+    --surface-2: Canvas;
+    --hover: Canvas;
+    --active: Highlight;
+    --line: CanvasText;
+    --line-strong: CanvasText;
+    --control-edge: ButtonText;
+    --fg: CanvasText;
+    --fg-muted: CanvasText;
+    --fg-faint: GrayText;
+    --primary: ButtonText;
+    --primary-hover: ButtonText;
+    --primary-on: ButtonFace;
+    --accent: Highlight;
+    --accent-ink: CanvasText;
+    --accent-soft: Canvas;
+    --accent-on: HighlightText;
+    --ring: Highlight;
+    --danger: CanvasText;
+    --danger-on: Canvas;
+    --danger-soft: Canvas;
+    --warning: CanvasText;
+    --warning-soft: Canvas;
+    --success: CanvasText;
+    --success-soft: Canvas;
+    --cs-on: Canvas;
+  }
+  .course-tone {
+    --course-fill: Canvas;
+    --course-edge: CanvasText;
+    --course-ink: CanvasText;
+    --course-solid: CanvasText;
+  }
+}
