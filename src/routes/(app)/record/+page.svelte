@@ -86,11 +86,6 @@
         !upcoming(item),
     ).length,
   );
-  /** The Rencana SKEM, shown on the semester it belongs to. */
-  function planFor(item: SkemSemester) {
-    const plan = skem?.plan;
-    return plan && plan.semester === item.semester ? plan : null;
-  }
 </script>
 
 <PageHeader title="Record">
@@ -325,8 +320,7 @@
         <div class="applications">
           <h3>
             Semester applications
-            {#if pending}<span class="pending">{pending} not submitted</span
-              >{/if}
+            {#if pending}<span class="pending">{pending} to submit</span>{/if}
           </h3>
           {#if semesters.length}
             <table>
@@ -359,14 +353,6 @@
                           ? "Upcoming"
                           : skemStatuses[item.status]}</Badge
                       >
-                      {#if planFor(item)}
-                        {@const plan = planFor(item)!}
-                        <span class="plan num"
-                          >{skemPlanStatuses[plan.status]}{plan.activities
-                            ? ` · ${plan.activities} ${plan.activities === 1 ? "activity" : "activities"}`
-                            : ""}</span
-                        >
-                      {/if}
                     </td>
                   </tr>
                 {/each}
@@ -376,6 +362,17 @@
             <p class="note">
               Semester statuses are unavailable. View your applications in
               StudentConnect.
+            </p>
+          {/if}
+          {#if skem.plan}
+            <!-- A separate step from the application: Kemahasiswaan's
+                 plan page may name another semester, so it is not tied
+                 to a row. -->
+            <p class="plan num">
+              Rencana SKEM / Konversi: {skemPlanStatuses[skem.plan.status]}{skem
+                .plan.activities
+                ? ` · ${skem.plan.activities} ${skem.plan.activities === 1 ? "activity" : "activities"}`
+                : ""}
             </p>
           {/if}
         </div>
@@ -592,8 +589,7 @@
   /* The plan is a separate step from the application, so it reads as a
      quiet second line rather than a second badge. */
   .plan {
-    display: block;
-    margin-top: var(--space-0-5);
+    margin: var(--space-2) 0 0;
     color: var(--fg-muted);
     font-size: var(--text-xs);
   }
