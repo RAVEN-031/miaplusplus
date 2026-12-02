@@ -12,6 +12,12 @@
     [...requirements].sort((a, b) => Number(a.met) - Number(b.met)),
   );
   const met = $derived(requirements.filter((item) => item.met).length);
+  /** While some are unmet, the met ones fold into one row. */
+  let showMet = $state(false);
+  const folded = $derived(!showMet && met > 0 && met < requirements.length);
+  const shown = $derived(
+    folded ? ordered.filter((item) => !item.met) : ordered,
+  );
 </script>
 
 <section class="status" aria-labelledby="skem-status-title">
@@ -20,7 +26,7 @@
     <span class="count num">{met} of {requirements.length} met</span>
   </h3>
   <ul>
-    {#each ordered as item (item.label)}
+    {#each shown as item (item.label)}
       <li class:met={item.met}>
         <Icon
           name={item.met ? "check-circle" : "x-circle"}
@@ -34,6 +40,15 @@
         <span class="state">{item.met ? "Done" : "Not yet"}</span>
       </li>
     {/each}
+    {#if folded}
+      <li class="met">
+        <Icon name="check-circle" weight="fill" size={16} />
+        <button type="button" class="more" onclick={() => (showMet = true)}
+          >Show {met} met {met === 1 ? "requirement" : "requirements"}</button
+        >
+        <span class="state">Done</span>
+      </li>
+    {/if}
   </ul>
   <p class="note">
     Kemahasiswaan only counts portfolios already submitted as SKEM.
@@ -101,6 +116,25 @@
   .met .state {
     color: var(--fg-muted);
     font-weight: 400;
+  }
+  .more {
+    justify-self: start;
+    min-height: 1.5rem;
+    padding: 0;
+    text-align: start;
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 0.2em;
+    border: 0;
+    background: none;
+    color: var(--fg-muted);
+    font: inherit;
+    font-size: var(--text-xs);
+    cursor: pointer;
+  }
+  .more:hover {
+    color: var(--fg);
+    text-decoration-color: currentColor;
   }
   .note {
     margin: 0;

@@ -5,7 +5,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "svelte-sonner";
 import { AuthSession } from "$lib/auth.svelte";
-import { registerCourses } from "$lib/components/course/courses.svelte";
+import {
+  courseKey,
+  registerCourses,
+} from "$lib/components/course/courses.svelte";
 import { semesterClasses } from "./schedule/semester";
 import { DashboardSource } from "./source.svelte";
 import { courseOf, endTimestamp } from "./format";
@@ -31,6 +34,7 @@ import {
   eventTimestamp,
   formatJakartaTime,
   jakartaToday,
+  miaDate,
   sampleAttendance,
   sampleAttendanceStats,
   sampleMeetings,
@@ -287,6 +291,7 @@ export class Workspace {
                 this.timeline,
                 this.classroomSubmissions.data,
                 this.classroomFinished.data,
+                this.#meetingDate,
               )
             : []),
           ...(this.courses ? classEvents(this.courses, this.today) : []),
@@ -683,6 +688,20 @@ export class Workspace {
     const item = this.#attendanceById.get(id);
     return item?.meetings && "Ok" in item.meetings ? item.meetings.Ok : null;
   }
+
+  /** When a Classroom course holds its Nth meeting, from MIA Presensi. */
+  #meetingDate = (course: string, meeting: number) => {
+    const key = courseKey(course);
+    const match = this.attendance.data?.courses.find(
+      (entry) => courseKey(entry.nama_mk) === key,
+    );
+    const held = match
+      ? this.meetings(String(match.id_kelas))?.find(
+          (entry) => entry.pertemuan_ke === meeting,
+        )
+      : undefined;
+    return miaDate(held?.tanggal ?? null);
+  };
 
   /** Meetings planned for a class this semester, when MIA reports it. */
   plannedMeetings(id: string): number | undefined {

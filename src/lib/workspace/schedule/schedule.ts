@@ -124,3 +124,11 @@ export function hourRange(events: AgendaEvent[], includeDeadlines: boolean) {
   }
   return { start, end: Math.min(end, 24 * 60) };
 }
+
+/** Deadlines of one day grouped by due time, so same-time flags share one. */
+export function byTime(deadlines: AgendaEvent[]) {
+  const groups = new Map<string, AgendaEvent[]>();
+  for (const event of deadlines)
+    groups.set(event.time, [...(groups.get(event.time) ?? []), event]);
+  return [...groups].map(([time, events]) => ({ time, events }));
+}

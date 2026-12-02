@@ -362,8 +362,7 @@
                       {#if planFor(item)}
                         {@const plan = planFor(item)!}
                         <span class="plan num"
-                          >{skemPlanStatuses[plan.status]}{plan.activities !=
-                          null
+                          >{skemPlanStatuses[plan.status]}{plan.activities
                             ? ` · ${plan.activities} ${plan.activities === 1 ? "activity" : "activities"}`
                             : ""}</span
                         >

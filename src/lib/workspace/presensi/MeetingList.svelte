@@ -64,8 +64,7 @@
       {#if row.kind === "hidden"}
         {@const count = row.meetings.length}
         <li class="present folded">
-          <span class="no num">{span(row.meetings)}</span>
-          <span class="when"></span>
+          <span class="no range num">{span(row.meetings)}</span>
           <button
             type="button"
             class="topic more"
@@ -138,6 +137,11 @@
   .when {
     color: var(--fg-muted);
     font-size: var(--text-xs);
+  }
+  /* A folded run has no date, so "1–12" takes both leading columns. */
+  .range {
+    grid-column: 1 / span 2;
+    white-space: nowrap;
   }
   .topic {
     overflow: hidden;

@@ -8,7 +8,7 @@
     type AgendaEvent,
   } from "../data";
   import { courseOf, timeRange } from "../format";
-  import { hourRange, lanes } from "./schedule";
+  import { byTime, hourRange, lanes } from "./schedule";
 
   /**
    * The week as a Gantt chart: one row per day, hours across, classes as
@@ -55,7 +55,7 @@
       return {
         day,
         placed,
-        deadlines: items.filter((event) => event.kind === "deadline"),
+        deadlines: byTime(items.filter((event) => event.kind === "deadline")),
         laneCount: Math.max(1, ...placed.map((item) => item.lanes)),
       };
     }),
@@ -118,18 +118,27 @@
             <span class="grid" style:left={x(hour * 60)} aria-hidden="true"
             ></span>
           {/each}
-          {#each row.deadlines as event, index (event.id)}
-            {@const at = fraction(minutesOf(event.time)) * 100}
+          {#each row.deadlines as group, index (group.time)}
+            {@const event = group.events[0]}
+            {@const many = group.events.length}
+            {@const at = fraction(minutesOf(group.time)) * 100}
+            <!-- Several due at the same time share one flag that opens the day. -->
             <button
               type="button"
               class="milestone course-tone drop-in"
               style:--i={rowIndex + index}
               class:flip={at > 72}
               style={lineStyle(courseOf(event))}
-              style:left={x(minutesOf(event.time))}
-              aria-label={`${event.title}, due ${event.time} WIB`}
-              title={compact ? `${event.title}, due ${event.time}` : undefined}
-              onclick={() => onselect(event)}
+              style:left={x(minutesOf(group.time))}
+              aria-label={many > 1
+                ? `${many} deadlines due ${group.time} WIB, open in day view`
+                : `${event.title}, due ${event.time} WIB`}
+              title={compact
+                ? many > 1
+                  ? `${many} deadlines, due ${group.time}`
+                  : `${event.title}, due ${event.time}`
+                : undefined}
+              onclick={() => (many > 1 ? onday(row.day) : onselect(event))}
             >
               <span class="flag" aria-hidden="true"
                 ><Icon
@@ -139,7 +148,8 @@
                 /></span
               >
               <span class="ms-label"
-                ><span class="num">{event.time}</span> {event.title}</span
+                ><span class="num">{group.time}</span>
+                {many > 1 ? `${many} deadlines` : event.title}</span
               >
             </button>
           {/each}
