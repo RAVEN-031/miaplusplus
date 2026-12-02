@@ -180,22 +180,31 @@ fn apply_statistic(progress: &mut SkemProgress, body: &str) {
             (!text.is_empty()).then(|| SkemRequirement {
                 label: text,
                 hint,
-                met: met.as_bool().unwrap_or(false),
+                met: flag(met).unwrap_or(false),
             })
         })
         .collect();
-    let passed = match data.status_kelulusan_skem {
-        Some(Value::Number(n)) => n.as_i64().map(|n| n == 1),
-        Some(Value::String(s)) => Some(s.trim() == "1"),
-        Some(Value::Bool(b)) => Some(b),
-        _ => None,
-    };
+    let passed = data.status_kelulusan_skem.as_ref().and_then(flag);
     progress.complete = progress.complete.or(passed);
     progress.credits = progress.credits.or(data.total_kredit_skem_akumulasi);
     progress.target = progress
         .target
         .or(data.total_kredit_skem_yang_harus_dicapai);
     progress.ipk = progress.ipk.or(data.ip_skem_akumulasi);
+}
+
+/// Kemahasiswaan writes yes/no as `true`, `1` or `"1"` depending on the field.
+fn flag(value: &Value) -> Option<bool> {
+    match value {
+        Value::Bool(b) => Some(*b),
+        Value::Number(n) => n.as_i64().map(|n| n == 1),
+        Value::String(s) => match s.trim().to_lowercase().as_str() {
+            "1" | "true" => Some(true),
+            "0" | "false" => Some(false),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 fn normalize(element: ElementRef<'_>) -> String {
@@ -421,6 +430,32 @@ mod tests {
             Some("Portofolio olahraga yang telah diajukan")
         );
         assert!(!sport.met);
+        let mut untouched = SkemProgress::default();
+        apply_statistic(&mut untouched, r#"{"status":"error"}"#);
+        assert!(untouched.requirements.is_empty());
+    }
+
+    #[test]
+    fn skem_requirements_keep_their_order_and_any_flag_form() {
+        let body = r#"{"status":"ok","data":{"kumpulanSyaratKelulusanSkem":{
+            "Zeta lomba": 1, "Alpha seminar": "0", "Mid PKM": "1", "Beta olahraga": true
+        }}}"#;
+        let mut progress = SkemProgress::default();
+        apply_statistic(&mut progress, body);
+        let seen: Vec<_> = progress
+            .requirements
+            .iter()
+            .map(|r| (r.label.as_str(), r.met))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("Zeta lomba", true),
+                ("Alpha seminar", false),
+                ("Mid PKM", true),
+                ("Beta olahraga", true),
+            ]
+        );
         let mut untouched = SkemProgress::default();
         apply_statistic(&mut untouched, r#"{"status":"error"}"#);
         assert!(untouched.requirements.is_empty());
