@@ -47,7 +47,7 @@ impl StudyTerm {
     }
 }
 
-/// MIA's per-course grade list (every attempt). Only the fields needed to
+/// MIA's transcript rows (the counted grade of each course). Only the fields needed to
 /// group semesters are read; identity fields are ignored.
 #[derive(Deserialize)]
 struct GradeList {
@@ -526,11 +526,11 @@ impl Connection {
         Err("MIA returned too many courses. Open MIA to see your full timetable.".into())
     }
 
-    /// IPS for every graded semester, worked out from MIA's grade list the
-    /// same way MIA's own grades page does. Falls back to study plans.
+    /// IPS for every graded semester from the transcript's counted grades,
+    /// matching the Transcript panel. Falls back to study plans.
     async fn mia_study_history(&self, context: &Context) -> AuthResult<Vec<StudyTerm>> {
         match self
-            .mia_data::<GradeList>("/api/penilaian/transkrip/daftar-nilai", &[], context)
+            .mia_data::<GradeList>("/api/penilaian/transkrip/transkrip-matkul", &[], context)
             .await
         {
             Ok(list) => {
