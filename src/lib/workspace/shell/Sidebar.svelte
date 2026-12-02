@@ -5,6 +5,7 @@
   import IconButton from "$lib/components/ui/IconButton.svelte";
   import Kbd from "$lib/components/ui/Kbd.svelte";
   import Tooltip from "$lib/components/ui/Tooltip.svelte";
+  import { stillOpen } from "../assignments/status";
   import { addDays, eventTimestamp } from "../data";
   import { modKey } from "../keys";
   import { getWorkspace, sections } from "../workspace.svelte";
@@ -18,8 +19,9 @@
   );
   const dueThisWeek = $derived.by(() => {
     const end = Date.parse(`${addDays(ws.today, 7)}T00:00:00+07:00`);
-    return ws.upcomingDeadlines.filter((event) => eventTimestamp(event) < end)
-      .length;
+    return ws.upcomingDeadlines.filter(
+      (event) => eventTimestamp(event) < end && stillOpen(event),
+    ).length;
   });
 
   let links = $state<HTMLAnchorElement[]>([]);
@@ -112,8 +114,10 @@
             {#if section.id === "assignments" && dueThisWeek}
               <span
                 class="count num"
-                title={`${dueThisWeek} due in the next 7 days`}
-                >{dueThisWeek}<span class="sr-only"> due this week</span></span
+                title={`${dueThisWeek} to do in the next 7 days`}
+                >{dueThisWeek}<span class="sr-only">
+                  to do this week</span
+                ></span
               >
             {/if}
           </a>

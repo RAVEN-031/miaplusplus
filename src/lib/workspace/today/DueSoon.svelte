@@ -1,5 +1,6 @@
 <script lang="ts">
   import CourseTag from "$lib/components/course/CourseTag.svelte";
+  import { stillOpen } from "../assignments/status";
   import { addDays, eventTimestamp, type AgendaEvent } from "../data";
   import { courseOf, dayLabel, relativeTime } from "../format";
 
@@ -38,7 +39,7 @@
           <span class="text">
             <span class="title">{event.title}</span>
             <span class="meta num">
-              <span class:urgent={left < 86_400_000}
+              <span class:urgent={left < 86_400_000 && stillOpen(event)}
                 >{dayLabel(event.date, today)}, {event.time}</span
               >
               <span class="left"

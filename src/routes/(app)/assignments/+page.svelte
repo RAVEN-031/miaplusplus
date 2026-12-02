@@ -25,6 +25,7 @@
     activityIcons,
     activityLabels,
     activityPlurals,
+    stillOpen,
     submissionBadge,
   } from "$lib/workspace/assignments/status";
   import type { ActivityKind } from "$lib/workspace/data";
@@ -318,6 +319,8 @@
                   {@const left = group.dateless
                     ? Infinity
                     : eventTimestamp(item) - ws.now}
+                  {@const urgent =
+                    !group.past && left < 86_400_000 && stillOpen(item)}
                   {@const badge = submissionBadge(
                     item.submission,
                     !!group.past,
@@ -326,7 +329,8 @@
                     class="enter"
                     style:--i={groupIndex * 2 + index}
                     class:past={group.past}
-                    class:soon={!group.past && left < 86_400_000}
+                    class:done={!group.past && !stillOpen(item)}
+                    class:soon={urgent}
                   >
                     <button
                       type="button"
@@ -377,9 +381,7 @@
                           <span class="date"
                             >{dayLabel(item.date, ws.today)}, {item.time}</span
                           >
-                          <span
-                            class="rel"
-                            class:soon={!group.past && left < 86_400_000}
+                          <span class="rel" class:soon={urgent}
                             >{group.past ? "Passed " : "Due "}{relativeTime(
                               eventTimestamp(item),
                               ws.now,
@@ -575,7 +577,9 @@
     font-weight: 500;
   }
   .past .title,
-  .past .date {
+  .past .date,
+  .done .title,
+  .done .date {
     color: var(--fg-muted);
   }
   .open {

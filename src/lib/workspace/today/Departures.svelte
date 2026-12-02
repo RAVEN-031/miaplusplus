@@ -1,7 +1,7 @@
 <script lang="ts">
   import CourseTag from "$lib/components/course/CourseTag.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { submissionBadge } from "../assignments/status";
+  import { stillOpen, submissionBadge } from "../assignments/status";
   import { eventTimestamp, type AgendaEvent } from "../data";
   import {
     courseOf,
@@ -38,7 +38,9 @@
     if (event.kind === "deadline")
       return state === "done"
         ? (submissionBadge(event.submission, true)?.label ?? "Deadline passed")
-        : `Due ${relativeTime(start, now)}`;
+        : stillOpen(event)
+          ? `Due ${relativeTime(start, now)}`
+          : "Submitted";
     if (state === "done") return "Done";
     if (state === "now")
       return `Ends ${relativeTime(endTimestamp(event), now)}`;

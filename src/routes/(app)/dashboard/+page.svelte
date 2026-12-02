@@ -7,6 +7,7 @@
   import Button from "$lib/components/ui/Button.svelte";
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { stillOpen } from "$lib/workspace/assignments/status";
   import { addDays, eventTimestamp, formatDay } from "$lib/workspace/data";
   import {
     classLoad,
@@ -65,19 +66,33 @@
     ws.schedule.view = "timeline";
     void goto("/schedule");
   }
+  /** The next class or deadline still to act on; submitted work is done. */
   const nextToday = $derived(
-    todayItems.find((event) => eventTimestamp(event) > ws.now),
+    todayItems.find(
+      (event) =>
+        eventTimestamp(event) > ws.now &&
+        (event.kind !== "deadline" || stillOpen(event)),
+    ),
   );
   const todayLoad = $derived(classLoad(todayItems));
   const classCount = $derived(todayLoad.count);
-  const dueCount = $derived(todayLoad.deadlines);
+  /** Today's deadlines with something still to do; submitted ones are done. */
+  const dueCount = $derived(
+    todayItems.filter((event) => event.kind === "deadline" && stillOpen(event))
+      .length,
+  );
+  const doneCount = $derived(todayLoad.deadlines - dueCount);
   /** "3 classes (6 h 40 min)": how many, and how long in class. */
   function classesLabel(load: { count: number; minutes: number }) {
     const count = `${load.count} ${load.count === 1 ? "class" : "classes"}`;
     return load.minutes ? `${count} (${formatMinutes(load.minutes)})` : count;
   }
   const todaySummary = $derived(
-    `${classesLabel(todayLoad)} · ${dueCount} ${dueCount === 1 ? "deadline" : "deadlines"}`,
+    `${classesLabel(todayLoad)} · ${
+      !dueCount && doneCount
+        ? `${doneCount} submitted`
+        : `${dueCount} ${dueCount === 1 ? "deadline" : "deadlines"}`
+    }`,
   );
   const tomorrowSummary = $derived(
     [

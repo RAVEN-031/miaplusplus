@@ -13,7 +13,7 @@
   } from "../data";
   import { courseOf, dayLabel, longDate, relativeTime } from "../format";
   import { getWorkspace } from "../workspace.svelte";
-  import { activityLabels, submissionBadge } from "./status";
+  import { activityLabels, stillOpen, submissionBadge } from "./status";
 
   /**
    * The selected deadline beside the list on wide screens: when it is due,
@@ -55,7 +55,7 @@
     {#if event.dateless}<Badge tone="neutral">No due date</Badge>{:else}<Badge
         tone={passed
           ? "neutral"
-          : due - ws.now < 86_400_000
+          : due - ws.now < 86_400_000 && stillOpen(event)
             ? "accent"
             : "neutral"}
         dot
