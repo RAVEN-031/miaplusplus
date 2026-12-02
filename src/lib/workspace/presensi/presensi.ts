@@ -1,5 +1,8 @@
 import type { AttendanceStats } from "../data";
 
+/** The attendance minimum, as a share of planned meetings. */
+export const attendanceMinimum = 80;
+
 /** Meetings in a regular ITS semester, used when MIA gives no plan. */
 export const plannedMeetings = 16;
 
@@ -22,19 +25,21 @@ export type AttendanceRisk = {
 /**
  * How close a course is to its attendance minimum. The minimum applies to
  * the planned meetings for the semester, so absences already recorded use up
- * an allowance of `planned − required` missed meetings.
+ * an allowance of `planned − required` missed meetings. Excused and sick
+ * meetings count as attended; only absences use up the allowance.
  */
 export function attendanceRisk(
   stats: AttendanceStats,
-  minimum: number,
-  options: { countExcused?: boolean; planned?: number } = {},
+  minimum: number = attendanceMinimum,
+  options: { planned?: number } = {},
 ): AttendanceRisk {
   const hadir = stats.hadir ?? 0;
   const izin = stats.izin ?? 0;
   const sakit = stats.sakit ?? 0;
   const alpa = stats.alpa ?? 0;
   const recorded = hadir + izin + sakit + alpa;
-  const attended = hadir + (options.countExcused ? izin + sakit : 0);
+  // Excused and sick meetings count as attended.
+  const attended = hadir + izin + sakit;
   const planned = Math.max(options.planned ?? plannedMeetings, recorded);
   const required = Math.ceil(
     (planned * Math.min(100, Math.max(0, minimum))) / 100,

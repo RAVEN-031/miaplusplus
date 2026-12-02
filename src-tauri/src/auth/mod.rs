@@ -619,31 +619,6 @@ pub async fn classroom_get_timeline(
 }
 
 #[tauri::command]
-pub async fn classroom_get_grades(
-    app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
-) -> AuthResult<classroom::ClassroomGrades> {
-    classroom_request(&app, &window, |connection, context| async move {
-        connection.classroom_grades(&context).await
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn classroom_get_course_grades(
-    app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
-    course_id: u64,
-) -> AuthResult<classroom::CourseGradeItems> {
-    classroom_request(&app, &window, |connection, context| async move {
-        connection
-            .classroom_course_grades(course_id, &context)
-            .await
-    })
-    .await
-}
-
-#[tauri::command]
 pub async fn classroom_get_announcements(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
@@ -697,6 +672,28 @@ pub async fn mia_get_attendance(
     let result = connection
         .mia_attendance(class_id.as_deref(), all_stats.unwrap_or(false), &context)
         .await;
+    let expired = result
+        .as_ref()
+        .is_err_and(|error| error == mia::SESSION_EXPIRED);
+    finish_app_request(
+        &app,
+        App::Mia,
+        id,
+        &connection,
+        expired.then_some(mia::SESSION_EXPIRED),
+    )?;
+    result
+}
+
+#[tauri::command]
+pub async fn mia_get_transcript(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<mia::Transcript> {
+    authorize(&window)?;
+    let state = app.state::<AuthState>();
+    let (id, connection, context) = app_connection(&state, App::Mia)?;
+    let result = connection.mia_transcript(&context).await;
     let expired = result
         .as_ref()
         .is_err_and(|error| error == mia::SESSION_EXPIRED);

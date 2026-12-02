@@ -70,6 +70,10 @@
       .map((point, index) => `${index ? "L" : "M"}${x(index)} ${y(point.ips)}`)
       .join(" "),
   );
+  /** Changes only when the grades do, so a resize never replays the draw. */
+  const dataKey = $derived(
+    points.map((point) => `${point.term}:${point.ips}`).join("|"),
+  );
   /** A wash under the line that fades out before the axis. */
   const area = $derived(
     points.length > 1
@@ -197,7 +201,9 @@
           y2={floorY}
         />
       {/if}
-      {#if points.length > 1}<path class="line" pathLength="1" d={line} />{/if}
+      {#if points.length > 1}
+        {#key dataKey}<path class="line" pathLength="1" d={line} />{/key}
+      {/if}
       {#each points as point, index (point.term)}
         <g
           class="point"
@@ -277,11 +283,6 @@
     {/if}
   </div>
   {@render footer?.()}
-  {#if !compact}
-    <p class="note">
-      Axis starts at {domain.min.toFixed(1)} to show change between semesters.
-    </p>
-  {/if}
   <table class="sr-only">
     <caption
       >IPS by semester{reference != null
@@ -397,7 +398,10 @@
   /* The line draws left to right; each semester lands as it is reached. */
   .line {
     stroke-dasharray: 1;
-    animation: draw 900ms var(--ease-out) 120ms both;
+    /* Draws with the points; under reduced motion it fades in with them. */
+    animation:
+      draw 900ms var(--ease-out) 120ms both,
+      overlay-in 360ms var(--ease-out) 120ms both;
     fill: none;
     stroke: var(--fg);
     stroke-width: 2;
@@ -495,11 +499,6 @@
     align-items: center;
     gap: 0.125rem;
     font-weight: 500;
-  }
-  .note {
-    margin: 0;
-    color: var(--fg-muted);
-    font-size: var(--text-2xs);
   }
   @media (forced-colors: active) {
     .line,

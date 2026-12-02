@@ -45,6 +45,8 @@ struct Deadline {
     url: String,
     kind: Kind,
     submission: Submission,
+    /// Classroom gives no due date; shown as due at the end of this week.
+    undated: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -104,39 +106,6 @@ struct CalendarEvent {
 #[derive(Deserialize)]
 struct Course {
     fullname: String,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClassroomGrades {
-    courses: Vec<CourseGrade>,
-}
-
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CourseGrade {
-    course_id: u64,
-    course: String,
-    grade: Option<String>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CourseGradeItems {
-    items: Vec<GradeItem>,
-}
-
-#[derive(Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct GradeItem {
-    name: String,
-    /// A category heading or the course total, rather than a graded item.
-    group: bool,
-    grade: Option<String>,
-    range: Option<String>,
-    percentage: Option<String>,
-    weight: Option<String>,
-    feedback: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -295,34 +264,77 @@ impl Connection {
             }
         }
 
+        // Assignments with no due date never reach the calendar. Find them
+        // on the course pages; unsubmitted ones count as due this Sunday.
+        let undated = self.undated_assignments(&deadlines, context).await?;
+        let due = end_of_week(now);
+        deadlines.extend(undated.into_iter().map(|(module, title, course)| Deadline {
+            // Negative space keeps these ids apart from calendar event ids.
+            id: u64::MAX - module,
+            title,
+            course,
+            due_at: due,
+            url: format!("{}mod/assign/view.php?id={module}", self.origin.as_str()),
+            kind: Kind::Assign,
+            submission: Submission::Unknown,
+            undated: true,
+        }));
+
         // Submission status, read from each assignment's own page.
-        let assignments: Vec<usize> = deadlines
+        // Dated assignments first, so the page budget favours real deadlines.
+        let mut assignments: Vec<usize> = deadlines
             .iter()
             .enumerate()
             .filter(|(_, item)| item.kind == Kind::Assign)
             .map(|(index, _)| index)
-            .take(STATUS_LIMIT)
             .collect();
+        assignments.sort_by_key(|index| deadlines[*index].undated);
+        assignments.truncate(STATUS_LIMIT);
         let statuses = stream::iter(assignments)
             .map(|index| {
                 let path = Url::parse(&deadlines[index].url)
                     .map(|url| format!("{}?{}", url.path(), url.query().unwrap_or("")))
                     .unwrap_or_default();
                 async move {
-                    let status = match self.classroom_page(&path, context).await {
-                        Ok(body) => Ok(submission_status(&body)),
+                    let page = match self.classroom_page(&path, context).await {
+                        Ok(body) => Ok(Some((
+                            submission_status(&body),
+                            has_due_date(&body),
+                            opened_at(&body),
+                        ))),
                         Err(error) if error == SESSION_EXPIRED => Err(error),
-                        Err(_) => Ok(Submission::Unknown),
+                        Err(_) => Ok(None),
                     };
-                    (index, status)
+                    (index, page)
                 }
             })
             .buffer_unordered(PAGE_CONCURRENCY)
             .collect::<Vec<_>>()
             .await;
-        for (index, status) in statuses {
-            deadlines[index].submission = status?;
+        // An undated assignment stays only if its page was read, it really
+        // has no due date (it may just be outside the calendar window), and
+        // the student still has work to do.
+        let mut keep_undated = HashSet::new();
+        for (index, page) in statuses {
+            let Some((status, dated, opened)) = page? else {
+                continue;
+            };
+            deadlines[index].submission = status;
+            // Without a due date, the work is due at the end of the week it
+            // opened; with no opening date either, at the end of this week.
+            if deadlines[index].undated
+                && let Some(opened) = opened
+            {
+                deadlines[index].due_at = end_of_week(opened);
+            }
+            if deadlines[index].undated
+                && !dated
+                && !matches!(status, Submission::Submitted | Submission::NothingToSubmit)
+            {
+                keep_undated.insert(deadlines[index].id);
+            }
         }
+        deadlines.retain(|item| !item.undated || keep_undated.contains(&item.id));
 
         deadlines.sort_by_key(|item| (item.due_at, item.id));
         Ok(ClassroomTimeline {
@@ -332,6 +344,50 @@ impl Connection {
             refreshed_at: timestamp()?,
             complete,
         })
+    }
+
+    /// Assignment links on the student's course pages that the calendar
+    /// did not list: (module id, title, course name).
+    async fn undated_assignments(
+        &self,
+        known: &[Deadline],
+        context: &Context,
+    ) -> AuthResult<Vec<(u64, String, String)>> {
+        let known: HashSet<u64> = known
+            .iter()
+            .filter_map(|item| module_id(&item.url))
+            .collect();
+        let courses: Vec<(u64, String)> = self
+            .classroom_courses(context)
+            .await?
+            .into_iter()
+            .take(ANNOUNCEMENT_COURSES)
+            .collect();
+        let pages = stream::iter(courses)
+            .map(|(id, name)| async move {
+                let page = self
+                    .classroom_page(&format!("/course/view.php?id={id}"), context)
+                    .await;
+                (name, page)
+            })
+            .buffer_unordered(PAGE_CONCURRENCY)
+            .collect::<Vec<_>>()
+            .await;
+        let mut seen = known;
+        let mut found = Vec::new();
+        for (course, page) in pages {
+            let body = match page {
+                Ok(body) => body,
+                Err(error) if error == SESSION_EXPIRED => return Err(error),
+                Err(_) => continue,
+            };
+            for (module, title) in course_assignments(&body, &self.origin) {
+                if seen.insert(module) {
+                    found.push((module, title, course.clone()));
+                }
+            }
+        }
+        Ok(found)
     }
 
     /// The student's in-progress courses: id and name.
@@ -357,37 +413,6 @@ impl Connection {
                 Some((id, name))
             })
             .collect())
-    }
-
-    pub(in crate::auth) async fn classroom_grades(
-        &self,
-        context: &Context,
-    ) -> AuthResult<ClassroomGrades> {
-        let body = self
-            .classroom_page("/grade/report/overview/index.php", context)
-            .await?;
-        Ok(ClassroomGrades {
-            courses: overview_grades(&body),
-        })
-    }
-
-    pub(in crate::auth) async fn classroom_course_grades(
-        &self,
-        course_id: u64,
-        context: &Context,
-    ) -> AuthResult<CourseGradeItems> {
-        if course_id <= 1 {
-            return Err("This is not a Classroom course.".into());
-        }
-        let body = self
-            .classroom_page(
-                &format!("/grade/report/user/index.php?id={course_id}"),
-                context,
-            )
-            .await?;
-        Ok(CourseGradeItems {
-            items: grade_items(&body),
-        })
     }
 
     pub(in crate::auth) async fn classroom_announcements(
@@ -437,6 +462,55 @@ fn timestamp() -> AuthResult<u64> {
         .duration_since(SystemTime::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs())
         .map_err(|_| "Check your device clock and retry.".into())
+}
+
+/// Sunday 23:59:59 of the current week in Jakarta time (weeks start on
+/// Monday), as a Unix timestamp.
+fn end_of_week(now: u64) -> u64 {
+    let local_day = (now + WIB_OFFSET) / DAY;
+    // 1970-01-01 was a Thursday; Monday = 0 … Sunday = 6.
+    let weekday = (local_day + 3) % 7;
+    (local_day + (6 - weekday) + 1) * DAY - WIB_OFFSET - 1
+}
+
+/// The `id` of a canonical Classroom activity link.
+fn module_id(url: &str) -> Option<u64> {
+    Url::parse(url)
+        .ok()?
+        .query_pairs()
+        .find(|(key, _)| key == "id")?
+        .1
+        .parse()
+        .ok()
+}
+
+/// Assignment links on a course page: (module id, visible name), once each.
+fn course_assignments(body: &str, origin: &Url) -> Vec<(u64, String)> {
+    let html = Html::parse_document(body);
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for link in html.select(&selector("a[href*='/mod/assign/view.php']")) {
+        let Some(url) = link.value().attr("href").and_then(|h| origin.join(h).ok()) else {
+            continue;
+        };
+        if url.origin() != origin.origin() || url.path() != "/mod/assign/view.php" {
+            continue;
+        }
+        let Some(id) = url
+            .query_pairs()
+            .find(|(key, _)| key == "id")
+            .and_then(|(_, v)| v.parse::<u64>().ok())
+            .filter(|id| *id > 0)
+        else {
+            continue;
+        };
+        let name = visible_text(link);
+        if name.is_empty() || !seen.insert(id) {
+            continue;
+        }
+        out.push((id, name));
+    }
+    out
 }
 
 /// Every (year, month) in Jakarta time from `from` to `through`.
@@ -562,6 +636,7 @@ impl CalendarEvent {
             } else {
                 Submission::NotApplicable
             },
+            undated: false,
         })
     }
 }
@@ -605,6 +680,105 @@ fn selector(css: &str) -> Selector {
 
 /// The "Submission status" row on an assignment page, in English or
 /// Indonesian, mapped to a status. Anything unrecognised is `Unknown`.
+/// Whether an assignment page shows a due date: Moodle's activity dates
+/// ("Due:" / "Tenggat:") or a "Time remaining" row in the status table.
+fn has_due_date(body: &str) -> bool {
+    let html = Html::parse_document(body);
+    let dates = html
+        .select(&selector("[data-region='activity-dates'], .activity-dates"))
+        .map(|el| visible_text(el).to_lowercase())
+        .any(|text| {
+            ["due:", "tenggat", "batas waktu", "jatuh tempo"]
+                .iter()
+                .any(|word| text.contains(word))
+        });
+    dates
+        || html
+            .select(&selector(".submissionstatustable th"))
+            .map(|th| visible_text(th).to_lowercase())
+            .any(|text| text.contains("time remaining") || text.contains("sisa waktu"))
+}
+
+/// When an assignment opened, from Moodle's activity dates
+/// ("Opened: Wednesday, 18 November 2026, 12:00 AM", or Indonesian
+/// "Dibuka:"), as a Unix timestamp in Jakarta time.
+fn opened_at(body: &str) -> Option<u64> {
+    let html = Html::parse_document(body);
+    html.select(&selector(
+        "[data-region='activity-dates'] div, .activity-dates div",
+    ))
+    .map(visible_text)
+    .find_map(|line| {
+        let lower = line.to_lowercase();
+        let rest = ["opened:", "opens:", "dibuka:", "buka:"]
+            .iter()
+            .find_map(|label| lower.strip_prefix(label))?;
+        parse_moodle_date(rest)
+    })
+}
+
+/// "Wednesday, 18 November 2026, 12:00 AM" (time optional, 12- or 24-hour,
+/// English or Indonesian month) to a Unix timestamp in Jakarta time.
+fn parse_moodle_date(text: &str) -> Option<u64> {
+    const MONTHS: [&[&str]; 12] = [
+        &["january", "januari", "jan"],
+        &["february", "februari", "feb"],
+        &["march", "maret", "mar"],
+        &["april", "apr"],
+        &["may", "mei"],
+        &["june", "juni", "jun"],
+        &["july", "juli", "jul"],
+        &["august", "agustus", "aug", "agu"],
+        &["september", "sep"],
+        &["october", "oktober", "oct", "okt"],
+        &["november", "nov"],
+        &["december", "desember", "dec", "des"],
+    ];
+    let words: Vec<String> = text
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let month_at = words
+        .iter()
+        .position(|w| MONTHS.iter().any(|names| names.contains(&w.as_str())))?;
+    let month = MONTHS
+        .iter()
+        .position(|names| names.contains(&words[month_at].as_str()))? as i64
+        + 1;
+    let day: i64 = words.get(month_at.checked_sub(1)?)?.parse().ok()?;
+    let year: i64 = words.get(month_at + 1)?.parse().ok()?;
+    if !(1..=31).contains(&day) || !(2000..=2100).contains(&year) {
+        return None;
+    }
+    let (mut hour, mut minute) = (0, 0);
+    if let Some(clock) = words.get(month_at + 2) {
+        let clock = clock.replace('.', ":");
+        if let Some((h, m)) = clock.split_once(':') {
+            hour = h.parse().unwrap_or(0);
+            minute = m.parse().unwrap_or(0);
+            match words.get(month_at + 3).map(String::as_str) {
+                Some("pm") if hour < 12 => hour += 12,
+                Some("am") if hour == 12 => hour = 0,
+                _ => {}
+            }
+        }
+    }
+    // Days from civil (Howard Hinnant's algorithm).
+    let (y, m) = if month <= 2 {
+        (year - 1, month + 9)
+    } else {
+        (year, month - 3)
+    };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * m + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    let local = days * DAY as i64 + hour * 3_600 + minute * 60;
+    u64::try_from(local - WIB_OFFSET as i64).ok()
+}
+
 fn submission_status(body: &str) -> Submission {
     let html = Html::parse_document(body);
     for row in html.select(&selector(".submissionstatustable tr")) {
@@ -644,79 +818,6 @@ fn submission_status(body: &str) -> Submission {
         };
     }
     Submission::Unknown
-}
-
-/// A cell's visible text, or None for Moodle's empty markers.
-fn cell(text: String) -> Option<String> {
-    let text = text.trim().to_owned();
-    (!text.is_empty() && text != "-" && text != "–").then_some(text)
-}
-
-/// Rows of the grade overview: each course with its total, if graded.
-fn overview_grades(body: &str) -> Vec<CourseGrade> {
-    let html = Html::parse_document(body);
-    let mut seen = HashSet::new();
-    html.select(&selector("table.generaltable tbody tr"))
-        .filter_map(|row| {
-            let link = row.select(&selector("td.c0 a[href]")).next()?;
-            let href = Url::parse(link.value().attr("href")?).ok()?;
-            let course_id = href
-                .query_pairs()
-                .find(|(key, _)| key == "id")?
-                .1
-                .parse::<u64>()
-                .ok()
-                .filter(|id| *id > 1)?;
-            if !seen.insert(course_id) {
-                return None;
-            }
-            let course = visible_text(link);
-            let grade = row
-                .select(&selector("td.c1"))
-                .next()
-                .and_then(|td| cell(visible_text(td)));
-            Some(CourseGrade {
-                course_id,
-                course,
-                grade,
-            })
-        })
-        .collect()
-}
-
-/// Items in a course's user grade report, by Moodle's column classes.
-fn grade_items(body: &str) -> Vec<GradeItem> {
-    let html = Html::parse_document(body);
-    let column = |row: ElementRef, name: &str| {
-        row.select(&selector(&format!("td.column-{name}")))
-            .next()
-            .and_then(|td| cell(visible_text(td)))
-    };
-    html.select(&selector("table.user-grade tbody tr"))
-        .filter_map(|row| {
-            let name_cell = row
-                .select(&selector("th.column-itemname, td.column-itemname"))
-                .next()?;
-            let name = visible_text(name_cell);
-            if name.is_empty() {
-                return None;
-            }
-            let class = name_cell.value().attr("class").unwrap_or("");
-            let has_grade = row.select(&selector("td.column-grade")).next().is_some();
-            Some(GradeItem {
-                group: !has_grade
-                    || class.contains("category")
-                    || class.contains("baggt")
-                    || class.contains("baggb"),
-                grade: column(row, "grade"),
-                range: column(row, "range"),
-                percentage: column(row, "percentage"),
-                weight: column(row, "weight"),
-                feedback: column(row, "feedback"),
-                name,
-            })
-        })
-        .collect()
 }
 
 /// The course's announcements forum: a forum link named like one, or the
@@ -955,53 +1056,69 @@ mod tests {
     }
 
     #[test]
-    fn grade_overview_lists_courses_and_totals() {
-        let body = r#"<table class="flexible table generaltable"><tbody>
-            <tr><td class="cell c0"><a href="https://classroom.its.ac.id/course/user.php?mode=grade&id=812&user=5">Data Mining (A)</a></td><td class="cell c1">-</td></tr>
-            <tr><td class="cell c0"><a href="https://classroom.its.ac.id/course/user.php?mode=grade&id=900&user=5">Ethics (B)</a></td><td class="cell c1">87.50</td></tr>
-            <tr><td class="cell c0"><a href="https://classroom.its.ac.id/course/user.php?mode=grade&id=900&user=5">Ethics (B)</a></td><td class="cell c1">87.50</td></tr>
-            <tr class="emptyrow"><td class="cell c0"></td><td class="cell c1"></td></tr>
-            </tbody></table>"#;
-        assert_eq!(
-            overview_grades(body),
-            vec![
-                CourseGrade {
-                    course_id: 812,
-                    course: "Data Mining (A)".into(),
-                    grade: None
-                },
-                CourseGrade {
-                    course_id: 900,
-                    course: "Ethics (B)".into(),
-                    grade: Some("87.50".into())
-                },
-            ]
-        );
+    fn end_of_week_is_sunday_night_in_jakarta() {
+        // Wednesday 2026-12-02 10:00 WIB -> Sunday 2026-12-06 23:59:59 WIB.
+        let wednesday = 1_796_180_400;
+        let sunday_end = 1_796_576_399;
+        assert_eq!(end_of_week(wednesday), sunday_end);
+        // Sunday 23:00 WIB is still this week.
+        assert_eq!(end_of_week(sunday_end - 3_599), sunday_end);
+        // Monday 00:00 WIB starts the next week.
+        assert_eq!(end_of_week(sunday_end + 1), sunday_end + 7 * DAY);
     }
 
     #[test]
-    fn grade_items_use_column_classes_and_skip_hidden_text() {
-        let body = r#"<table class="generaltable boxaligncenter user-grade"><tbody>
-            <tr><th class="level1 column-itemname category"><span class="accesshide">Category</span>Data Mining</th></tr>
-            <tr><th class="level2 item column-itemname"><a href="x">Quiz 1</a></th>
-                <td class="column-weight">20.00 %</td><td class="column-grade">80.00</td>
-                <td class="column-range">0–100</td><td class="column-percentage">80.00 %</td>
-                <td class="column-feedback">Good</td></tr>
-            <tr><th class="level1 baggt column-itemname"><span class="accesshide">Aggregation</span>Course total</th>
-                <td class="column-weight">-</td><td class="column-grade">-</td></tr>
-            </tbody></table>"#;
-        let items = grade_items(body);
-        assert_eq!(items.len(), 3);
-        assert!(items[0].group);
-        assert_eq!(items[0].name, "Data Mining");
-        assert_eq!(items[1].name, "Quiz 1");
-        assert!(!items[1].group);
-        assert_eq!(items[1].grade.as_deref(), Some("80.00"));
-        assert_eq!(items[1].percentage.as_deref(), Some("80.00 %"));
-        assert_eq!(items[1].feedback.as_deref(), Some("Good"));
-        assert_eq!(items[2].name, "Course total");
-        assert!(items[2].group);
-        assert_eq!(items[2].grade, None);
+    fn due_dates_are_detected_on_assignment_pages() {
+        assert!(has_due_date(
+            r#"<div data-region="activity-dates"><div><strong>Opened:</strong> Monday</div><div><strong>Due:</strong> Friday</div></div>"#
+        ));
+        assert!(has_due_date(
+            r#"<div class="submissionstatustable"><table><tr><th>Time remaining</th><td>2 days</td></tr></table></div>"#
+        ));
+        assert!(!has_due_date(
+            r#"<div data-region="activity-dates"><div><strong>Opened:</strong> Monday</div></div>
+               <div class="submissionstatustable"><table><tr><th>Submission status</th><td>No attempt</td></tr></table></div>"#
+        ));
+    }
+
+    #[test]
+    fn opening_dates_are_read_in_jakarta_time() {
+        let page = r#"<div class="activity-dates"><div><strong>Opened:</strong> Wednesday, 18 November 2026, 12:00 AM</div></div>"#;
+        // 2026-11-18 00:00 WIB = 2026-11-17 17:00 UTC.
+        assert_eq!(opened_at(page), Some(1_794_934_800));
+        // The week it opened ends Sunday 2026-11-22 23:59:59 WIB.
+        assert_eq!(end_of_week(1_794_934_800), 1_794_934_800 + 5 * DAY - 1);
+        assert_eq!(
+            parse_moodle_date("Rabu, 30 September 2026, 13.30"),
+            Some(1_790_749_800)
+        );
+        assert_eq!(
+            parse_moodle_date("Monday, 1 June 2026, 12:15 PM").map(|t| (t + WIB_OFFSET) % DAY),
+            Some(12 * 3_600 + 900)
+        );
+        assert_eq!(
+            opened_at(r#"<div class="activity-dates"><div>Due: Friday, 1 May 2026</div></div>"#),
+            None
+        );
+        assert_eq!(parse_moodle_date("sometime soon"), None);
+    }
+
+    #[test]
+    fn course_pages_list_each_assignment_once() {
+        let body = r#"
+            <a href="https://classroom.its.ac.id/mod/assign/view.php?id=41"><span class="accesshide">Assignment</span>Tugas 1</a>
+            <a href="https://classroom.its.ac.id/mod/assign/view.php?id=41">Tugas 1</a>
+            <a href="/mod/assign/view.php?id=42">Tugas 2</a>
+            <a href="https://evil.example/mod/assign/view.php?id=43">Phish</a>
+            <a href="/mod/forum/view.php?id=44">Forum</a>"#;
+        assert_eq!(
+            course_assignments(body, &origin()),
+            vec![(41, "Tugas 1".into()), (42, "Tugas 2".into())]
+        );
+        assert_eq!(
+            module_id("https://classroom.its.ac.id/mod/assign/view.php?id=45"),
+            Some(45)
+        );
     }
 
     #[test]

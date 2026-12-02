@@ -8,8 +8,11 @@ import { AuthSession } from "$lib/auth.svelte";
 import { registerCourses } from "$lib/components/course/courses.svelte";
 import { DashboardSource } from "./source.svelte";
 import { courseOf, endTimestamp } from "./format";
-import { attendanceRisk, type AttendanceRisk } from "./presensi/presensi";
-import { settings } from "./settings.svelte";
+import {
+  attendanceMinimum,
+  attendanceRisk,
+  type AttendanceRisk,
+} from "./presensi/presensi";
 import {
   addDays,
   assignmentEvents,
@@ -19,14 +22,16 @@ import {
   jakartaToday,
   sampleAttendance,
   sampleAttendanceStats,
+  sampleMeetings,
   type AgendaEvent,
   type Attendance,
   type AttendanceCourse,
   type AttendanceStats,
   type ClassroomAnnouncements,
-  type ClassroomGrades,
   type ClassroomTimeline,
+  type Meeting,
   type MiaDashboard,
+  type Transcript,
   type SkemProgress,
 } from "./data";
 
@@ -95,9 +100,9 @@ export class Workspace {
     "Presensi",
   );
   attendanceDetails = new SvelteMap<string, AttendanceDetail>();
-  classroomGrades = new DashboardSource<ClassroomGrades>(
-    "classroom_get_grades",
-    "Classroom grades",
+  transcript = new DashboardSource<Transcript>(
+    "mia_get_transcript",
+    "MIA transcript",
   );
   announcements = new DashboardSource<ClassroomAnnouncements>(
     "classroom_get_announcements",
@@ -269,7 +274,6 @@ export class Workspace {
         } catch {
           // Keep the default layout.
         }
-        settings.load();
         const timer = setInterval(() => (this.now = Date.now()), 30_000);
         return () => {
           this.#clearSources();
@@ -328,8 +332,8 @@ export class Workspace {
     this.skem.clear();
     this.attendance.clear();
     this.attendanceDetails.clear();
-    this.classroomGrades.clear();
     this.announcements.clear();
+    this.transcript.clear();
   }
 
   persistSidebar() {
@@ -355,14 +359,28 @@ export class Workspace {
       untrack(() => void this.skem.load());
   }
 
-  /** Load Classroom course totals the first time the Record page asks. */
-  ensureClassroomGrades() {
-    if (
-      this.signedIn &&
-      this.classroomState === "connected" &&
-      !this.classroomGrades.data
-    )
-      untrack(() => void this.classroomGrades.load());
+  /** Load the MIA transcript the first time the Record page asks. */
+  ensureTranscript() {
+    if (this.signedIn && this.miaState === "connected" && !this.transcript.data)
+      untrack(() => void this.transcript.load());
+  }
+
+  /** Every planned meeting of a class, from the bulk Presensi load. */
+  meetings(id: string): Meeting[] | null {
+    if (this.demo) return sampleMeetings(id, this.today);
+    const item = this.attendance.data?.all?.find(
+      (entry) => String(entry.id_kelas) === id,
+    );
+    return item?.meetings && "Ok" in item.meetings ? item.meetings.Ok : null;
+  }
+
+  /** Meetings planned for a class this semester, when MIA reports it. */
+  plannedMeetings(id: string): number | undefined {
+    if (this.demo) return 16;
+    const item = this.attendance.data?.all?.find(
+      (entry) => String(entry.id_kelas) === id,
+    );
+    return item?.planned ?? undefined;
   }
 
   /** Load course announcements the first time Today shows them. */
@@ -408,13 +426,16 @@ export class Workspace {
     const out: { course: AttendanceCourse; risk: AttendanceRisk }[] = [];
     for (const course of courses) {
       if (course.is_wajib_presensi === false) continue;
-      const stats = this.attendanceDetail(String(course.id_kelas))?.stats;
+      const id = String(course.id_kelas);
+      const stats = this.attendanceDetail(id)?.stats;
       if (!stats) continue;
+      // The lecturers' plan, or at least the meetings already opened.
+      const opened = this.meetings(id)?.length ?? 0;
+      const plan = this.plannedMeetings(id);
+      const planned = plan ? Math.max(plan, opened) : undefined;
       out.push({
         course,
-        risk: attendanceRisk(stats, settings.attendanceMinimum, {
-          countExcused: settings.countExcused,
-        }),
+        risk: attendanceRisk(stats, attendanceMinimum, { planned }),
       });
     }
     return out;
@@ -457,11 +478,13 @@ export class Workspace {
     this.now = Date.now();
     if (this.classroomState === "connected") {
       void this.classroom.load();
-      for (const source of [this.classroomGrades, this.announcements])
-        if (source.data || source.error) void source.load();
+      if (this.announcements.data || this.announcements.error)
+        void this.announcements.load();
     }
     if (this.miaState === "connected") {
       void this.academic.load();
+      if (this.transcript.data || this.transcript.error)
+        void this.transcript.load();
       if (this.attendance.data || this.attendance.error)
         void this.attendance.load({ allStats: true });
       for (const id of this.attendanceDetails.keys())

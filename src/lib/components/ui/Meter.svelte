@@ -1,13 +1,26 @@
 <script lang="ts">
-  /** A labelled quantity toward a target, e.g. SKS earned of 144. */
+  /**
+   * A labelled quantity toward a target, e.g. SKS earned of 144, with an
+   * optional lighter segment for what is in progress (this semester's SKS).
+   */
   let {
     value,
     max,
     label,
     valueText,
-  }: { value: number; max: number; label: string; valueText: string } =
-    $props();
-  const ratio = $derived(max > 0 ? Math.min(1, Math.max(0, value / max)) : 0);
+    pending = 0,
+  }: {
+    value: number;
+    max: number;
+    label: string;
+    valueText: string;
+    pending?: number;
+  } = $props();
+  const clamp = (n: number) => Math.min(1, Math.max(0, n));
+  const ratio = $derived(max > 0 ? clamp(value / max) : 0);
+  const extra = $derived(
+    max > 0 ? clamp((value + Math.max(0, pending)) / max) - ratio : 0,
+  );
 </script>
 
 <div
@@ -19,23 +32,33 @@
   aria-valuenow={Math.min(value, max)}
   aria-valuetext={valueText}
 >
-  <span style:transform={`scaleX(${ratio})`}></span>
+  {#if extra > 0}<span
+      class="pending"
+      style:transform={`scaleX(${ratio + extra})`}
+    ></span>{/if}
+  <span class="done" style:transform={`scaleX(${ratio})`}></span>
 </div>
 
 <style>
   .meter {
+    position: relative;
     height: 0.375rem;
     overflow: hidden;
     border-radius: 999px;
     background: var(--hover);
   }
   span {
-    display: block;
-    height: 100%;
+    position: absolute;
+    inset: 0;
     border-radius: inherit;
-    background: var(--fg);
     transform-origin: left;
     transition: transform 600ms var(--ease-out);
+  }
+  .done {
+    background: var(--fg);
+  }
+  .pending {
+    background: var(--fg-faint);
   }
   @starting-style {
     span {
@@ -46,8 +69,12 @@
     .meter {
       border: 1px solid CanvasText;
     }
-    span {
+    .done {
       background: Highlight;
+      forced-color-adjust: none;
+    }
+    .pending {
+      background: GrayText;
       forced-color-adjust: none;
     }
   }

@@ -70,8 +70,15 @@
     <div>
       <dt><Icon name="clock" size={16} />Due</dt>
       <dd>
-        {formatDay(event.date, longDate)}
-        <span class="sub num">{event.time} WIB</span>
+        {#if event.undated}End of this week{:else}{formatDay(
+            event.date,
+            longDate,
+          )}{/if}
+        <span class="sub num"
+          >{event.undated
+            ? `No due date in Classroom. Shown as due ${formatDay(event.date, { weekday: "long" })}, ${event.time} WIB.`
+            : `${event.time} WIB`}</span
+        >
       </dd>
     </div>
     <div>

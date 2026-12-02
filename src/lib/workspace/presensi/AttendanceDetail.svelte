@@ -5,8 +5,13 @@
   import Icon from "$lib/components/ui/Icon.svelte";
   import { formatDay, type AttendanceCourse } from "../data";
   import { getWorkspace } from "../workspace.svelte";
-  import { settings } from "../settings.svelte";
-  import { allowanceText, attendanceRisk, plannedMeetings } from "./presensi";
+  import MeetingList from "./MeetingList.svelte";
+  import {
+    allowanceText,
+    attendanceMinimum,
+    attendanceRisk,
+    plannedMeetings,
+  } from "./presensi";
 
   /** One course's attendance totals, its weekly meetings and MIA links. */
   let { course }: { course: AttendanceCourse } = $props();
@@ -45,11 +50,15 @@
       ? Math.round((stats.hadir / total) * 100)
       : null,
   );
+  const classMeetings = $derived(ws.meetings(id));
+  /** The lecturers' plan, never fewer than the meetings already opened. */
+  const plan = $derived.by(() => {
+    const planned = ws.plannedMeetings(id);
+    return planned ? Math.max(planned, classMeetings?.length ?? 0) : undefined;
+  });
   const risk = $derived(
     stats && course.is_wajib_presensi !== false
-      ? attendanceRisk(stats, settings.attendanceMinimum, {
-          countExcused: settings.countExcused,
-        })
+      ? attendanceRisk(stats, attendanceMinimum, { planned: plan })
       : null,
   );
   const meetings = $derived(
@@ -87,8 +96,8 @@
         <p class={["risk", risk.state]}>
           <strong class="num">{allowanceText(risk)}</strong>
           <span class="of num"
-            >at a {settings.attendanceMinimum}% minimum: attend {risk.required}
-            of {Math.max(plannedMeetings, risk.recorded)} planned meetings</span
+            >at a {attendanceMinimum}% minimum: attend {risk.required}
+            of {Math.max(plan ?? plannedMeetings, risk.recorded)} planned meetings</span
           >
         </p>
       {/if}
@@ -132,6 +141,10 @@
     </div>
   {:else}
     <p class="state">Connect MIA to load attendance totals.</p>
+  {/if}
+
+  {#if classMeetings?.length}
+    <MeetingList meetings={classMeetings} today={ws.today} planned={plan} />
   {/if}
 
   {#if meetings.length}

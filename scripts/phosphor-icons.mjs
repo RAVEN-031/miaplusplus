@@ -26,6 +26,7 @@ export const icons = /** @type {const} */ ({
   "caret-right": ["regular"],
   "caret-up-down": ["regular"],
   "chart-bar-horizontal": ["regular"],
+  "chalkboard-teacher": ["regular"],
   chats: ["regular"],
   check: ["regular", "bold"],
   "check-circle": ["regular", "fill"],
@@ -46,6 +47,7 @@ export const icons = /** @type {const} */ ({
   keyboard: ["regular"],
   "list-bullets": ["regular"],
   "list-checks": ["regular"],
+  "list-numbers": ["regular"],
   "magnifying-glass": ["regular", "duotone"],
   "map-pin": ["regular"],
   megaphone: ["regular", "duotone"],
@@ -66,6 +68,7 @@ export const icons = /** @type {const} */ ({
   warning: ["regular", "fill", "duotone"],
   "warning-circle": ["regular", "fill"],
   x: ["regular"],
+  "x-circle": ["regular"],
 });
 
 const require = createRequire(import.meta.url);

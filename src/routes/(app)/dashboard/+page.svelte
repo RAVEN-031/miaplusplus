@@ -30,6 +30,8 @@
   import IpsChart from "$lib/workspace/record/IpsChart.svelte";
   import {
     academicRecord,
+    creditTarget,
+    currentSks,
     ipkMaximum,
     ipsSummary,
   } from "$lib/workspace/record/record";
@@ -42,7 +44,6 @@
   import AttendanceWatch from "$lib/workspace/today/AttendanceWatch.svelte";
   import Announcements from "$lib/workspace/today/Announcements.svelte";
   import FreeTime from "$lib/workspace/today/FreeTime.svelte";
-  import { settings } from "$lib/workspace/settings.svelte";
   import { getWorkspace } from "$lib/workspace/workspace.svelte";
 
   const ws = getWorkspace();
@@ -446,18 +447,18 @@
               <dd class="num">
                 {#if record.earned != null}<CountUp
                     value={record.earned}
-                  />{:else}—{/if}<span class="of"
-                  >/ {settings.creditTarget}</span
-                >
+                  />{:else}—{/if}<span class="of">/ {creditTarget}</span>
               </dd>
             </div>
           </dl>
           {#if record.earned != null}
+            {@const thisSemester = ws.demo ? 21 : currentSks(ws.courses)}
             <Meter
               value={record.earned}
-              max={settings.creditTarget}
-              label="SKS earned"
-              valueText={`${record.earned} of ${settings.creditTarget} SKS`}
+              pending={thisSemester}
+              max={creditTarget}
+              label="SKS toward graduation"
+              valueText={`${record.earned} SKS earned and ${thisSemester} this semester, of ${creditTarget}`}
             />
           {/if}
           {#if record.points.length > 1}
