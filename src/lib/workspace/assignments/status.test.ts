@@ -32,6 +32,7 @@ describe("assignmentEvents merging", () => {
       },
       {
         statuses: [{ id: 1, submission: "submitted" }],
+        complete: true,
         undated: [
           {
             ...base,

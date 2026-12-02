@@ -7,9 +7,15 @@
    * Per-service problems for the sources this page shows, each with the one
    * action that recovers it. Data that loaded earlier stays visible.
    */
-  let {
-    services,
-  }: { services: ("classroom" | "mia" | "skem" | "attendance")[] } = $props();
+  type Service =
+    | "classroom"
+    | "mia"
+    | "skem"
+    | "attendance"
+    | "progress"
+    | "history"
+    | "week";
+  let { services }: { services: Service[] } = $props();
   const ws = getWorkspace();
 
   const notices = $derived.by(() => {
@@ -22,6 +28,20 @@
       retry: () => void;
     }[] = [];
     const reconnectBusy = ws.auth.busy || ws.connecting;
+    function addRetry(
+      id: string,
+      message: string,
+      busy: boolean,
+      retry: () => void,
+    ) {
+      if (message) list.push({ id, message, busy, retry, reconnect: false });
+    }
+    function stale(error: string, data: unknown) {
+      return error && data
+        ? error + " Showing the last successful refresh."
+        : error;
+    }
+
     if (services.includes("classroom")) {
       if (ws.classroomState === "failed")
         list.push({
@@ -31,16 +51,32 @@
           busy: reconnectBusy,
           retry: () => ws.reconnect(),
         });
-      else if (ws.classroom.error)
-        list.push({
-          id: "classroom",
-          message:
-            ws.classroom.error +
-            (ws.timeline ? " Showing the last successful refresh." : ""),
-          reconnect: false,
-          busy: ws.classroom.loading,
-          retry: () => ws.classroom.load(),
-        });
+      else {
+        addRetry(
+          "classroom",
+          stale(ws.classroom.error, ws.timeline),
+          ws.classroomBusy,
+          () => ws.loadClassroom(),
+        );
+        addRetry(
+          "submissions",
+          stale(
+            ws.classroomSubmissions.error,
+            ws.classroomSubmissions.updatedAt !== null,
+          ),
+          ws.classroomBusy,
+          () => ws.retryClassroom("submissions"),
+        );
+        addRetry(
+          "finished",
+          stale(
+            ws.classroomFinished.error,
+            ws.classroomFinished.updatedAt !== null,
+          ),
+          ws.classroomBusy,
+          () => ws.retryClassroom("finished"),
+        );
+      }
     }
     if (services.includes("mia") || services.includes("attendance")) {
       if (ws.miaState === "failed")
@@ -51,29 +87,46 @@
           busy: reconnectBusy,
           retry: () => ws.reconnect(),
         });
-      else if (
-        services.includes("mia") &&
-        (ws.academic.error || ws.scheduleError)
-      )
-        list.push({
-          id: "mia",
-          message:
-            (ws.academic.error || ws.scheduleError) +
-            (ws.courses && ws.academic.error
-              ? " Showing the last successful refresh."
-              : ""),
-          reconnect: false,
-          busy: ws.academic.loading,
-          retry: () => ws.academic.load(),
-        });
-      else if (services.includes("attendance") && ws.attendance.error)
-        list.push({
-          id: "attendance",
-          message: ws.attendance.error,
-          reconnect: false,
-          busy: ws.attendance.loading,
-          retry: () => ws.attendance.load(),
-        });
+      else {
+        if (services.includes("mia"))
+          addRetry(
+            "mia",
+            stale(ws.timetable.error, ws.courses),
+            ws.timetable.loading,
+            () => ws.timetable.load(),
+          );
+        if (services.includes("attendance"))
+          addRetry(
+            "attendance",
+            stale(ws.attendance.error, ws.attendance.data) ||
+              (ws.incompleteAttendance
+                ? "Attendance totals are incomplete."
+                : ""),
+            ws.attendance.loading,
+            () => ws.loadAttendance(),
+          );
+        if (services.includes("progress"))
+          addRetry(
+            "progress",
+            stale(ws.academicProgress.error, ws.progress),
+            ws.academicProgress.loading,
+            () => ws.academicProgress.load(),
+          );
+        if (services.includes("history"))
+          addRetry(
+            "history",
+            stale(ws.historyError, ws.history),
+            ws.record.loading,
+            () => ws.record.load(),
+          );
+        if (services.includes("week"))
+          addRetry(
+            "week",
+            stale(ws.week.error, ws.week.updatedAt !== null),
+            ws.week.loading,
+            () => ws.week.load(),
+          );
+      }
     }
     if (services.includes("skem")) {
       if (ws.skemState === "failed")
@@ -84,14 +137,13 @@
           busy: reconnectBusy,
           retry: () => ws.reconnect(),
         });
-      else if (ws.skem.error)
-        list.push({
-          id: "skem",
-          message: ws.skem.error,
-          reconnect: false,
-          busy: ws.skem.loading,
-          retry: () => ws.skem.load(),
-        });
+      else
+        addRetry(
+          "skem",
+          stale(ws.skem.error, ws.skem.data),
+          ws.skem.loading,
+          () => ws.skem.load(),
+        );
     }
     return list;
   });

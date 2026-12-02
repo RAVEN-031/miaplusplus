@@ -579,11 +579,11 @@ fn retry_failed(status: &mut Status) -> bool {
     changed
 }
 
-/// Runs one Classroom request on the current connection and marks
-/// Classroom as failed when Moodle reports the session expired.
-async fn classroom_request<T, F, Fut>(
+/// Runs a data request on the current connection and reports service expiry.
+async fn app_request<T, F, Fut>(
     app: &tauri::AppHandle,
     window: &tauri::WebviewWindow,
+    target: App,
     run: F,
 ) -> AuthResult<T>
 where
@@ -592,18 +592,15 @@ where
 {
     authorize(window)?;
     let state = app.state::<AuthState>();
-    let (id, connection, context) = app_connection(&state, App::Classroom)?;
+    let (id, connection, context) = app_connection(&state, target)?;
     let result = run(Arc::clone(&connection), context).await;
-    let expired = result
-        .as_ref()
-        .is_err_and(|error| error == classroom::SESSION_EXPIRED);
-    finish_app_request(
-        app,
-        App::Classroom,
-        id,
-        &connection,
-        expired.then_some(classroom::SESSION_EXPIRED),
-    )?;
+    let expiry = match target {
+        App::Classroom => classroom::SESSION_EXPIRED,
+        App::Mia => mia::SESSION_EXPIRED,
+        App::Kemahasiswaan => student_connect::SESSION_EXPIRED,
+    };
+    let expired = result.as_ref().is_err_and(|error| error == expiry);
+    finish_app_request(app, target, id, &connection, expired.then_some(expiry))?;
     result
 }
 
@@ -611,10 +608,18 @@ where
 pub async fn classroom_get_timeline(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
+    force: Option<bool>,
 ) -> AuthResult<classroom::ClassroomTimeline> {
-    classroom_request(&app, &window, |connection, context| async move {
-        connection.classroom_timeline(&context).await
-    })
+    app_request(
+        &app,
+        &window,
+        App::Classroom,
+        |connection, context| async move {
+            connection
+                .classroom_timeline(force.unwrap_or(false), &context)
+                .await
+        },
+    )
     .await
 }
 
@@ -623,15 +628,12 @@ pub async fn classroom_get_submissions(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     known: Vec<classroom::KnownAssignment>,
-    force: Option<bool>,
 ) -> AuthResult<classroom::ClassroomSubmissions> {
-    if known.len() > 200 {
+    if known.len() > 500 {
         return Err("Too many assignments to check at once.".into());
     }
-    classroom_request(&app, &window, |connection, context| async move {
-        connection
-            .classroom_submissions(&known, force.unwrap_or(false), &context)
-            .await
+    app_request(&app, &window, App::Classroom, |connection, context| async move {
+        connection.classroom_submissions(&known, &context).await
     })
     .await
 }
@@ -645,9 +647,12 @@ pub async fn classroom_get_finished(
     if known.len() > 500 {
         return Err("Too many deadlines to compare at once.".into());
     }
-    classroom_request(&app, &window, |connection, context| async move {
-        connection.classroom_finished(&known, &context).await
-    })
+    app_request(
+        &app,
+        &window,
+        App::Classroom,
+        |connection, context| async move { connection.classroom_finished(&known, &context).await },
+    )
     .await
 }
 
@@ -655,44 +660,47 @@ pub async fn classroom_get_finished(
 pub async fn classroom_get_announcements(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
-    force: Option<bool>,
 ) -> AuthResult<classroom::ClassroomAnnouncements> {
-    classroom_request(&app, &window, |connection, context| async move {
-        connection
-            .classroom_announcements(force.unwrap_or(false), &context)
-            .await
+    app_request(
+        &app,
+        &window,
+        App::Classroom,
+        |connection, context| async move { connection.classroom_announcements(&context).await },
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn mia_get_schedule(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<Vec<mia::MiaCourse>> {
+    app_request(&app, &window, App::Mia, |connection, context| async move {
+        connection.mia_schedule(&context).await
     })
     .await
 }
 
 #[tauri::command]
-pub async fn mia_get_dashboard(
+pub async fn mia_get_progress(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
-) -> AuthResult<mia::MiaDashboard> {
-    authorize(&window)?;
-    let state = app.state::<AuthState>();
-    let (id, connection, context) = app_connection(&state, App::Mia)?;
-    let result = connection.mia_dashboard(&context).await;
-    let expired = result
-        .schedule
-        .as_ref()
-        .is_err_and(|error| error == mia::SESSION_EXPIRED)
-        || result
-            .progress
-            .as_ref()
-            .is_err_and(|error| error == mia::SESSION_EXPIRED);
-    finish_app_request(
-        &app,
-        App::Mia,
-        id,
-        &connection,
-        expired.then_some(mia::SESSION_EXPIRED),
-    )?;
-    if expired {
-        return Err(mia::SESSION_EXPIRED.into());
-    }
-    Ok(result)
+) -> AuthResult<Option<mia::AcademicProgress>> {
+    app_request(&app, &window, App::Mia, |connection, context| async move {
+        connection.mia_progress(&context).await
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mia_get_teaching_week(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<Option<f64>> {
+    app_request(&app, &window, App::Mia, |connection, context| async move {
+        connection.mia_teaching_week(&context).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -702,45 +710,23 @@ pub async fn mia_get_attendance(
     class_id: Option<String>,
     all_stats: Option<bool>,
 ) -> AuthResult<mia::Attendance> {
-    authorize(&window)?;
-    let state = app.state::<AuthState>();
-    let (id, connection, context) = app_connection(&state, App::Mia)?;
-    let result = connection
-        .mia_attendance(class_id.as_deref(), all_stats.unwrap_or(false), &context)
-        .await;
-    let expired = result
-        .as_ref()
-        .is_err_and(|error| error == mia::SESSION_EXPIRED);
-    finish_app_request(
-        &app,
-        App::Mia,
-        id,
-        &connection,
-        expired.then_some(mia::SESSION_EXPIRED),
-    )?;
-    result
+    app_request(&app, &window, App::Mia, |connection, context| async move {
+        connection
+            .mia_attendance(class_id.as_deref(), all_stats.unwrap_or(false), &context)
+            .await
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn mia_get_transcript(
+pub async fn mia_get_record(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
-) -> AuthResult<mia::Transcript> {
-    authorize(&window)?;
-    let state = app.state::<AuthState>();
-    let (id, connection, context) = app_connection(&state, App::Mia)?;
-    let result = connection.mia_transcript(&context).await;
-    let expired = result
-        .as_ref()
-        .is_err_and(|error| error == mia::SESSION_EXPIRED);
-    finish_app_request(
-        &app,
-        App::Mia,
-        id,
-        &connection,
-        expired.then_some(mia::SESSION_EXPIRED),
-    )?;
-    result
+) -> AuthResult<mia::MiaRecord> {
+    app_request(&app, &window, App::Mia, |connection, context| async move {
+        connection.mia_record(&context).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -748,21 +734,13 @@ pub async fn skem_get_progress(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
 ) -> AuthResult<student_connect::SkemProgress> {
-    authorize(&window)?;
-    let state = app.state::<AuthState>();
-    let (id, connection, context) = app_connection(&state, App::Kemahasiswaan)?;
-    let result = connection.skem_progress(&context).await;
-    let expired = result
-        .as_ref()
-        .is_err_and(|error| error == student_connect::SESSION_EXPIRED);
-    finish_app_request(
+    app_request(
         &app,
+        &window,
         App::Kemahasiswaan,
-        id,
-        &connection,
-        expired.then_some(student_connect::SESSION_EXPIRED),
-    )?;
-    result
+        |connection, context| async move { connection.skem_progress(&context).await },
+    )
+    .await
 }
 
 fn app_connection(

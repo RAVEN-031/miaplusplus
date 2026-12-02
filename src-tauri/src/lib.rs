@@ -32,9 +32,11 @@ pub fn run() {
             auth::classroom_get_submissions,
             auth::classroom_get_finished,
             auth::classroom_get_announcements,
-            auth::mia_get_dashboard,
+            auth::mia_get_schedule,
+            auth::mia_get_progress,
+            auth::mia_get_teaching_week,
             auth::mia_get_attendance,
-            auth::mia_get_transcript,
+            auth::mia_get_record,
             auth::skem_get_progress
         ])
         .run(tauri::generate_context!())

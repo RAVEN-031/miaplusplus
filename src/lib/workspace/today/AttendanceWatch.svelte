@@ -17,7 +17,10 @@
     ws.attendanceRisks.filter((item) => item.risk.state !== "safe").length,
   );
   const loading = $derived(
-    !ws.demo && !ws.attendance.data && ws.attendance.loading,
+    !ws.demo &&
+      !ws.attendance.data &&
+      !ws.attendance.error &&
+      ws.miaState !== "failed",
   );
 </script>
 
@@ -36,15 +39,19 @@
     </div>
   {:else if !closest.length}
     <p class="quiet">
-      {ws.attendance.error
+      {ws.attendance.error || ws.miaState === "failed"
         ? "Attendance totals are unavailable."
-        : "No attendance recorded yet this semester."}
+        : ws.incompleteAttendance
+          ? "Attendance totals are incomplete."
+          : "No attendance recorded yet this semester."}
     </p>
   {:else}
     <p class="summary">
       {flagged
         ? `${flagged} ${flagged === 1 ? "course is" : "courses are"} close to the ${attendanceMinimum}% minimum.`
-        : `Every course is above the ${attendanceMinimum}% minimum.`}
+        : ws.incompleteAttendance
+          ? `The available totals are above the ${attendanceMinimum}% minimum.`
+          : `Every course is above the ${attendanceMinimum}% minimum.`}
     </p>
     <ul>
       {#each closest as { course, risk } (course.id_kelas)}

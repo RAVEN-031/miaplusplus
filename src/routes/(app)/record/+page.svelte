@@ -25,6 +25,7 @@
   import { getWorkspace } from "$lib/workspace/workspace.svelte";
 
   const ws = getWorkspace();
+  $effect(() => ws.ensureAcademicRecord());
   $effect(() => ws.ensureSkem());
 
   const record = $derived(academicRecord(ws.demo, ws.progress, ws.history));
@@ -41,11 +42,6 @@
       left: Number.isInteger(left) ? String(left) : left.toFixed(1),
     };
   }
-  const recordLoading = $derived(
-    !ws.demo &&
-      !ws.mia &&
-      (ws.academic.loading || ws.miaState === "checking" || !ws.miaState),
-  );
   const skem = $derived(ws.demo ? skemSample : ws.skem.data);
   const skemLoading = $derived(
     !ws.demo &&
@@ -95,7 +91,7 @@
 </PageHeader>
 
 <div class="content">
-  <SyncNotices services={["mia", "skem"]} />
+  <SyncNotices services={["mia", "progress", "history", "skem"]} />
 
   <div class="columns">
     <section class="panel" aria-labelledby="academic-title">
@@ -103,20 +99,19 @@
         <h2 id="academic-title">Academic record</h2>
         <span class="source">MIA</span>
       </header>
-      {#if recordLoading}
-        <div
-          class="skeletons"
-          role="status"
-          aria-label="Loading academic record"
-        >
-          {#each [1, 2, 3] as row (row)}<span
-              class="skeleton"
-              style="height: 1.25rem"
-            ></span>{/each}
-          <span class="skeleton" style="height: 8rem"></span>
-        </div>
-      {:else}
-        <div class="body">
+      <div class="body">
+        {#if ws.progressLoading}
+          <div
+            class="skeletons"
+            role="status"
+            aria-label="Loading academic record"
+          >
+            {#each [1, 2, 3] as row (row)}<span
+                class="skeleton"
+                style="height: 1.25rem"
+              ></span>{/each}
+          </div>
+        {:else}
           <div class="figures-col">
             <dl class="sheet">
               <div>
@@ -180,64 +175,64 @@
                 </div>
               {/if}
             </dl>
-            {#if ws.progressError}<p class="note">{ws.progressError}</p>{/if}
           </div>
-          {#if record.points.length}
-            <IpsChart
-              points={record.points}
-              ipk={record.ipk}
-              title="IPS by semester"
-              height={200}
-            >
-              {#snippet footer()}
-                {#if summary}
-                  <dl class="ips-facts">
+        {/if}
+        {#if record.points.length}
+          <IpsChart
+            points={record.points}
+            ipk={record.ipk}
+            title="IPS by semester"
+            height={200}
+          >
+            {#snippet footer()}
+              {#if summary}
+                <dl class="ips-facts">
+                  <div>
+                    <dt>Latest</dt>
+                    <dd>
+                      <span class="fact num"
+                        >{summary.latest.ips.toFixed(2)}</span
+                      >
+                      {#if summary.change != null && summary.previous}
+                        <GradeChange
+                          change={summary.change}
+                          from={summary.previous.term}
+                        />
+                      {/if}
+                    </dd>
+                  </div>
+                  {#each [{ label: "Best", point: summary.best }, { label: "Lowest", point: summary.lowest }] as fact (fact.label)}
                     <div>
-                      <dt>Latest</dt>
+                      <dt>{fact.label}</dt>
                       <dd>
-                        <span class="fact num"
-                          >{summary.latest.ips.toFixed(2)}</span
+                        <span class="fact num">{fact.point.ips.toFixed(2)}</span
                         >
-                        {#if summary.change != null && summary.previous}
-                          <GradeChange
-                            change={summary.change}
-                            from={summary.previous.term}
-                          />
-                        {/if}
+                        <span class="term num"
+                          ><span aria-hidden="true">S{fact.point.term}</span
+                          ><span class="sr-only"
+                            >in semester {fact.point.term}</span
+                          ></span
+                        >
                       </dd>
                     </div>
-                    {#each [{ label: "Best", point: summary.best }, { label: "Lowest", point: summary.lowest }] as fact (fact.label)}
-                      <div>
-                        <dt>{fact.label}</dt>
-                        <dd>
-                          <span class="fact num"
-                            >{fact.point.ips.toFixed(2)}</span
-                          >
-                          <span class="term num"
-                            ><span aria-hidden="true">S{fact.point.term}</span
-                            ><span class="sr-only"
-                              >in semester {fact.point.term}</span
-                            ></span
-                          >
-                        </dd>
-                      </div>
-                    {/each}
-                  </dl>
-                {/if}
-              {/snippet}
-            </IpsChart>
-          {:else}
-            <div class="chart-empty">
-              <h3>IPS by semester</h3>
-              <p class="note">
-                {ws.history
+                  {/each}
+                </dl>
+              {/if}
+            {/snippet}
+          </IpsChart>
+        {:else}
+          <div class="chart-empty">
+            <h3>IPS by semester</h3>
+            <p class="note" role={ws.historyLoading ? "status" : undefined}>
+              {ws.historyLoading
+                ? "Loading semester grades…"
+                : ws.history
                   ? "No semester grades yet."
                   : "Semester grades are unavailable."}
-              </p>
-            </div>
-          {/if}
-        </div>
-      {/if}
+            </p>
+          </div>
+        {/if}
+      </div>
     </section>
 
     <section class="panel" aria-labelledby="transcript-title">

@@ -2,6 +2,7 @@
   import Button from "$lib/components/ui/Button.svelte";
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
+  import Notice from "$lib/components/ui/Notice.svelte";
   import { sampleTranscript } from "../data";
   import {
     average,
@@ -17,19 +18,29 @@
    * letter grade.
    */
   const ws = getWorkspace();
-  $effect(() => ws.ensureTranscript());
 
-  const data = $derived(ws.demo ? sampleTranscript() : ws.transcript.data);
+  const data = $derived(ws.demo ? sampleTranscript() : ws.transcript);
   const courses = $derived(gradedCourses(data?.transkrip ?? []));
   const semesters = $derived(bySemester(courses));
   const computed = $derived(average(courses));
   const letters = $derived(distribution(courses));
   const loading = $derived(
-    !ws.demo && !data && (ws.transcript.loading || !ws.miaState),
+    !ws.demo && !data && !ws.transcriptError && ws.miaState !== "failed",
   );
 
   let openSemester = $state<string>();
 </script>
+
+{#if data && ws.transcriptError && ws.miaState === "connected"}
+  <Notice tone="warning">
+    {ws.transcriptError} Showing the last successful transcript.
+    {#snippet action()}
+      <Button size="sm" variant="secondary" onclick={() => ws.record.load()}
+        >Try again</Button
+      >
+    {/snippet}
+  </Notice>
+{/if}
 
 {#if loading}
   <div class="rows" role="status" aria-label="Loading transcript">
@@ -42,14 +53,14 @@
     title="The transcript is unavailable"
     compact
   >
-    {ws.transcript.error || "Connect MIA to load your transcript."}
+    {ws.transcriptError || "Connect MIA to load your transcript."}
     {#snippet action()}
-      {#if ws.transcript.error}
+      {#if ws.transcriptError && ws.miaState === "connected"}
         <Button
           size="sm"
           variant="secondary"
           icon="arrows-clockwise"
-          onclick={() => ws.transcript.load()}>Try again</Button
+          onclick={() => ws.record.load()}>Try again</Button
         >
       {/if}
     {/snippet}

@@ -54,12 +54,13 @@ export type ClassroomTimeline = {
 export type ClassroomSubmissions = {
   statuses: { id: number; submission: Submission }[];
   undated: ClassroomDeadline[];
+  complete: boolean;
 };
 
 /** Already-finished dated work from the month calendars (slowest). */
 export type ClassroomFinished = {
   finished: ClassroomDeadline[];
-  /** False when the month calendars could not be read. */
+  /** False when a calendar or assignment page could not be read. */
   complete: boolean;
 };
 
@@ -74,6 +75,7 @@ export type Announcement = {
 export type ClassroomAnnouncements = {
   posts: Announcement[];
   coursesChecked: number;
+  complete: boolean;
 };
 
 type ServiceResult<T> = { Ok: T } | { Err: string };
@@ -119,11 +121,9 @@ export type MiaProgress = {
   sks_tempuh: number | null;
 };
 
-export type MiaDashboard = {
-  schedule: ServiceResult<MiaCourse[]>;
-  progress: ServiceResult<MiaProgress | null>;
-  history?: ServiceResult<StudyTerm[]>;
-  teaching_week?: number | null;
+export type MiaRecord = {
+  transcript: ServiceResult<Transcript>;
+  history: ServiceResult<StudyTerm[]>;
 };
 
 export type StudyTerm = {
@@ -751,6 +751,7 @@ export const ipsSample = [3.4, 3.55, 3.36, 3.82, 3.71, 3.91];
 export function sampleAnnouncements(today: string): ClassroomAnnouncements {
   return {
     coursesChecked: 4,
+    complete: true,
     posts: [
       {
         id: 1,

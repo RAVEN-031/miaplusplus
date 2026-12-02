@@ -1,5 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 
+type SourceOptions<T> = {
+  receive?: (data: T, previous: T | null) => void;
+  partialMessage?: (data: T) => string;
+};
+
 /** One Tauri command's data, with loading, error and last-success state. */
 export class DashboardSource<T> {
   data = $state<T | null>(null);
@@ -7,23 +12,52 @@ export class DashboardSource<T> {
   error = $state("");
   updatedAt = $state<number | null>(null);
   #revision = 0;
+  #pending: Promise<T | undefined> | undefined;
+  #requested = false;
 
   constructor(
     private command: string,
     private service: string,
+    private options?: SourceOptions<T>,
   ) {}
 
-  async load(args?: Record<string, unknown>) {
-    if (this.loading) return;
-    const revision = ++this.#revision;
+  get requested() {
+    return this.#requested;
+  }
+
+  ensure(args?: Record<string, unknown>) {
+    return this.#requested ? this.#pending : this.load(args);
+  }
+
+  load(args?: Record<string, unknown>) {
+    if (this.#pending) return this.#pending;
+    this.#requested = true;
     this.loading = true;
     this.error = "";
+    const pending = this.#read(this.#revision, args).finally(() => {
+      if (this.#pending === pending) {
+        this.#pending = undefined;
+        this.loading = false;
+      }
+    });
+    this.#pending = pending;
+    return pending;
+  }
+
+  async #read(revision: number, args?: Record<string, unknown>) {
     try {
       const data = await invoke<T>(this.command, args);
-      if (revision === this.#revision) {
-        this.data = data;
-        this.updatedAt = Date.now();
+      if (revision !== this.#revision) return;
+      const partial = this.options?.partialMessage?.(data);
+      if (partial) {
+        this.error = partial;
+        if (this.updatedAt === null) this.data = data;
+        return data;
       }
+      this.options?.receive?.(data, this.data);
+      this.data = data;
+      this.updatedAt = Date.now();
+      return data;
     } catch (error) {
       if (revision === this.#revision) {
         this.error =
@@ -31,16 +65,20 @@ export class DashboardSource<T> {
             ? error
             : `Could not refresh ${this.service}. Please try again.`;
       }
-    } finally {
-      if (revision === this.#revision) this.loading = false;
     }
   }
 
-  clear() {
+  invalidate() {
     this.#revision++;
+    this.#pending = undefined;
+    this.#requested = false;
+    this.loading = false;
+  }
+
+  clear() {
+    this.invalidate();
     this.data = null;
     this.error = "";
-    this.loading = false;
     this.updatedAt = null;
   }
 }

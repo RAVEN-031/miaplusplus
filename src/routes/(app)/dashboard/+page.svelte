@@ -47,6 +47,8 @@
   import { getWorkspace } from "$lib/workspace/workspace.svelte";
 
   const ws = getWorkspace();
+  $effect(() => ws.ensureAcademicRecord());
+  $effect(() => ws.ensureTeachingWeek());
 
   // Links from the previous single-page layout keep working.
   const legacy: Record<string, string> = {
@@ -204,7 +206,16 @@
 <div class="today-frame">
   <div class="today">
     <div class="primary">
-      <SyncNotices services={["classroom", "mia"]} />
+      <SyncNotices
+        services={[
+          "classroom",
+          "mia",
+          "progress",
+          "history",
+          "week",
+          "attendance",
+        ]}
+      />
 
       <section
         class={["day-panel", lead.event && "course-tone glow"]}
@@ -400,7 +411,12 @@
           />
           {#if !ws.upcomingDeadlines.some((event) => event.date < addDays(ws.today, 7))}
             <p class="quiet-line">
-              <Icon name="check-circle" size={14} /> No deadlines in the next 7 days.
+              {#if ws.classroomDetailsLoading}
+                Checking Classroom for more deadlines…
+              {:else}
+                <Icon name="check-circle" size={14} /> No deadlines in the next 7
+                days.
+              {/if}
             </p>
           {/if}
           {#if pastCount}
@@ -424,7 +440,7 @@
             >Details <Icon name="arrow-right" size={12} /></a
           >
         </header>
-        {#if !ws.demo && ws.academic.loading && !ws.progress}
+        {#if ws.progressLoading}
           <div class="skeleton-rows" role="status" aria-label="Loading record">
             <span class="skeleton" style="width: 40%; height: 1.5rem"></span>
             <span class="skeleton" style="width: 90%; height: 0.5rem"></span>
@@ -461,22 +477,20 @@
               valueText={`${record.earned} SKS earned and ${thisSemester} this semester, of ${creditTarget}`}
             />
           {/if}
-          {#if record.points.length > 1}
-            <div class="ips">
-              <div class="ips-head">
-                <span class="ips-label">IPS by semester</span>
-                {#if ipsTrend?.change != null && ipsTrend.previous}
-                  <GradeChange
-                    change={ipsTrend.change}
-                    from={ipsTrend.previous.term}
-                  />
-                {/if}
-              </div>
-              <IpsChart points={record.points} height={92} compact />
+        {/if}
+        {#if record.points.length > 1}
+          <div class="ips">
+            <div class="ips-head">
+              <span class="ips-label">IPS by semester</span>
+              {#if ipsTrend?.change != null && ipsTrend.previous}
+                <GradeChange
+                  change={ipsTrend.change}
+                  from={ipsTrend.previous.term}
+                />
+              {/if}
             </div>
-          {:else if ws.progressError}
-            <p class="quiet-line">{ws.progressError}</p>
-          {/if}
+            <IpsChart points={record.points} height={92} compact />
+          </div>
         {/if}
       </section>
     </aside>
