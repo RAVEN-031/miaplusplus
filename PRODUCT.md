@@ -47,7 +47,7 @@ It is an independent student project, not an official ITS product. It signs in o
 
 ## Evidence on Hand
 
-- Sample data is in `src/lib/dashboard/data.ts` (`createSampleEvents`, `academicSample`). Mark it as sample wherever it appears.
+- Sample data is in `src/lib/workspace/data.ts` (`createSampleEvents`, `academicSample`). Mark it as sample wherever it appears.
 - There are no testimonials, user counts or endorsements, and none may be invented.
 
 ## Product Principles
