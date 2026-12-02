@@ -20,6 +20,27 @@ pub struct SkemProgress {
     /// "Status Kelulusan SKEM Anda": each graduation requirement and
     /// whether it is met, as Kemahasiswaan reports it.
     requirements: Vec<SkemRequirement>,
+    /// "Rencana SKEM / Konversi": the plan for the current semester, which
+    /// is separate from that semester's application.
+    plan: Option<SkemPlan>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SkemPlan {
+    status: PlanStatus,
+    semester: Option<u32>,
+    activities: Option<u32>,
+    url: String,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum PlanStatus {
+    NotStarted,
+    Submitted,
+    Approved,
+    Unknown,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -58,10 +79,12 @@ struct SkemSemester {
     ip: Option<f64>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum ApplicationStatus {
     NotStarted,
+    /// Created but not yet sent for approval ("Belum diajukan").
+    NotSubmitted,
     Unavailable,
     InReview,
     Approved,
@@ -76,7 +99,8 @@ impl Connection {
         context: &Context,
     ) -> AuthResult<SkemProgress> {
         let home = self.skem_page(self.url("/beranda"), context).await?;
-        let (mut progress, application) = parse_home(&home, &self.origin);
+        let (mut progress, links) = parse_home(&home, &self.origin);
+        let HomeLinks { application, plan } = links;
         // The home page's status card is filled from this endpoint.
         let statistic = student_id(&home).map(|id| {
             let mut url = self.url("/skem/mahasiswa/skem-statistic");
@@ -84,10 +108,14 @@ impl Connection {
             url
         });
         progress.application_url = application.as_ref().map(ToString::to_string);
-        let (statistic, application) = tokio::try_join!(
+        let (statistic, application, plan_page) = tokio::try_join!(
             self.skem_optional_page(statistic, context),
             self.skem_optional_page(application, context),
+            self.skem_optional_page(plan.clone(), context),
         )?;
+        if let (Some(body), Some(url)) = (plan_page, plan) {
+            progress.plan = parse_plan(&body, &url);
+        }
         if let Some(body) = statistic {
             apply_statistic(&mut progress, &body);
         }
@@ -216,26 +244,95 @@ fn normalize(element: ElementRef<'_>) -> String {
         .to_lowercase()
 }
 
-fn parse_home(body: &str, origin: &Url) -> (SkemProgress, Option<Url>) {
+/// The home page's links to the SKEM applications and the SKEM plan.
+struct HomeLinks {
+    application: Option<Url>,
+    plan: Option<Url>,
+}
+
+fn parse_home(body: &str, origin: &Url) -> (SkemProgress, HomeLinks) {
     let document = Html::parse_document(body);
     let links = Selector::parse("a[href]").unwrap();
-    let application = document.select(&links).find_map(|link| {
-        if !matches!(
-            normalize(link).as_str(),
-            "ajuan skem" | "skem applications" | "skem application"
-        ) {
-            return None;
-        }
-        let url = origin.join(link.attr("href")?).ok()?;
-        (url.origin() == origin.origin()
-            && url.username().is_empty()
-            && url.password().is_none()
-            && url.query().is_none()
-            && url.fragment().is_none()
-            && url.path().to_ascii_lowercase().contains("skem"))
-        .then_some(url)
+    // Only plain same-origin SKEM pages are followed.
+    let find = |names: &[&str]| {
+        document.select(&links).find_map(|link| {
+            if !names.contains(&normalize(link).as_str()) {
+                return None;
+            }
+            let url = origin.join(link.attr("href")?).ok()?;
+            (url.origin() == origin.origin()
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none()
+                && url.path().to_ascii_lowercase().contains("skem"))
+            .then_some(url)
+        })
+    };
+    let links = HomeLinks {
+        application: find(&["ajuan skem", "skem applications", "skem application"]),
+        plan: find(&[
+            "rencana skem / konversi",
+            "rencana skem/konversi",
+            "rencana skem",
+            "skem plan / conversion",
+            "skem plan",
+        ]),
+    };
+    (parse_progress(&document), links)
+}
+
+/// The current semester's plan from "Rencana SKEM / Konversi". Only states
+/// the page states outright are reported; anything else is `Unknown`.
+fn parse_plan(body: &str, url: &Url) -> Option<SkemPlan> {
+    let document = Html::parse_document(body);
+    let page = normalize(document.root_element());
+    if !page.contains("rencana skem") && !page.contains("skem plan") {
+        return None;
+    }
+    let alerts: Vec<String> = document
+        .select(&Selector::parse(".alert, [role=alert]").unwrap())
+        .map(normalize)
+        .collect();
+    let cancellable = document
+        .select(&Selector::parse("form[action]").unwrap())
+        .any(|form| {
+            form.value()
+                .attr("action")
+                .is_some_and(|action| action.contains("batalkan-pengajuan"))
+        });
+    let labels = Selector::parse("span, small, label, dt, th").unwrap();
+    let activities = document.select(&labels).find_map(|label| {
+        let text = normalize(label);
+        matches!(
+            text.trim_end_matches(':'),
+            "jumlah ajuan rencana kegiatan" | "planned activities"
+        )
+        .then(|| nearby_value(label, &text, |value| value.parse::<u32>().ok()))
+        .flatten()
     });
-    (parse_progress(&document), application)
+    let approved = alerts
+        .iter()
+        .any(|alert| alert.contains("rencana") && alert.contains("telah disetujui"));
+    let submitted = cancellable
+        || alerts
+            .iter()
+            .any(|alert| alert.contains("rencana") && alert.contains("telah diajukan"));
+    let status = if approved {
+        PlanStatus::Approved
+    } else if submitted {
+        PlanStatus::Submitted
+    } else if activities == Some(0) {
+        PlanStatus::NotStarted
+    } else {
+        PlanStatus::Unknown
+    };
+    Some(SkemPlan {
+        status,
+        semester: parse_progress(&document).current_semester,
+        activities,
+        url: url.to_string(),
+    })
 }
 
 fn parse_progress(document: &Html) -> SkemProgress {
@@ -314,29 +411,7 @@ fn parse_semesters(document: &Html) -> Vec<SkemSemester> {
                     .any(|other| other != semester)
             })
             .collect();
-        let status = cards.iter().find_map(|card| {
-            let text = normalize(*card);
-            if text.contains("ajuan ini tidak bisa digunakan") {
-                Some(ApplicationStatus::Unavailable)
-            } else if text.contains("belum dibuat") || text.contains("not yet created") {
-                Some(ApplicationStatus::NotStarted)
-            } else {
-                card.select(&headings)
-                    .find_map(|status| match normalize(status).as_str() {
-                        "lulus" | "disetujui" | "approved" => Some(ApplicationStatus::Approved),
-                        "belum lulus" | "not yet passed" => Some(ApplicationStatus::Incomplete),
-                        "ditolak" | "perlu revisi" | "revisi" | "rejected" => {
-                            Some(ApplicationStatus::Returned)
-                        }
-                        "diajukan"
-                        | "diproses"
-                        | "menunggu persetujuan"
-                        | "submitted"
-                        | "in review" => Some(ApplicationStatus::InReview),
-                        _ => None,
-                    })
-            }
-        });
+        let status = cards.iter().find_map(|card| card_status(*card, &headings));
         let read_number = |label: &str| {
             cards.iter().find_map(|card| {
                 card.select(&headings).find_map(|field| {
@@ -362,6 +437,95 @@ fn parse_semesters(document: &Html) -> Vec<SkemSemester> {
         }
     }
     semesters.into_values().collect()
+}
+
+/// One semester card's application status. The card's "Ajuan:" field is the
+/// application's own state and wins; its "Lulus:" field only says whether the
+/// semester's result passes, so it never stands in for approval.
+fn card_status(card: ElementRef<'_>, fields: &Selector) -> Option<ApplicationStatus> {
+    let text = normalize(card);
+    if text.contains("ajuan ini tidak bisa digunakan") {
+        return Some(ApplicationStatus::Unavailable);
+    }
+    let field = |name: &str| -> Vec<String> {
+        let mut values: Vec<String> = card
+            .select(fields)
+            .filter_map(|element| {
+                normalize(element)
+                    .strip_prefix(name)
+                    .map(|value| value.trim().to_owned())
+            })
+            .filter(|value| !value.is_empty())
+            .collect();
+        values.sort();
+        values.dedup();
+        values
+    };
+    let application = field("ajuan:");
+    if !application.is_empty() {
+        // Two different answers for one card are a conflict, never a guess.
+        let [value] = application.as_slice() else {
+            return Some(ApplicationStatus::Unknown);
+        };
+        let passed = match field("lulus:").as_slice() {
+            [value] if value == "belum lulus" => Some(false),
+            [value] if value == "lulus" => Some(true),
+            _ => None,
+        };
+        return Some(match (application_status(value), passed) {
+            (ApplicationStatus::Approved, Some(false)) => ApplicationStatus::Incomplete,
+            (status, _) => status,
+        });
+    }
+    if text.contains("belum dibuat") || text.contains("not yet created") {
+        return Some(ApplicationStatus::NotStarted);
+    }
+    // Without the detail fields, the card's one-line headline.
+    card.select(fields)
+        .find_map(|element| match normalize(element).as_str() {
+            "belum diajukan" | "not submitted" => Some(ApplicationStatus::NotSubmitted),
+            "lulus" | "disetujui" | "telah disetujui" | "approved" => {
+                Some(ApplicationStatus::Approved)
+            }
+            "belum lulus" | "not yet passed" => Some(ApplicationStatus::Incomplete),
+            "ditolak" | "perlu revisi" | "revisi" | "rejected" => Some(ApplicationStatus::Returned),
+            "diajukan"
+            | "telah diajukan"
+            | "diproses"
+            | "menunggu persetujuan"
+            | "submitted"
+            | "in review" => Some(ApplicationStatus::InReview),
+            _ => None,
+        })
+}
+
+/// Kemahasiswaan's "Ajuan:" wording, as seen on the applications page.
+fn application_status(value: &str) -> ApplicationStatus {
+    match value {
+        "telah disetujui" | "disetujui" | "approved" => ApplicationStatus::Approved,
+        "belum diajukan" | "not submitted" | "not yet submitted" => ApplicationStatus::NotSubmitted,
+        "belum dibuat" | "not yet created" => ApplicationStatus::NotStarted,
+        _ if value.contains("ditolak")
+            || value.contains("revisi")
+            || value.contains("rejected") =>
+        {
+            ApplicationStatus::Returned
+        }
+        _ if value.starts_with("menunggu")
+            || matches!(
+                value,
+                "diajukan"
+                    | "telah diajukan"
+                    | "diproses"
+                    | "sedang diproses"
+                    | "submitted"
+                    | "in review"
+            ) =>
+        {
+            ApplicationStatus::InReview
+        }
+        _ => ApplicationStatus::Unknown,
+    }
 }
 
 fn nearby_value<T>(
@@ -491,7 +655,132 @@ mod tests {
         assert_eq!(progress.target, Some(100.0));
         assert_eq!(progress.ipk, Some(3.2));
         assert_eq!(progress.complete, Some(false));
-        assert_eq!(link.unwrap().path(), "/skem/ajuan");
+        assert_eq!(link.application.unwrap().path(), "/skem/ajuan");
+        assert!(link.plan.is_none());
+    }
+
+    /// Sanitised from Kemahasiswaan's applications page: each card has a
+    /// headline, then "Lulus:" (the result) and "Ajuan:" (the application).
+    fn real_card(semester: u32, headline: &str, lulus: &str, ajuan: &str) -> String {
+        format!(
+            r##"<div class="col-sm-12 col-lg-4 mg-b-10"><div class="card bg-white ht-100p">
+            <div class="card-body d-flex"><div class="wd-100p">
+            <div class="rounded-its op-6"><i class="far fa-lg fa-circle"></i></div>
+            <h5 class="tx-montserrat tx-medium mg-b-0">Semester {semester}<span class="tx-color-03"></span></h5>
+            <div style="min-height: 90px"><span class="tx-13 tx-gray-700">{headline}</span>
+            <div class="collapse mg-t-10"><div class="bd bg-gray-100"><div class="row row-xs"><div class="col-12">
+            <span class="tx-10 tx-uppercase">Semester</span><p>Genap 2025/2026</p>
+            <span class="tx-10 tx-uppercase">Total Produk SKEM</span><p><b>58</b></p>
+            <span class="tx-10 tx-uppercase">IP SKEM</span><p><b>2.9</b></p>
+            <span class="tx-10 tx-uppercase">Status</span>
+            <p class="mg-b-0">Lulus: <b>{lulus}</b> </p>
+            <p class="mg-b-0">Ajuan: <b>{ajuan}</b> </p>
+            </div></div></div><a href="/skem/mahasiswa/detail?idSkem=X" class="btn">Detail Ajuan</a></div></div>
+            <hr><a class="btn" href="#collapse{semester}">Lihat Detail Ajuan</a></div></div></div></div>"##
+        )
+    }
+
+    #[test]
+    fn a_passing_result_is_not_an_approved_application() {
+        // The reported bug: "Lulus: Lulus" with "Ajuan: Belum diajukan"
+        // showed as Approved.
+        let page = format!(
+            r#"<div class="row">{}{}{}<div class="col-sm-12 col-lg-4"><div class="card"><div class="card-body"><div class="wd-100p">
+            <h5>Semester 7<span></span></h5><div><span class="tx-13">Belum dibuat</span></div>
+            <hr><a href="/skem/mahasiswa/tambah?idSmt=1">Buat Ajuan</a></div></div></div></div></div>"#,
+            real_card(5, "Lulus", "Lulus", "Telah disetujui"),
+            real_card(6, "Belum diajukan", "Lulus", "Belum diajukan"),
+            real_card(4, "Lulus", "Belum lulus", "Telah disetujui"),
+        );
+        let semesters =
+            serde_json::to_value(parse_semesters(&Html::parse_document(&page))).unwrap();
+        assert_eq!(semesters[0]["semester"], 4);
+        assert_eq!(semesters[0]["status"], "incomplete");
+        assert_eq!(semesters[1]["status"], "approved");
+        assert_eq!(semesters[2]["status"], "not_submitted");
+        assert_eq!(semesters[2]["credits"], 58.0);
+        assert_eq!(semesters[2]["ip"], 2.9);
+        assert_eq!(semesters[3]["status"], "not_started");
+    }
+
+    #[test]
+    fn conflicting_application_fields_are_unknown() {
+        let card = real_card(6, "Lulus", "Lulus", "Telah disetujui").replace(
+            "</div></div></div><a",
+            r#"<p class="mg-b-0">Ajuan: <b>Belum diajukan</b></p></div></div></div><a"#,
+        );
+        let semesters =
+            serde_json::to_value(parse_semesters(&Html::parse_document(&card))).unwrap();
+        assert_eq!(semesters[0]["status"], "unknown");
+    }
+
+    #[test]
+    fn application_wording_maps_to_its_own_state() {
+        assert_eq!(
+            application_status("telah disetujui"),
+            ApplicationStatus::Approved
+        );
+        assert_eq!(
+            application_status("belum diajukan"),
+            ApplicationStatus::NotSubmitted
+        );
+        assert_eq!(
+            application_status("menunggu persetujuan"),
+            ApplicationStatus::InReview
+        );
+        assert_eq!(
+            application_status("perlu revisi"),
+            ApplicationStatus::Returned
+        );
+        assert_eq!(application_status("lulus"), ApplicationStatus::Unknown);
+    }
+
+    #[test]
+    fn the_home_page_links_the_plan() {
+        let origin = Url::parse("https://kemahasiswaan.its.ac.id/").unwrap();
+        let (_, links) = parse_home(
+            r#"<a href="https://kemahasiswaan.its.ac.id/rencana-skem/mbkm/mahasiswa" class="nav-link">
+                 <i data-feather="file"></i> <span>Rencana SKEM / Konversi</span></a>
+               <a href="https://kemahasiswaan.its.ac.id/skem/mahasiswa" class="nav-link">
+                 <span>Ajuan SKEM</span></a>"#,
+            &origin,
+        );
+        assert_eq!(links.plan.unwrap().path(), "/rencana-skem/mbkm/mahasiswa");
+        assert_eq!(links.application.unwrap().path(), "/skem/mahasiswa");
+    }
+
+    #[test]
+    fn the_plan_reports_only_what_the_page_states() {
+        let url =
+            Url::parse("https://kemahasiswaan.its.ac.id/rencana-skem/mbkm/mahasiswa").unwrap();
+        let info = |activities: u32| {
+            format!(
+                r#"<h5>Informasi Rencana SKEM / Konversi</h5><div class="row">
+                <div class="col-12 col-lg-4"><span class="tx-10">Semester saat ini</span><p class="tx-medium">6</p></div>
+                <div class="col-12 col-lg-4"><span class="tx-10">Jumlah ajuan rencana kegiatan</span><p class="tx-medium">{activities}</p></div></div>"#
+            )
+        };
+        let submitted = format!(
+            r#"<div class="alert alert-success alert-dismissible fade show" role="alert">Rencana SKEM/Konversi telah diajukan</div>{}
+            <form action="https://kemahasiswaan.its.ac.id/rencana-skem/mbkm/mahasiswa/batalkan-pengajuan-rencana-skem" method="POST">
+            <button type="submit">Batalkan pengajuan</button></form>"#,
+            info(5)
+        );
+        let plan = parse_plan(&submitted, &url).unwrap();
+        assert_eq!(plan.status, PlanStatus::Submitted);
+        assert_eq!(plan.semester, Some(6));
+        assert_eq!(plan.activities, Some(5));
+
+        assert_eq!(
+            parse_plan(&info(0), &url).unwrap().status,
+            PlanStatus::NotStarted
+        );
+        // Activities but no stated submission: not claimed either way.
+        assert_eq!(
+            parse_plan(&info(3), &url).unwrap().status,
+            PlanStatus::Unknown
+        );
+        assert!(parse_plan("<p>Beranda</p>", &url).is_none());
     }
 
     #[test]

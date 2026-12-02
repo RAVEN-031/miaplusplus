@@ -704,6 +704,7 @@ export function sampleAttendanceStats(id: string): AttendanceStats {
 /* SKEM (Kemahasiswaan). */
 export const skemStatuses = {
   not_started: "Not started",
+  not_submitted: "Not submitted",
   unavailable: "Unavailable",
   in_review: "In review",
   approved: "Approved",
@@ -711,6 +712,21 @@ export const skemStatuses = {
   incomplete: "Requirements not met",
   unknown: "Check in StudentConnect",
 } as const;
+
+/** The current semester's Rencana SKEM / Konversi, separate from its application. */
+export const skemPlanStatuses = {
+  not_started: "No plan yet",
+  submitted: "Plan submitted",
+  approved: "Plan approved",
+  unknown: "Plan status unclear",
+} as const;
+
+export type SkemPlan = {
+  status: keyof typeof skemPlanStatuses;
+  semester: number | null;
+  activities: number | null;
+  url: string;
+};
 
 export type SkemSemester = {
   semester: number;
@@ -729,6 +745,7 @@ export type SkemProgress = {
   applicationUrl?: string | null;
   /** "Status Kelulusan SKEM Anda" from Kemahasiswaan. */
   requirements?: SkemRequirement[];
+  plan?: SkemPlan | null;
 };
 
 export type SkemRequirement = {
@@ -748,9 +765,15 @@ export const skemSample: SkemProgress = {
     { semester: 2, status: "approved", credits: 35, ip: 3.15 },
     { semester: 3, status: "approved", credits: 42, ip: 3.28 },
     { semester: 4, status: "in_review" },
-    { semester: 5, status: "not_started" },
+    { semester: 5, status: "not_submitted", credits: 28, ip: 2.6 },
     { semester: 6, status: "not_started" },
   ],
+  plan: {
+    status: "submitted",
+    semester: 5,
+    activities: 4,
+    url: "https://kemahasiswaan.its.ac.id/rencana-skem/mbkm/mahasiswa",
+  },
   requirements: [
     {
       label: "Memiliki minimal 1 buah kegiatan PKM",
