@@ -665,6 +665,14 @@ export type SkemProgress = {
   currentSemester?: number | null;
   semesters?: SkemSemester[];
   applicationUrl?: string | null;
+  /** "Status Kelulusan SKEM Anda" from Kemahasiswaan. */
+  requirements?: SkemRequirement[];
+};
+
+export type SkemRequirement = {
+  label: string;
+  hint: string | null;
+  met: boolean;
 };
 
 export const skemSample: SkemProgress = {
@@ -680,6 +688,25 @@ export const skemSample: SkemProgress = {
     { semester: 4, status: "in_review" },
     { semester: 5, status: "not_started" },
     { semester: 6, status: "not_started" },
+  ],
+  requirements: [
+    {
+      label: "Memiliki minimal 1 buah kegiatan PKM",
+      hint: "Portofolio kompetisi PKM yang telah diajukan ke dalam SKEM",
+      met: true,
+    },
+    {
+      label: "Memiliki minimal 2 buah kegiatan olahraga",
+      hint: "Portofolio olahraga yang telah diajukan ke dalam SKEM",
+      met: false,
+    },
+    { label: "IP Minimal Kelulusan SKEM adalah 2.1", hint: null, met: true },
+    {
+      label: "Total kredit yang harus dicapai minimum 150",
+      hint: null,
+      met: false,
+    },
+    { label: "Total semester minimum 6 semester", hint: null, met: false },
   ],
 };
 

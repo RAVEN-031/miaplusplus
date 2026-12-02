@@ -19,6 +19,7 @@
     ipsSummary,
   } from "$lib/workspace/record/record";
   import TranscriptPanel from "$lib/workspace/record/TranscriptPanel.svelte";
+  import SkemRequirements from "$lib/workspace/record/SkemRequirements.svelte";
   import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
   import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
   import { getWorkspace } from "$lib/workspace/workspace.svelte";
@@ -332,6 +333,10 @@
               </dd>
             </div>
           </dl>
+
+          {#if skem.requirements?.length}
+            <SkemRequirements requirements={skem.requirements} />
+          {/if}
 
           <div class="applications">
             <h3>

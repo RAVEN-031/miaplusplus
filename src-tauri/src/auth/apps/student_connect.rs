@@ -1,6 +1,7 @@
 use super::{AuthResult, Connection, Context, read_body_with_limit};
 use scraper::{ElementRef, Html, Selector};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tauri::Url;
 
 pub(in crate::auth) const SESSION_EXPIRED: &str =
@@ -16,6 +17,37 @@ pub struct SkemProgress {
     current_semester: Option<u32>,
     semesters: Vec<SkemSemester>,
     application_url: Option<String>,
+    /// "Status Kelulusan SKEM Anda": each graduation requirement and
+    /// whether it is met, as Kemahasiswaan reports it.
+    requirements: Vec<SkemRequirement>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SkemRequirement {
+    label: String,
+    /// Kemahasiswaan's explanation, when it gives one.
+    hint: Option<String>,
+    met: bool,
+}
+
+/// The parts of `skem-statistic` MIA++ uses. Identity fields are ignored.
+#[derive(Deserialize)]
+struct SkemStatistic {
+    status: Option<String>,
+    data: Option<SkemStatisticData>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SkemStatisticData {
+    #[serde(rename = "status_kelulusan_skem")]
+    status_kelulusan_skem: Option<Value>,
+    #[serde(default)]
+    kumpulan_syarat_kelulusan_skem: serde_json::Map<String, Value>,
+    total_kredit_skem_akumulasi: Option<f64>,
+    total_kredit_skem_yang_harus_dicapai: Option<f64>,
+    ip_skem_akumulasi: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -45,6 +77,16 @@ impl Connection {
     ) -> AuthResult<SkemProgress> {
         let home = self.skem_page(self.url("/beranda"), context).await?;
         let (mut progress, application) = parse_home(&home, &self.origin);
+        // The home page's status card is filled from this endpoint.
+        if let Some(id) = student_id(&home) {
+            let mut url = self.url("/skem/mahasiswa/skem-statistic");
+            url.query_pairs_mut().append_pair("id_mhs", &id);
+            match self.skem_page(url, context).await {
+                Ok(body) => apply_statistic(&mut progress, &body),
+                Err(error) if error == SESSION_EXPIRED => return Err(error),
+                Err(_) => {}
+            }
+        }
         if let Some(url) = application {
             progress.application_url = Some(url.to_string());
             let reply = self.skem_page(url, context).await;
@@ -68,6 +110,7 @@ impl Connection {
             && progress.ipk.is_none()
             && progress.complete.is_none()
             && progress.semesters.is_empty()
+            && progress.requirements.is_empty()
             && progress.application_url.is_none()
         {
             return Err("SKEM figures are unavailable here. View them in Kemahasiswaan.".into());
@@ -85,6 +128,64 @@ impl Connection {
         }
         read_body_with_limit(response, context, 1024 * 1024).await
     }
+}
+
+/// The student id the home page passes to its SKEM statistic request.
+fn student_id(body: &str) -> Option<String> {
+    let marker = "let id_mhs = \"";
+    let start = body.find(marker)? + marker.len();
+    let id = &body[start..start + body[start..].find('"')?];
+    (!id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+        .then(|| id.to_owned())
+}
+
+/// Requirements and totals from `skem-statistic`. Labels arrive as HTML
+/// with a tooltip; they become plain text plus an optional hint.
+fn apply_statistic(progress: &mut SkemProgress, body: &str) {
+    let Ok(statistic) = serde_json::from_str::<SkemStatistic>(body) else {
+        return;
+    };
+    if statistic.status.as_deref() != Some("ok") {
+        return;
+    }
+    let Some(data) = statistic.data else {
+        return;
+    };
+    progress.requirements = data
+        .kumpulan_syarat_kelulusan_skem
+        .iter()
+        .filter_map(|(label, met)| {
+            let fragment = Html::parse_fragment(label);
+            let text = fragment
+                .root_element()
+                .text()
+                .flat_map(str::split_whitespace)
+                .collect::<Vec<_>>()
+                .join(" ");
+            let hint = fragment
+                .select(&Selector::parse("[title]").unwrap())
+                .find_map(|el| el.value().attr("title"))
+                .map(|t| t.trim().to_owned())
+                .filter(|t| !t.is_empty());
+            (!text.is_empty()).then(|| SkemRequirement {
+                label: text,
+                hint,
+                met: met.as_bool().unwrap_or(false),
+            })
+        })
+        .collect();
+    let passed = match data.status_kelulusan_skem {
+        Some(Value::Number(n)) => n.as_i64().map(|n| n == 1),
+        Some(Value::String(s)) => Some(s.trim() == "1"),
+        Some(Value::Bool(b)) => Some(b),
+        _ => None,
+    };
+    progress.complete = progress.complete.or(passed);
+    progress.credits = progress.credits.or(data.total_kredit_skem_akumulasi);
+    progress.target = progress
+        .target
+        .or(data.total_kredit_skem_yang_harus_dicapai);
+    progress.ipk = progress.ipk.or(data.ip_skem_akumulasi);
 }
 
 fn normalize(element: ElementRef<'_>) -> String {
@@ -276,6 +377,55 @@ fn skem_number(text: &str) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn skem_statistic_lists_requirements_as_plain_text() {
+        let body = serde_json::json!({
+            "status": "ok",
+            "data": {
+                "nama": "Student", "nrp": "5025",
+                "status_kelulusan_skem": 0,
+                "totalKreditSkemAkumulasi": 127.02,
+                "totalKreditSkemYangHarusDicapai": 100,
+                "ipSkemAkumulasi": 3.51,
+                "kumpulanSyaratKelulusanSkem": {
+                    "<span style='display: inline-flex'>Memiliki minimal 2 buah kegiatan olahraga<i class='fas' title='Portofolio olahraga yang telah diajukan'></i></span>": false,
+                    "Total semester minimum 6 semester": true
+                }
+            }
+        })
+        .to_string();
+        let mut progress = SkemProgress::default();
+        apply_statistic(&mut progress, &body);
+        assert_eq!(progress.complete, Some(false));
+        assert_eq!(progress.credits, Some(127.02));
+        assert_eq!(progress.requirements.len(), 2);
+        let sport = progress
+            .requirements
+            .iter()
+            .find(|r| r.label.contains("olahraga"))
+            .unwrap();
+        assert_eq!(sport.label, "Memiliki minimal 2 buah kegiatan olahraga");
+        assert_eq!(
+            sport.hint.as_deref(),
+            Some("Portofolio olahraga yang telah diajukan")
+        );
+        assert!(!sport.met);
+        let mut untouched = SkemProgress::default();
+        apply_statistic(&mut untouched, r#"{"status":"error"}"#);
+        assert!(untouched.requirements.is_empty());
+    }
+
+    #[test]
+    fn student_id_is_read_only_when_safe() {
+        assert_eq!(
+            student_id(r#"<script> let id_mhs = "4C69-AB12"; </script>"#).as_deref(),
+            Some("4C69-AB12")
+        );
+        assert_eq!(student_id(r#"let id_mhs = "../x?y";"#), None);
+        assert_eq!(student_id("no id here"), None);
+    }
+
     use super::*;
 
     #[test]

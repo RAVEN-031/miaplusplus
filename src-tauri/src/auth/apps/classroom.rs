@@ -297,7 +297,11 @@ impl Connection {
                     .unwrap_or_default();
                 async move {
                     let page = match self.classroom_page(&path, context).await {
-                        Ok(body) => Ok(Some((submission_status(&body), has_due_date(&body)))),
+                        Ok(body) => Ok(Some((
+                            submission_status(&body),
+                            has_due_date(&body),
+                            opened_at(&body),
+                        ))),
                         Err(error) if error == SESSION_EXPIRED => Err(error),
                         Err(_) => Ok(None),
                     };
@@ -312,10 +316,17 @@ impl Connection {
         // the student still has work to do.
         let mut keep_undated = HashSet::new();
         for (index, page) in statuses {
-            let Some((status, dated)) = page? else {
+            let Some((status, dated, opened)) = page? else {
                 continue;
             };
             deadlines[index].submission = status;
+            // Without a due date, the work is due at the end of the week it
+            // opened; with no opening date either, at the end of this week.
+            if deadlines[index].undated
+                && let Some(opened) = opened
+            {
+                deadlines[index].due_at = end_of_week(opened);
+            }
             if deadlines[index].undated
                 && !dated
                 && !matches!(status, Submission::Submitted | Submission::NothingToSubmit)
@@ -688,6 +699,86 @@ fn has_due_date(body: &str) -> bool {
             .any(|text| text.contains("time remaining") || text.contains("sisa waktu"))
 }
 
+/// When an assignment opened, from Moodle's activity dates
+/// ("Opened: Wednesday, 18 November 2026, 12:00 AM", or Indonesian
+/// "Dibuka:"), as a Unix timestamp in Jakarta time.
+fn opened_at(body: &str) -> Option<u64> {
+    let html = Html::parse_document(body);
+    html.select(&selector(
+        "[data-region='activity-dates'] div, .activity-dates div",
+    ))
+    .map(visible_text)
+    .find_map(|line| {
+        let lower = line.to_lowercase();
+        let rest = ["opened:", "opens:", "dibuka:", "buka:"]
+            .iter()
+            .find_map(|label| lower.strip_prefix(label))?;
+        parse_moodle_date(rest)
+    })
+}
+
+/// "Wednesday, 18 November 2026, 12:00 AM" (time optional, 12- or 24-hour,
+/// English or Indonesian month) to a Unix timestamp in Jakarta time.
+fn parse_moodle_date(text: &str) -> Option<u64> {
+    const MONTHS: [&[&str]; 12] = [
+        &["january", "januari", "jan"],
+        &["february", "februari", "feb"],
+        &["march", "maret", "mar"],
+        &["april", "apr"],
+        &["may", "mei"],
+        &["june", "juni", "jun"],
+        &["july", "juli", "jul"],
+        &["august", "agustus", "aug", "agu"],
+        &["september", "sep"],
+        &["october", "oktober", "oct", "okt"],
+        &["november", "nov"],
+        &["december", "desember", "dec", "des"],
+    ];
+    let words: Vec<String> = text
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let month_at = words
+        .iter()
+        .position(|w| MONTHS.iter().any(|names| names.contains(&w.as_str())))?;
+    let month = MONTHS
+        .iter()
+        .position(|names| names.contains(&words[month_at].as_str()))? as i64
+        + 1;
+    let day: i64 = words.get(month_at.checked_sub(1)?)?.parse().ok()?;
+    let year: i64 = words.get(month_at + 1)?.parse().ok()?;
+    if !(1..=31).contains(&day) || !(2000..=2100).contains(&year) {
+        return None;
+    }
+    let (mut hour, mut minute) = (0, 0);
+    if let Some(clock) = words.get(month_at + 2) {
+        let clock = clock.replace('.', ":");
+        if let Some((h, m)) = clock.split_once(':') {
+            hour = h.parse().unwrap_or(0);
+            minute = m.parse().unwrap_or(0);
+            match words.get(month_at + 3).map(String::as_str) {
+                Some("pm") if hour < 12 => hour += 12,
+                Some("am") if hour == 12 => hour = 0,
+                _ => {}
+            }
+        }
+    }
+    // Days from civil (Howard Hinnant's algorithm).
+    let (y, m) = if month <= 2 {
+        (year - 1, month + 9)
+    } else {
+        (year, month - 3)
+    };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * m + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    let local = days * DAY as i64 + hour * 3_600 + minute * 60;
+    u64::try_from(local - WIB_OFFSET as i64).ok()
+}
+
 fn submission_status(body: &str) -> Submission {
     let html = Html::parse_document(body);
     for row in html.select(&selector(".submissionstatustable tr")) {
@@ -988,6 +1079,28 @@ mod tests {
             r#"<div data-region="activity-dates"><div><strong>Opened:</strong> Monday</div></div>
                <div class="submissionstatustable"><table><tr><th>Submission status</th><td>No attempt</td></tr></table></div>"#
         ));
+    }
+
+    #[test]
+    fn opening_dates_are_read_in_jakarta_time() {
+        let page = r#"<div class="activity-dates"><div><strong>Opened:</strong> Wednesday, 18 November 2026, 12:00 AM</div></div>"#;
+        // 2026-11-18 00:00 WIB = 2026-11-17 17:00 UTC.
+        assert_eq!(opened_at(page), Some(1_794_934_800));
+        // The week it opened ends Sunday 2026-11-22 23:59:59 WIB.
+        assert_eq!(end_of_week(1_794_934_800), 1_794_934_800 + 5 * DAY - 1);
+        assert_eq!(
+            parse_moodle_date("Rabu, 30 September 2026, 13.30"),
+            Some(1_790_749_800)
+        );
+        assert_eq!(
+            parse_moodle_date("Monday, 1 June 2026, 12:15 PM").map(|t| (t + WIB_OFFSET) % DAY),
+            Some(12 * 3_600 + 900)
+        );
+        assert_eq!(
+            opened_at(r#"<div class="activity-dates"><div>Due: Friday, 1 May 2026</div></div>"#),
+            None
+        );
+        assert_eq!(parse_moodle_date("sometime soon"), None);
     }
 
     #[test]

@@ -68,6 +68,7 @@ export const icons = /** @type {const} */ ({
   warning: ["regular", "fill", "duotone"],
   "warning-circle": ["regular", "fill"],
   x: ["regular"],
+  "x-circle": ["regular"],
 });
 
 const require = createRequire(import.meta.url);
