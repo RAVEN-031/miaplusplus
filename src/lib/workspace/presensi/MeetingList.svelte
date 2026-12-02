@@ -19,14 +19,38 @@
   };
   const recorded = $derived(meetings.filter((m) => m.jenis_hadir).length);
   let showAll = $state(false);
-  const visible = $derived(
-    showAll
-      ? meetings
-      : meetings.filter(
-          (m, index) =>
-            m.jenis_hadir !== "H" || index >= Math.max(0, recorded - 3),
-        ),
-  );
+
+  type Row =
+    | { kind: "meeting"; meeting: Meeting; key: string }
+    | { kind: "hidden"; meetings: Meeting[]; key: string };
+
+  /**
+   * Collapsed, older present meetings fold into one row per run, so the
+   * numbering never jumps without saying what was left out.
+   */
+  const rows = $derived.by((): Row[] => {
+    const out: Row[] = [];
+    const keep = Math.max(0, recorded - 3);
+    meetings.forEach((meeting, index) => {
+      const key = String(meeting.pertemuan_ke ?? index);
+      if (showAll || meeting.jenis_hadir !== "H" || index >= keep) {
+        out.push({ kind: "meeting", meeting, key });
+        return;
+      }
+      const last = out.at(-1);
+      if (last?.kind === "hidden") last.meetings.push(meeting);
+      else out.push({ kind: "hidden", meetings: [meeting], key: `h${key}` });
+    });
+    return out;
+  });
+
+  /** "5–8", or "5" for one, or "" when MIA gave no numbers. */
+  function span(run: Meeting[]): string {
+    const first = run[0].pertemuan_ke;
+    const last = run.at(-1)?.pertemuan_ke;
+    if (first == null || last == null) return "";
+    return first === last ? String(first) : `${first}–${last}`;
+  }
 </script>
 
 <div class="list">
@@ -36,33 +60,46 @@
     >
   </h3>
   <ol>
-    {#each visible as meeting, index (meeting.pertemuan_ke ?? index)}
-      {@const status = meeting.jenis_hadir
-        ? labels[meeting.jenis_hadir]
-        : undefined}
-      {@const upcoming =
-        !meeting.jenis_hadir && (!meeting.tanggal || meeting.tanggal >= today)}
-      <li class={status?.tone ?? (upcoming ? "upcoming" : "unrecorded")}>
-        <span class="no num">{meeting.pertemuan_ke ?? "–"}</span>
-        <span class="when num"
-          >{meeting.tanggal
-            ? formatDay(meeting.tanggal, { day: "numeric", month: "short" })
-            : ""}</span
-        >
-        <span class="topic"
-          >{meeting.topik_kuliah_en || meeting.topik_kuliah || ""}</span
-        >
-        <span class="status"
-          >{status?.text ?? (upcoming ? "Upcoming" : "Not recorded")}</span
-        >
-      </li>
+    {#each rows as row (row.key)}
+      {#if row.kind === "hidden"}
+        {@const count = row.meetings.length}
+        <li class="present folded">
+          <span class="no num">{span(row.meetings)}</span>
+          <span class="when"></span>
+          <button
+            type="button"
+            class="topic more"
+            onclick={() => (showAll = true)}
+            >Show {count}
+            {count === 1 ? "meeting" : "meetings"}</button
+          >
+          <span class="status">Present</span>
+        </li>
+      {:else}
+        {@const meeting = row.meeting}
+        {@const status = meeting.jenis_hadir
+          ? labels[meeting.jenis_hadir]
+          : undefined}
+        {@const upcoming =
+          !meeting.jenis_hadir &&
+          (!meeting.tanggal || meeting.tanggal >= today)}
+        <li class={status?.tone ?? (upcoming ? "upcoming" : "unrecorded")}>
+          <span class="no num">{meeting.pertemuan_ke ?? "–"}</span>
+          <span class="when num"
+            >{meeting.tanggal
+              ? formatDay(meeting.tanggal, { day: "numeric", month: "short" })
+              : ""}</span
+          >
+          <span class="topic"
+            >{meeting.topik_kuliah_en || meeting.topik_kuliah || ""}</span
+          >
+          <span class="status"
+            >{status?.text ?? (upcoming ? "Upcoming" : "Not recorded")}</span
+          >
+        </li>
+      {/if}
     {/each}
   </ol>
-  {#if visible.length < meetings.length}
-    <button type="button" class="more" onclick={() => (showAll = true)}
-      >Show all {meetings.length} meetings</button
-    >
-  {/if}
 </div>
 
 <style>
@@ -115,12 +152,10 @@
     color: var(--success);
   }
   .excused .status,
+  .sick .status,
   .upcoming .status,
   .unrecorded .status {
     color: var(--fg-muted);
-  }
-  .sick .status {
-    color: var(--warning);
   }
   .absent .status {
     color: var(--danger);
@@ -132,7 +167,11 @@
   }
   .more {
     justify-self: start;
+    min-height: 1.5rem;
     padding: 0;
+    text-align: start;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 0.2em;
     border: 0;
     background: none;
     color: var(--fg-muted);
@@ -140,5 +179,9 @@
     font-size: var(--text-xs);
     text-decoration: underline;
     cursor: pointer;
+  }
+  .more:hover {
+    color: var(--fg);
+    text-decoration-color: currentColor;
   }
 </style>

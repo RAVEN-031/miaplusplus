@@ -29,6 +29,7 @@ import {
   classEvents,
   createSampleEvents,
   eventTimestamp,
+  formatJakartaTime,
   jakartaToday,
   sampleAttendance,
   sampleAttendanceStats,
@@ -177,6 +178,8 @@ export class Workspace {
     "the Presensi class in progress",
   );
   #demoCheckedIn = $state(false);
+  /** Sample data only: `?live` in the URL pretends a class runs now. */
+  #demoLive = $state(false);
   checkInOpen = $state(false);
   #classroomSources = [
     this.classroom,
@@ -355,12 +358,20 @@ export class Workspace {
   /** Presensi's live class; sample data uses the class running now. */
   live = $derived.by((): LiveClass | null => {
     if (!this.demo) return this.liveClass.data;
-    const event = this.calendarEvents.find(
+    const running = this.calendarEvents.find(
       (event) =>
         event.kind === "class" &&
         eventTimestamp(event) <= this.now &&
         this.now < endTimestamp(event),
     );
+    // `?live` borrows today's first class, or any, when none is running.
+    const event =
+      running ??
+      (this.#demoLive
+        ? (this.calendarEvents.find(
+            (event) => event.kind === "class" && event.date === this.today,
+          ) ?? this.calendarEvents.find((event) => event.kind === "class"))
+        : undefined);
     if (!event) return null;
     return {
       id_tm_kuliah: 1,
@@ -372,7 +383,9 @@ export class Workspace {
       jenis_tm: "H",
       status: "sedang_berlangsung",
       hadir_mhs: this.#demoCheckedIn ? "H" : null,
-      tm_mulai: event.time,
+      tm_mulai: running
+        ? event.time
+        : formatJakartaTime(new Date(this.now - 10 * 60_000)),
     };
   });
 
@@ -483,6 +496,8 @@ export class Workspace {
       untrack(() => {
         const stop = this.auth.mount();
         this.mounted = true;
+        if (!this.auth.native)
+          this.#demoLive = new URLSearchParams(location.search).has("live");
         // Phones open the schedule as a list; wider screens as the timeline.
         if (matchMedia("(max-width: 47.99rem)").matches)
           this.schedule.view = "agenda";

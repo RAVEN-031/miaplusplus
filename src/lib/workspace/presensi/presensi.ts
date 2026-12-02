@@ -8,6 +8,25 @@ export const plannedMeetings = 16;
 
 export type RiskState = "safe" | "watch" | "risk" | "over";
 
+/**
+ * Meetings attended (present, excused or sick) and recorded, and the
+ * attended share 0–100, or null before any meeting is recorded. The one
+ * attendance figure every Presensi surface shows.
+ */
+export function attendedShare(stats: AttendanceStats): {
+  attended: number;
+  recorded: number;
+  rate: number | null;
+} {
+  const attended = (stats.hadir ?? 0) + (stats.izin ?? 0) + (stats.sakit ?? 0);
+  const recorded = attended + (stats.alpa ?? 0);
+  return {
+    attended,
+    recorded,
+    rate: recorded ? Math.round((attended / recorded) * 100) : null,
+  };
+}
+
 export type AttendanceRisk = {
   /** Meetings recorded so far. */
   recorded: number;
@@ -33,13 +52,8 @@ export function attendanceRisk(
   minimum: number = attendanceMinimum,
   options: { planned?: number } = {},
 ): AttendanceRisk {
-  const hadir = stats.hadir ?? 0;
-  const izin = stats.izin ?? 0;
-  const sakit = stats.sakit ?? 0;
-  const alpa = stats.alpa ?? 0;
-  const recorded = hadir + izin + sakit + alpa;
   // Excused and sick meetings count as attended.
-  const attended = hadir + izin + sakit;
+  const { attended, recorded, rate } = attendedShare(stats);
   const planned = Math.max(options.planned ?? plannedMeetings, recorded);
   const required = Math.ceil(
     (planned * Math.min(100, Math.max(0, minimum))) / 100,
@@ -57,7 +71,7 @@ export function attendanceRisk(
   return {
     recorded,
     attended,
-    rate: recorded ? Math.round((attended / recorded) * 100) : null,
+    rate,
     required,
     allowance,
     state,

@@ -13,9 +13,29 @@
   $effect(() => ws.ensureAttendance());
 
   const closest = $derived(byRisk(ws.attendanceRisks).slice(0, 3));
-  const flagged = $derived(
-    ws.attendanceRisks.filter((item) => item.risk.state !== "safe").length,
+  const below = $derived(
+    ws.attendanceRisks.filter((item) => item.risk.state === "over").length,
   );
+  const close = $derived(
+    ws.attendanceRisks.filter(
+      (item) => item.risk.state === "watch" || item.risk.state === "risk",
+    ).length,
+  );
+  const courses = (n: number) =>
+    `${n} ${n === 1 ? "course is" : "courses are"}`;
+
+  /** Courses already below the minimum, then those close to it. */
+  const summary = $derived.by(() => {
+    if (below && close)
+      return `${courses(below)} below the ${attendanceMinimum}% minimum and ${close} close to it.`;
+    if (below)
+      return `${courses(below)} below the ${attendanceMinimum}% minimum.`;
+    if (close)
+      return `${courses(close)} close to the ${attendanceMinimum}% minimum.`;
+    return ws.incompleteAttendance
+      ? `The available totals are above the ${attendanceMinimum}% minimum.`
+      : `Every course is above the ${attendanceMinimum}% minimum.`;
+  });
   const loading = $derived(
     !ws.demo &&
       !ws.attendance.data &&
@@ -46,19 +66,15 @@
           : "No attendance recorded yet this semester."}
     </p>
   {:else}
-    <p class="summary">
-      {flagged
-        ? `${flagged} ${flagged === 1 ? "course is" : "courses are"} close to the ${attendanceMinimum}% minimum.`
-        : ws.incompleteAttendance
-          ? `The available totals are above the ${attendanceMinimum}% minimum.`
-          : `Every course is above the ${attendanceMinimum}% minimum.`}
-    </p>
+    <p class="summary">{summary}</p>
     <ul>
       {#each closest as { course, risk } (course.id_kelas)}
         <li class={risk.state}>
           <CourseTag name={course.nama_mk} size="sm" />
-          <span class="name">{course.nama_mk}</span>
-          <span class="left num">{allowanceText(risk)}</span>
+          <span class="text">
+            <span class="name">{course.nama_mk}</span>
+            <span class="left num">{allowanceText(risk)}</span>
+          </span>
         </li>
       {/each}
     </ul>
@@ -78,17 +94,25 @@
   }
   ul {
     display: grid;
-    gap: var(--space-1-5);
+    gap: var(--space-2-5);
     margin: 0;
     padding: 0;
     list-style: none;
   }
+  /* The allowance sits under the name, so the name keeps the line. */
   li {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
     gap: var(--space-2);
     font-size: var(--text-sm);
+  }
+  li :global(.tag) {
+    margin-top: var(--space-0-5);
+  }
+  .text {
+    display: grid;
+    min-width: 0;
   }
   .name {
     overflow: hidden;
