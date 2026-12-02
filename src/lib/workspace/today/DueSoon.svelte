@@ -28,7 +28,11 @@
   <ul class="due">
     {#each soon as event, index (event.id)}
       {@const left = eventTimestamp(event) - now}
-      <li class="enter" style:--i={index}>
+      <li
+        class="enter"
+        class:done={event.submission === "submitted"}
+        style:--i={index}
+      >
         <button type="button" onclick={() => onselect(event)}>
           <CourseTag name={courseOf(event)} size="sm" />
           <span class="text">
@@ -38,7 +42,11 @@
                 >{dayLabel(event.date, today)}, {event.time}</span
               >
               <span class="left"
-                >{relativeTime(eventTimestamp(event), now)}</span
+                >{event.submission === "submitted"
+                  ? "Submitted"
+                  : event.submission === "draft"
+                    ? "Draft only"
+                    : relativeTime(eventTimestamp(event), now)}</span
               >
             </span>
           </span>
@@ -49,6 +57,9 @@
 {/if}
 
 <style>
+  .done {
+    opacity: 0.6;
+  }
   .due {
     display: grid;
     margin: 0;

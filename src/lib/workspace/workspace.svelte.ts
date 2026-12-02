@@ -23,6 +23,8 @@ import {
   type Attendance,
   type AttendanceCourse,
   type AttendanceStats,
+  type ClassroomAnnouncements,
+  type ClassroomGrades,
   type ClassroomTimeline,
   type MiaDashboard,
   type SkemProgress,
@@ -93,6 +95,14 @@ export class Workspace {
     "Presensi",
   );
   attendanceDetails = new SvelteMap<string, AttendanceDetail>();
+  classroomGrades = new DashboardSource<ClassroomGrades>(
+    "classroom_get_grades",
+    "Classroom grades",
+  );
+  announcements = new DashboardSource<ClassroomAnnouncements>(
+    "classroom_get_announcements",
+    "Classroom announcements",
+  );
 
   mounted = $state(false);
   now = $state(Date.now());
@@ -318,6 +328,8 @@ export class Workspace {
     this.skem.clear();
     this.attendance.clear();
     this.attendanceDetails.clear();
+    this.classroomGrades.clear();
+    this.announcements.clear();
   }
 
   persistSidebar() {
@@ -341,6 +353,26 @@ export class Workspace {
     // Untracked so the caller's effect never retries a failed load in a loop.
     if (this.signedIn && this.skemState === "connected" && !this.skem.data)
       untrack(() => void this.skem.load());
+  }
+
+  /** Load Classroom course totals the first time the Record page asks. */
+  ensureClassroomGrades() {
+    if (
+      this.signedIn &&
+      this.classroomState === "connected" &&
+      !this.classroomGrades.data
+    )
+      untrack(() => void this.classroomGrades.load());
+  }
+
+  /** Load course announcements the first time Today shows them. */
+  ensureAnnouncements() {
+    if (
+      this.signedIn &&
+      this.classroomState === "connected" &&
+      !this.announcements.data
+    )
+      untrack(() => void this.announcements.load());
   }
 
   /** Load the Presensi course list, with every class's totals, the first
@@ -423,7 +455,11 @@ export class Workspace {
   refresh() {
     if (!this.canRefresh) return;
     this.now = Date.now();
-    if (this.classroomState === "connected") void this.classroom.load();
+    if (this.classroomState === "connected") {
+      void this.classroom.load();
+      for (const source of [this.classroomGrades, this.announcements])
+        if (source.data || source.error) void source.load();
+    }
     if (this.miaState === "connected") {
       void this.academic.load();
       if (this.attendance.data || this.attendance.error)

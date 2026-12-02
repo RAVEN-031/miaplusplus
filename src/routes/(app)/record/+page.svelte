@@ -17,6 +17,7 @@
     ipsSummary,
   } from "$lib/workspace/record/record";
   import Planner from "$lib/workspace/record/Planner.svelte";
+  import ClassroomGrades from "$lib/workspace/record/ClassroomGrades.svelte";
   import { settings } from "$lib/workspace/settings.svelte";
   import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
   import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
@@ -244,6 +245,14 @@
           semesters={record.points.length}
         />
       {/if}
+    </section>
+
+    <section class="panel" aria-labelledby="cgrades-title">
+      <header class="panel-head">
+        <h2 id="cgrades-title">Classroom grades</h2>
+        <span class="source">{ws.demo ? "Sample" : "Classroom"}</span>
+      </header>
+      <ClassroomGrades />
     </section>
 
     <section class="panel" aria-labelledby="skem-title">

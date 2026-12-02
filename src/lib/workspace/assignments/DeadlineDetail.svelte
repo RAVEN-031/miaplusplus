@@ -13,6 +13,7 @@
   } from "../data";
   import { courseOf, dayLabel, longDate, relativeTime } from "../format";
   import { getWorkspace } from "../workspace.svelte";
+  import { activityLabels, submissionBadge } from "./status";
 
   /**
    * The selected deadline beside the list on wide screens: when it is due,
@@ -27,6 +28,7 @@
   const due = $derived(eventTimestamp(event));
   const passed = $derived(due < ws.now);
   const url = $derived(event.url || itsApps[2].url);
+  const badge = $derived(submissionBadge(event.submission, passed));
   const key = $derived(courseKey(courseOf(event)));
   const sameCourse = $derived(
     ws.upcomingDeadlines.filter(
@@ -72,6 +74,19 @@
         <span class="sub num">{event.time} WIB</span>
       </dd>
     </div>
+    <div>
+      <dt><Icon name="clipboard-text" size={16} />Type</dt>
+      <dd>{activityLabels[event.activity ?? "assign"]}</dd>
+    </div>
+    {#if (event.activity ?? "assign") === "assign"}
+      <div>
+        <dt><Icon name="check-circle" size={16} />Your submission</dt>
+        <dd>
+          {#if badge}<Badge tone={badge.tone} dot>{badge.label}</Badge
+            >{:else}<span class="sub">Not reported by Classroom</span>{/if}
+        </dd>
+      </div>
+    {/if}
     <div>
       <dt><Icon name="info" size={16} />Source</dt>
       <dd>{ws.demo ? "Sample data" : "Classroom"}</dd>

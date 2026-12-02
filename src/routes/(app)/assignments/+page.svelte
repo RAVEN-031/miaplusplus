@@ -21,6 +21,12 @@
   import { isTyping } from "$lib/workspace/keys";
   import { MediaQuery } from "svelte/reactivity";
   import DeadlineDetail from "$lib/workspace/assignments/DeadlineDetail.svelte";
+  import {
+    activityIcons,
+    activityLabels,
+    submissionBadge,
+  } from "$lib/workspace/assignments/status";
+  import type { ActivityKind } from "$lib/workspace/data";
   import Workload from "$lib/workspace/assignments/Workload.svelte";
   import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
   import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
@@ -38,12 +44,29 @@
   let search = $state<HTMLInputElement>();
   /** A day picked on the workload calendar narrows the list to it. */
   let day = $state<string>();
+  /** Classroom activity type, when more than one kind is present. */
+  let kind = $state<ActivityKind | "all">("all");
+  const kinds = $derived(
+    [
+      ...new Set(ws.deadlines.map((event) => event.activity ?? "assign")),
+    ].sort(),
+  );
+  const kindOptions = $derived([
+    { value: "all" as const, label: "All types" },
+    ...kinds.map((value) => ({
+      value,
+      label: `${activityLabels[value]}s`,
+      count: ws.deadlines.filter((e) => (e.activity ?? "assign") === value)
+        .length,
+    })),
+  ]);
 
   const words = $derived(
     query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean),
   );
   const matchesQuery = (event: AgendaEvent) =>
     (!day || event.date === day) &&
+    (kind === "all" || (event.activity ?? "assign") === kind) &&
     words.every((word) =>
       `${event.title} ${event.course}`.toLocaleLowerCase().includes(word),
     );
@@ -199,6 +222,9 @@
       label="Show"
       variant="tabs"
     />
+    {#if kinds.length > 1}
+      <Segmented bind:value={kind} options={kindOptions} label="Type" />
+    {/if}
     <div class="search">
       <SearchField
         bind:value={query}
@@ -287,6 +313,10 @@
               <ul>
                 {#each group.items as item, index (item.id)}
                   {@const left = eventTimestamp(item) - ws.now}
+                  {@const badge = submissionBadge(
+                    item.submission,
+                    !!group.past,
+                  )}
                   <li
                     class="enter"
                     style:--i={groupIndex * 2 + index}
@@ -303,7 +333,14 @@
                       onclick={() => choose(item)}
                     >
                       <span class="glyph" aria-hidden="true">
-                        {#if group.past}<Icon
+                        {#if item.submission === "submitted"}<Icon
+                            name="check-circle"
+                            weight="fill"
+                            size={16}
+                          />{:else if item.activity && item.activity !== "assign"}<Icon
+                            name={activityIcons[item.activity]}
+                            size={16}
+                          />{:else if group.past}<Icon
                             name="check-circle"
                             size={16}
                           />{:else if left < 86_400_000}<Icon
@@ -316,7 +353,13 @@
                         <span class="title">{item.title}</span>
                         <span class="course">
                           <CourseTag name={courseOf(item)} size="sm" />
-                          <span>{item.course}</span>
+                          <span class="cname">{item.course}</span>
+                          {#if item.activity && item.activity !== "assign"}<span
+                              class="kind">{activityLabels[item.activity]}</span
+                            >{/if}
+                          {#if badge}<Badge tone={badge.tone} dot
+                              >{badge.label}</Badge
+                            >{/if}
                         </span>
                       </span>
                       <span class="when num">
@@ -350,8 +393,11 @@
           {/each}
         </div>
         <p class="foot">
-          Classroom does not report submissions, so passed deadlines may already
-          be done.
+          {ws.demo
+            ? "Sample deadlines with sample submission statuses."
+            : ws.timeline?.complete === false
+              ? "Submission status comes from each assignment page. Classroom's calendar could not be read, so work you already submitted may be missing."
+              : "Submission status comes from each assignment page in Classroom. Quizzes and other activities show no status."}
         </p>
       </div>
       {#if wide.current && selected}
@@ -502,7 +548,11 @@
     color: var(--fg-muted);
     font-size: var(--text-xs);
   }
-  .course span:last-child {
+  .kind {
+    flex: none;
+    color: var(--fg-muted);
+  }
+  .cname {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

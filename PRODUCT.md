@@ -28,7 +28,7 @@ It is an independent student project, not an official ITS product. It signs in o
 - Sign-in uses the official myITS SSO window (Microsoft-backed). The app keeps only the central session cookie, stored in the OS keychain.
 - Data comes from three services:
   - MIA: recurring and dated class slots with room codes, plus IPK and earned/taken SKS.
-  - Classroom: assignment due dates for the past 14 days and the next 6 weeks.
+  - Classroom: deadlines for assignments, quizzes and other activities for the past 14 days and the next 6 weeks, each assignment's submission status, coursework grades, and course announcements.
   - Kemahasiswaan: SKEM credits, IPK SKEM and completion status.
 - Each service can be connecting, connected or failed independently, and failures must offer Reconnect or Try again.
 - All times are Jakarta time (WIB).
