@@ -32,7 +32,7 @@ export function gradedCourses(rows: TranscriptCourse[]): GradedCourse[] {
       continue;
     out.push({
       code: row.kode_mk?.trim() ?? "",
-      name: (row.nama_en || row.nama || row.kode_mk || "Course").trim(),
+      name: (row.nama?.trim() || row.nama_en || row.kode_mk || "Course").trim(),
       sks: row.sks,
       letter,
       points,

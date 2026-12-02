@@ -119,6 +119,7 @@ struct StudyPlanDetail {
 
 #[derive(Deserialize, Serialize)]
 pub struct MiaCourse {
+    #[serde(deserialize_with = "trimmed")]
     nama_mk: String,
     kode_mk: String,
     kelas: String,
@@ -239,6 +240,13 @@ pub struct AcademicProgress {
     sks_lulus: Option<f64>,
     #[serde(deserialize_with = "optional_number", default)]
     sks_tempuh: Option<f64>,
+}
+
+/// MIA names sometimes end in a space ("Fisika Dasar "); the same course
+/// must read the same everywhere.
+fn trimmed<'de, D: serde::Deserializer<'de>>(input: D) -> Result<String, D::Error> {
+    let text = String::deserialize(input)?;
+    Ok(text.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
 fn optional_number<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<f64>, D::Error> {
@@ -373,6 +381,7 @@ struct PresensiWeek {
 #[derive(Deserialize, Serialize)]
 pub struct AttendanceCourse {
     id_kelas: SemesterId,
+    #[serde(deserialize_with = "trimmed")]
     nama_mk: String,
     nama_kelas: Option<String>,
     is_wajib_presensi: Option<bool>,
@@ -618,7 +627,7 @@ impl Connection {
                         ("mhs_id", "me"),
                         ("offset", &offset.to_string()),
                         ("limit", &PAGE_SIZE.to_string()),
-                        ("language", "en"),
+                        ("language", "id"),
                     ],
                     context,
                 )

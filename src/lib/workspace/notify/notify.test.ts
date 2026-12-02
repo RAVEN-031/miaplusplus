@@ -114,7 +114,7 @@ describe("checkInNotices", () => {
   it("prompts once when check-in opens", () => {
     const [notice] = checkInNotices(live, ends(90), now, new Set(), prefs);
     expect(notice.key).toBe("checkin-9123");
-    expect(notice.title).toBe("Check in to Computer Networks");
+    expect(notice.title).toBe("Check in to Jaringan Komputer");
     expect(
       checkInNotices(live, ends(90), now, new Set(["checkin-9123"]), prefs),
     ).toEqual([]);
@@ -125,7 +125,7 @@ describe("checkInNotices", () => {
     expect(checkInNotices(live, ends(31), now, sent, prefs)).toEqual([]);
     const [notice] = checkInNotices(live, ends(29), now, sent, prefs);
     expect(notice.key).toBe("checkin-last-9123");
-    expect(notice.title).toBe("Presensi still waiting: Computer Networks");
+    expect(notice.title).toBe("Presensi still waiting: Jaringan Komputer");
     expect(notice.body).toBe("You haven't checked in. Class ends at 08:29.");
     sent.add(notice.key);
     expect(checkInNotices(live, ends(10), now, sent, prefs)).toEqual([]);

@@ -838,7 +838,7 @@ fn enrolled_courses(result: &Value, origin: &Url) -> Vec<ClassroomCourse> {
         .flatten()
         .filter_map(|course| {
             let id = course.get("id")?.as_u64().filter(|id| *id > 1)?;
-            let name = text(course, "fullname")?;
+            let name = course_name(&text(course, "fullname")?);
             let mut url = origin.clone();
             url.set_path("/course/view.php");
             url.set_query(Some(&format!("id={id}")));
@@ -1210,7 +1210,7 @@ impl CalendarEvent {
         if title.is_empty() {
             title = "Classroom activity".into();
         }
-        let course = self.course.map(|course| plain_text(&course.fullname));
+        let course = self.course.map(|course| course_name(&course.fullname));
         Some(Deadline {
             id: self.id,
             title,
@@ -1241,6 +1241,24 @@ fn plain_text(text: &str) -> String {
         .collect::<String>()
         .trim()
         .to_owned()
+}
+
+/// A course name as MIA writes it: Classroom adds the class in brackets
+/// ("Kriptografi (A)", "Keamanan Web dan Aplikasi (M00)"), which MIA keeps
+/// apart. Only a short final tag goes; longer brackets are part of the name.
+fn course_name(text: &str) -> String {
+    let name = plain_text(text)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if let Some(open) = name.rfind(" (")
+        && let Some(tag) = name[open + 2..].strip_suffix(')')
+        && (1..=4).contains(&tag.len())
+        && tag.chars().all(|c| c.is_ascii_alphanumeric())
+    {
+        return name[..open].to_owned();
+    }
+    name
 }
 
 /// Text a sighted reader sees: skips Moodle's screen-reader-only spans and
@@ -1933,7 +1951,26 @@ mod tests {
         assert_eq!(courses[0].short_name.as_deref(), Some("EF234301-A"));
         assert_eq!(courses[0].id_number, None);
         assert!(courses[0].url.ends_with("/course/view.php?id=12"));
+        assert_eq!(courses[0].name, "Rekayasa Perangkat Lunak");
         assert_eq!(courses[1].name, "Jaringan Komputer");
+    }
+
+    #[test]
+    fn course_names_drop_the_class_tag_only() {
+        assert_eq!(course_name("Kriptografi (A)"), "Kriptografi");
+        assert_eq!(
+            course_name("Keamanan Web dan Aplikasi (M00)"),
+            "Keamanan Web dan Aplikasi"
+        );
+        assert_eq!(
+            course_name("Aplikasi Teknologi &amp; Transformasi Digital  (MPB)"),
+            "Aplikasi Teknologi & Transformasi Digital"
+        );
+        assert_eq!(
+            course_name("Interaksi Manusia (Lanjut)"),
+            "Interaksi Manusia (Lanjut)"
+        );
+        assert_eq!(course_name("Kalkulus 1"), "Kalkulus 1");
     }
 
     #[test]

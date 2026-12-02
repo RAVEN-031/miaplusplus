@@ -112,7 +112,7 @@ export function semesterClasses({
         const status = meeting.jenis_hadir
           ? attendanceText[meeting.jenis_hadir]
           : "Not recorded";
-        const topic = meeting.topik_kuliah_en || meeting.topik_kuliah;
+        const topic = meeting.topik_kuliah || meeting.topik_kuliah_en;
         past.push({
           id: `${prefix}meeting-${number}-${index}`,
           kind: "class",

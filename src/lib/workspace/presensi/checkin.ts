@@ -1,3 +1,4 @@
+import { courseKey } from "../../components/course/key";
 import type { AgendaEvent } from "../data";
 
 /** The class Presensi's dashboard highlights, as `mia_get_live_class` reads it. */
@@ -51,7 +52,7 @@ export function checkInModes(jenisTm: string | null): CheckInMode[] {
 
 /** The English name, as the timetable shows it, else MIA's own. */
 export function liveTitle(live: LiveClass): string {
-  return live.nama_mk_en?.trim() || live.nama_mk?.trim() || "Your class";
+  return live.nama_mk?.trim() || live.nama_mk_en?.trim() || "Your class";
 }
 
 /** "HH:MM" from whatever MIA sends as the start (a time or a timestamp). */
@@ -74,5 +75,11 @@ export function isLiveEvent(event: AgendaEvent, live: LiveClass): boolean {
       (!event.classLetter || !live.kelas || event.classLetter === live.kelas)
     );
   }
-  return event.title === liveTitle(live);
+  const key = courseKey(event.title);
+  return (
+    !!key &&
+    [live.nama_mk, live.nama_mk_en].some(
+      (name) => courseKey(name ?? "") === key,
+    )
+  );
 }

@@ -70,5 +70,12 @@ describe("check-in", () => {
     expect(
       isLiveEvent({ ...event, courseCode: undefined }, live({ kode_mk: null })),
     ).toBe(true);
+    // MIA's timetable names classes in Indonesian.
+    expect(
+      isLiveEvent(
+        { ...event, title: "Jaringan Komputer ", courseCode: undefined },
+        live({ kode_mk: null }),
+      ),
+    ).toBe(true);
   });
 });

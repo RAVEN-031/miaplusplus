@@ -984,7 +984,8 @@ export function sampleMeetings(id: string, today: string): Meeting[] {
     jam_mulai: "07:30",
     jam_selesai: "10:00",
     jenis_hadir: recorded[index] ?? null,
-    topik_kuliah: null,
+    topik_kuliah:
+      index < recorded.length ? `Topik pertemuan ${index + 1}` : null,
     topik_kuliah_en: index < recorded.length ? `Week ${index + 1} topic` : null,
     ruangan: "IF-101",
     dosen: "Sample lecturer",

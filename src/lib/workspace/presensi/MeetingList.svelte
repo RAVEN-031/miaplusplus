@@ -90,7 +90,7 @@
               : ""}</span
           >
           <span class="topic"
-            >{meeting.topik_kuliah_en || meeting.topik_kuliah || ""}</span
+            >{meeting.topik_kuliah || meeting.topik_kuliah_en || ""}</span
           >
           <span class="status"
             >{status?.text ?? (upcoming ? "Upcoming" : "Not recorded")}</span

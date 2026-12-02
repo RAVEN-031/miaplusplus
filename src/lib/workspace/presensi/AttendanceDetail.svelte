@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import Button from "$lib/components/ui/Button.svelte";
+  import { courseKey } from "$lib/components/course/key";
   import CountUp from "$lib/components/ui/CountUp.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { formatDay, type AttendanceCourse } from "../data";
@@ -61,7 +62,7 @@
   );
   const meetings = $derived(
     ws.classes
-      .filter((event) => event.title === course.nama_mk)
+      .filter((event) => courseKey(event.title) === courseKey(course.nama_mk))
       .filter(
         (event, index, list) =>
           list.findIndex(
