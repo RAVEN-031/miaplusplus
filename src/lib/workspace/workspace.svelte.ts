@@ -8,6 +8,8 @@ import { AuthSession } from "$lib/auth.svelte";
 import { registerCourses } from "$lib/components/course/courses.svelte";
 import { DashboardSource } from "./source.svelte";
 import { courseOf, endTimestamp } from "./format";
+import { notifications } from "./notify/notifications.svelte";
+import { dueNotices } from "./notify/notify";
 import {
   attendanceMinimum,
   attendanceRisk,
@@ -404,6 +406,23 @@ export class Workspace {
     $effect.pre(() => {
       if (this.signedIn && this.skemState !== "connected")
         untrack(() => this.skem.invalidate());
+    });
+
+    // Desktop reminders run off the 30-second clock, never on sample data.
+    let notifyLoaded = false;
+    $effect(() => {
+      if (!this.auth.native || this.demo || !this.signedIn) return;
+      if (!notifyLoaded) {
+        notifyLoaded = true;
+        untrack(() => notifications.load());
+      }
+      const { enabled, classes, deadlines } = notifications.prefs;
+      if (!enabled) return;
+      const due = dueNotices(this.events, this.now, notifications.sent, {
+        classes,
+        deadlines,
+      });
+      untrack(() => void notifications.deliver(due));
     });
 
     $effect.pre(() => {

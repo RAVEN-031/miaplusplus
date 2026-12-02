@@ -19,6 +19,7 @@ pub fn run() {
     }));
     builder
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(auth::AuthState::default())
         .invoke_handler(tauri::generate_handler![
             greet,
