@@ -97,6 +97,20 @@
           <dd><span class="plate">{event.location}</span></dd>
         </div>
       {/if}
+      {#if event.lecturers?.length}
+        <div>
+          <dt>
+            <Icon name="chalkboard-teacher" size={16} /><span
+              >{event.lecturers.length === 1 ? "Lecturer" : "Lecturers"}</span
+            >
+          </dt>
+          <dd>
+            {#each event.lecturers as name (name)}<span class="lecturer"
+                >{name}</span
+              >{/each}
+          </dd>
+        </div>
+      {/if}
       <div>
         <dt><Icon name="graduation-cap" size={16} /><span>Course</span></dt>
         <dd>
@@ -196,6 +210,9 @@
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-xs);
     font: 500 var(--text-xs) / 1.4 var(--font-mono);
+  }
+  .lecturer {
+    display: block;
   }
   .description {
     margin: var(--space-4) 0 0;

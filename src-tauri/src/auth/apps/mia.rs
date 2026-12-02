@@ -60,6 +60,76 @@ pub struct MiaCourse {
     kelas: String,
     jadwal_berulang: Vec<MiaSlot>,
     jadwal_khusus: Vec<MiaSlot>,
+    /// The class's lecturers, in MIA's order.
+    #[serde(default)]
+    pengajar: Vec<Lecturer>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Lecturer {
+    nama: Option<String>,
+    gelar_depan: Option<String>,
+    gelar_belakang: Option<String>,
+}
+
+/// One meeting of a class from Presensi. Only these fields are read;
+/// MIA's location, device and IP details for the check-in are never kept.
+#[derive(Debug, Deserialize, Serialize, PartialEq)]
+pub struct Meeting {
+    #[serde(deserialize_with = "optional_number", default)]
+    pertemuan_ke: Option<f64>,
+    tanggal: Option<String>,
+    jam_mulai: Option<String>,
+    jam_selesai: Option<String>,
+    /// H present, I excused, S sick, A absent; null when not yet recorded.
+    jenis_hadir: Option<String>,
+    topik_kuliah: Option<String>,
+    topik_kuliah_en: Option<String>,
+    ruangan: Option<String>,
+    dosen: Option<String>,
+}
+
+/// The student's transcript: the counted grade for every course passed or
+/// taken, with IP per study stage. Identity fields are not kept.
+#[derive(Deserialize, Serialize)]
+pub struct Transcript {
+    #[serde(deserialize_with = "optional_number", default)]
+    ipk: Option<f64>,
+    #[serde(deserialize_with = "optional_number", default)]
+    sks_lulus: Option<f64>,
+    #[serde(deserialize_with = "optional_number", default)]
+    sks_tempuh: Option<f64>,
+    #[serde(default)]
+    tahap_kuliah: Option<Vec<Stage>>,
+    #[serde(default)]
+    transkrip: Vec<TranscriptCourse>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Stage {
+    #[serde(deserialize_with = "optional_number", default)]
+    id_tahap_kuliah: Option<f64>,
+    nama: Option<String>,
+    #[serde(deserialize_with = "optional_number", default)]
+    ip: Option<f64>,
+    #[serde(deserialize_with = "optional_number", default)]
+    total_sks: Option<f64>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct TranscriptCourse {
+    kode_mk: Option<String>,
+    nama: Option<String>,
+    nama_en: Option<String>,
+    #[serde(deserialize_with = "optional_number", default)]
+    sks: Option<f64>,
+    nilai_huruf: Option<String>,
+    #[serde(deserialize_with = "optional_number", default)]
+    nilai_angka: Option<f64>,
+    semester: Option<String>,
+    id_smt: Option<SemesterId>,
+    #[serde(deserialize_with = "optional_number", default)]
+    id_tahap_kuliah: Option<f64>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -173,6 +243,42 @@ pub struct Attendance {
 pub struct ClassStats {
     id_kelas: String,
     stats: Result<AttendanceStats, String>,
+    /// Meetings MIA has opened so far, recorded or not, oldest first.
+    meetings: Result<Vec<Meeting>, String>,
+    /// Meetings planned for the semester, from the lecturers' plan.
+    planned: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct ClassDetail {
+    #[serde(default)]
+    dosen_pengajar_rencana: Vec<LecturerPlan>,
+}
+
+#[derive(Deserialize)]
+struct LecturerPlan {
+    #[serde(deserialize_with = "optional_number", default)]
+    rencana_tm: Option<f64>,
+}
+
+impl ClassDetail {
+    /// Team-taught classes split the meetings between lecturers, so the plan
+    /// is their sum; an implausible sum falls back to the largest share.
+    fn planned(&self) -> Option<u32> {
+        let shares: Vec<f64> = self
+            .dosen_pengajar_rencana
+            .iter()
+            .filter_map(|plan| plan.rencana_tm)
+            .filter(|n| *n > 0.0)
+            .collect();
+        let sum: f64 = shares.iter().sum();
+        let total = if sum <= 32.0 {
+            sum
+        } else {
+            shares.iter().copied().fold(0.0, f64::max)
+        };
+        (total >= 1.0).then_some(total as u32)
+    }
 }
 
 impl Connection {
@@ -256,21 +362,27 @@ impl Connection {
                 .collect();
             let all = stream::iter(ids)
                 .map(|id| async move {
-                    let stats = self
-                        .mia_data(&format!("/api/presensi/{id}/stats"), &[], context)
-                        .await;
+                    let stats_path = format!("/api/presensi/{id}/stats");
+                    let detail_path = format!("/api/presensi/{id}");
+                    let (stats, meetings, detail) = tokio::join!(
+                        self.mia_data(&stats_path, &[], context),
+                        self.mia_meetings(&id, context),
+                        self.mia_data::<ClassDetail>(&detail_path, &[], context),
+                    );
                     ClassStats {
                         id_kelas: id,
                         stats,
+                        meetings,
+                        planned: detail.ok().and_then(|detail| detail.planned()),
                     }
                 })
                 .buffered(STATS_CONCURRENCY)
                 .collect::<Vec<_>>()
                 .await;
-            if all
-                .iter()
-                .any(|item| item.stats.as_ref().is_err_and(|e| e == SESSION_EXPIRED))
-            {
+            if all.iter().any(|item| {
+                item.stats.as_ref().is_err_and(|e| e == SESSION_EXPIRED)
+                    || item.meetings.as_ref().is_err_and(|e| e == SESSION_EXPIRED)
+            }) {
                 return Err(SESSION_EXPIRED.into());
             }
             Some(all)
@@ -282,6 +394,36 @@ impl Connection {
             stats,
             all,
         })
+    }
+
+    /// A class's meetings as the student sees them in Presensi.
+    async fn mia_meetings(&self, id: &str, context: &Context) -> AuthResult<Vec<Meeting>> {
+        let mut meetings: Vec<Meeting> = self
+            .mia_data(
+                &format!("/api/presensi/{id}/tm"),
+                &[("id_role", "mhs")],
+                context,
+            )
+            .await?;
+        meetings.sort_by(|a, b| {
+            a.pertemuan_ke
+                .unwrap_or(f64::MAX)
+                .total_cmp(&b.pertemuan_ke.unwrap_or(f64::MAX))
+        });
+        Ok(meetings)
+    }
+
+    pub(in crate::auth) async fn mia_transcript(
+        &self,
+        context: &Context,
+    ) -> AuthResult<Transcript> {
+        let mut transcript: Transcript = self
+            .mia_data("/api/penilaian/transkrip/transkrip-matkul", &[], context)
+            .await?;
+        transcript
+            .transkrip
+            .retain(|course| course.sks.is_some_and(|sks| sks > 0.0));
+        Ok(transcript)
     }
 
     async fn mia_schedule(&self, context: &Context) -> AuthResult<Vec<MiaCourse>> {
@@ -371,6 +513,66 @@ impl Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn planned_meetings_add_up_team_teaching() {
+        let detail = |plans: serde_json::Value| -> ClassDetail {
+            serde_json::from_value(serde_json::json!({ "dosen_pengajar_rencana": plans })).unwrap()
+        };
+        assert_eq!(
+            detail(serde_json::json!([{"rencana_tm": 16}])).planned(),
+            Some(16)
+        );
+        assert_eq!(
+            detail(serde_json::json!([{"rencana_tm": 8}, {"rencana_tm": "8"}])).planned(),
+            Some(16)
+        );
+        assert_eq!(
+            detail(serde_json::json!([{"rencana_tm": 16}, {"rencana_tm": 16}, {"rencana_tm": 16}]))
+                .planned(),
+            Some(16)
+        );
+        assert_eq!(detail(serde_json::json!([])).planned(), None);
+    }
+
+    #[test]
+    fn meetings_keep_only_schedule_fields() {
+        let meeting: Meeting = serde_json::from_value(serde_json::json!({
+            "pertemuan_ke": 3, "tanggal": "2026-09-15", "jam_mulai": "07:30",
+            "jam_selesai": "10:00", "jenis_hadir": "H", "topik_kuliah": "Topik",
+            "topik_kuliah_en": "Topic", "ruangan": "IF-101", "dosen": "Dr. A",
+            "latitude": -7.2, "longitude": 112.7, "ip_address": "10.0.0.1",
+            "user_agent": "Browser"
+        }))
+        .unwrap();
+        let out = serde_json::to_value(&meeting).unwrap();
+        assert_eq!(out["pertemuan_ke"], 3.0);
+        assert!(out.get("latitude").is_none());
+        assert!(out.get("ip_address").is_none());
+        assert!(out.get("user_agent").is_none());
+    }
+
+    #[test]
+    fn transcript_drops_identity_fields() {
+        let transcript: Transcript = serde_json::from_value(serde_json::json!({
+            "ipk": 3.76, "sks_lulus": "120", "nama": "Student", "nrp": "5025",
+            "tgl_lahir": "2004-01-01T00:00:00Z", "tmpt_lahir": "City",
+            "tahap_kuliah": [{"id_tahap_kuliah": 2, "nama": "Sarjana", "ip": 3.54, "total_sks": 48}],
+            "transkrip": [
+                {"kode_mk": "IF184101", "nama": "Kalkulus", "nama_en": "Calculus", "sks": 4,
+                 "nilai_huruf": "A", "nilai_angka": 4, "semester": "Gasal 2022/2023",
+                 "id_smt": "20221", "id_tahap_kuliah": 2},
+                {"kode_mk": "X", "nama": "Zero", "sks": 0}
+            ]
+        }))
+        .unwrap();
+        let out = serde_json::to_value(&transcript).unwrap();
+        for key in ["nama", "nrp", "tgl_lahir", "tmpt_lahir"] {
+            assert!(out.get(key).is_none(), "{key} must not be kept");
+        }
+        assert_eq!(out["sks_lulus"], 120.0);
+        assert_eq!(out["transkrip"].as_array().unwrap().len(), 2);
+    }
 
     #[test]
     fn class_ids_must_be_safe_path_segments() {

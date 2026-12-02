@@ -34,6 +34,7 @@ pub fn run() {
             auth::classroom_get_announcements,
             auth::mia_get_dashboard,
             auth::mia_get_attendance,
+            auth::mia_get_transcript,
             auth::skem_get_progress
         ])
         .run(tauri::generate_context!())

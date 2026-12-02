@@ -9,6 +9,8 @@
   import { formatDay, mondayOf, sampleAttendance } from "$lib/workspace/data";
   import AttendanceDetail from "$lib/workspace/presensi/AttendanceDetail.svelte";
   import { riskLabels } from "$lib/workspace/presensi/presensi";
+  import { courseKey } from "$lib/components/course/courses.svelte";
+  import { lecturerName } from "$lib/workspace/data";
   import { settings } from "$lib/workspace/settings.svelte";
   import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
   import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
@@ -44,6 +46,16 @@
       ws.attendanceRisks.map((item) => [
         String(item.course.id_kelas),
         item.risk,
+      ]),
+    ),
+  );
+
+  /** Lecturers by course name, from the MIA timetable. */
+  const lecturers = $derived(
+    new Map(
+      (ws.courses ?? []).map((course) => [
+        courseKey(course.nama_mk),
+        (course.pengajar ?? []).map(lecturerName).filter(Boolean),
       ]),
     ),
   );
@@ -223,6 +235,13 @@
                   ? "Attendance optional"
                   : "Attendance required"}
               </p>
+              {#if lecturers.get(courseKey(selectedCourse.nama_mk))?.length}
+                <p class="lecturers">
+                  {lecturers
+                    .get(courseKey(selectedCourse.nama_mk))
+                    ?.join(" · ")}
+                </p>
+              {/if}
             </div>
           </header>
           <div class="pane-body">
@@ -297,6 +316,10 @@
 </div>
 
 <style>
+  .lecturers {
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
   .rule {
     display: flex;
     flex-wrap: wrap;

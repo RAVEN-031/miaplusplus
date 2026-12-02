@@ -19,6 +19,7 @@ import {
   jakartaToday,
   sampleAttendance,
   sampleAttendanceStats,
+  sampleMeetings,
   type AgendaEvent,
   type Attendance,
   type AttendanceCourse,
@@ -26,7 +27,9 @@ import {
   type ClassroomAnnouncements,
   type ClassroomGrades,
   type ClassroomTimeline,
+  type Meeting,
   type MiaDashboard,
+  type Transcript,
   type SkemProgress,
 } from "./data";
 
@@ -98,6 +101,10 @@ export class Workspace {
   classroomGrades = new DashboardSource<ClassroomGrades>(
     "classroom_get_grades",
     "Classroom grades",
+  );
+  transcript = new DashboardSource<Transcript>(
+    "mia_get_transcript",
+    "MIA transcript",
   );
   announcements = new DashboardSource<ClassroomAnnouncements>(
     "classroom_get_announcements",
@@ -330,6 +337,7 @@ export class Workspace {
     this.attendanceDetails.clear();
     this.classroomGrades.clear();
     this.announcements.clear();
+    this.transcript.clear();
   }
 
   persistSidebar() {
@@ -363,6 +371,30 @@ export class Workspace {
       !this.classroomGrades.data
     )
       untrack(() => void this.classroomGrades.load());
+  }
+
+  /** Load the MIA transcript the first time the Record page asks. */
+  ensureTranscript() {
+    if (this.signedIn && this.miaState === "connected" && !this.transcript.data)
+      untrack(() => void this.transcript.load());
+  }
+
+  /** Every planned meeting of a class, from the bulk Presensi load. */
+  meetings(id: string): Meeting[] | null {
+    if (this.demo) return sampleMeetings(id, this.today);
+    const item = this.attendance.data?.all?.find(
+      (entry) => String(entry.id_kelas) === id,
+    );
+    return item?.meetings && "Ok" in item.meetings ? item.meetings.Ok : null;
+  }
+
+  /** Meetings planned for a class this semester, when MIA reports it. */
+  plannedMeetings(id: string): number | undefined {
+    if (this.demo) return 16;
+    const item = this.attendance.data?.all?.find(
+      (entry) => String(entry.id_kelas) === id,
+    );
+    return item?.planned ?? undefined;
   }
 
   /** Load course announcements the first time Today shows them. */
@@ -408,12 +440,18 @@ export class Workspace {
     const out: { course: AttendanceCourse; risk: AttendanceRisk }[] = [];
     for (const course of courses) {
       if (course.is_wajib_presensi === false) continue;
-      const stats = this.attendanceDetail(String(course.id_kelas))?.stats;
+      const id = String(course.id_kelas);
+      const stats = this.attendanceDetail(id)?.stats;
       if (!stats) continue;
+      // The lecturers' plan, or at least the meetings already opened.
+      const opened = this.meetings(id)?.length ?? 0;
+      const plan = this.plannedMeetings(id);
+      const planned = plan ? Math.max(plan, opened) : undefined;
       out.push({
         course,
         risk: attendanceRisk(stats, settings.attendanceMinimum, {
           countExcused: settings.countExcused,
+          planned,
         }),
       });
     }
@@ -462,6 +500,8 @@ export class Workspace {
     }
     if (this.miaState === "connected") {
       void this.academic.load();
+      if (this.transcript.data || this.transcript.error)
+        void this.transcript.load();
       if (this.attendance.data || this.attendance.error)
         void this.attendance.load({ allStats: true });
       for (const id of this.attendanceDetails.keys())

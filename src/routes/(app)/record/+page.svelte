@@ -17,6 +17,7 @@
     ipsSummary,
   } from "$lib/workspace/record/record";
   import Planner from "$lib/workspace/record/Planner.svelte";
+  import TranscriptPanel from "$lib/workspace/record/TranscriptPanel.svelte";
   import ClassroomGrades from "$lib/workspace/record/ClassroomGrades.svelte";
   import { settings } from "$lib/workspace/settings.svelte";
   import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
@@ -245,6 +246,14 @@
           semesters={record.points.length}
         />
       {/if}
+    </section>
+
+    <section class="panel" aria-labelledby="transcript-title">
+      <header class="panel-head">
+        <h2 id="transcript-title">Transcript</h2>
+        <span class="source">{ws.demo ? "Sample" : "MIA"}</span>
+      </header>
+      <TranscriptPanel />
     </section>
 
     <section class="panel" aria-labelledby="cgrades-title">

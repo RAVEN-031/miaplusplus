@@ -16,6 +16,8 @@ export type AgendaEvent = {
   kind: "class" | "deadline";
   activity?: ActivityKind;
   submission?: Submission;
+  /** Lecturers of a class, from MIA. */
+  lecturers?: string[];
   title: string;
   course: string;
   date: string;
@@ -84,13 +86,29 @@ type MiaSlot = {
   kode_ruang: string | null;
 };
 
+export type MiaLecturer = {
+  nama: string | null;
+  gelar_depan: string | null;
+  gelar_belakang: string | null;
+};
+
 export type MiaCourse = {
   nama_mk: string;
   kode_mk: string;
   kelas: string;
   jadwal_berulang: MiaSlot[];
   jadwal_khusus: MiaSlot[];
+  pengajar?: MiaLecturer[];
 };
+
+/** "Dr. Name, S.Kom., M.Kom." from MIA's name and title parts. */
+export function lecturerName(lecturer: MiaLecturer): string {
+  const name = lecturer.nama?.trim();
+  if (!name) return "";
+  const before = lecturer.gelar_depan?.trim();
+  const after = lecturer.gelar_belakang?.trim();
+  return `${before ? `${before} ` : ""}${name}${after ? `, ${after}` : ""}`;
+}
 
 export type MiaProgress = {
   ipk: number | null;
@@ -338,6 +356,7 @@ export function classEvents(
           time,
           endTime,
           location: slot.kode_ruang || undefined,
+          lecturers: (course.pengajar ?? []).map(lecturerName).filter(Boolean),
           url: "https://mia.its.ac.id/presensi/jadwal-perkuliahan",
           description:
             kind === "recurring"
@@ -554,6 +573,20 @@ export type AttendanceCourse = {
   nama_kelas: string | null;
   is_wajib_presensi: boolean | null;
 };
+/** One planned meeting of a class, from MIA Presensi. */
+export type Meeting = {
+  pertemuan_ke: number | null;
+  tanggal: string | null;
+  jam_mulai: string | null;
+  jam_selesai: string | null;
+  /** H present, I excused, S sick, A absent; null before it is recorded. */
+  jenis_hadir: string | null;
+  topik_kuliah: string | null;
+  topik_kuliah_en: string | null;
+  ruangan: string | null;
+  dosen: string | null;
+};
+
 export type AttendanceStats = {
   hadir: number | null;
   izin: number | null;
@@ -564,7 +597,13 @@ export type Attendance = {
   courses: AttendanceCourse[];
   stats: AttendanceStats | null;
   /** Every class's totals, when requested with `allStats`. */
-  all?: { id_kelas: string; stats: ServiceResult<AttendanceStats> }[];
+  all?: {
+    id_kelas: string;
+    stats: ServiceResult<AttendanceStats>;
+    meetings?: ServiceResult<Meeting[]>;
+    /** Meetings planned for the semester, when MIA reports it. */
+    planned?: number | null;
+  }[];
 };
 
 const sampleCourseNames = [
@@ -721,4 +760,135 @@ export function sampleAnnouncements(today: string): ClassroomAnnouncements {
       },
     ],
   };
+}
+
+/* MIA transcript (sample). */
+export type TranscriptCourse = {
+  kode_mk: string | null;
+  nama: string | null;
+  nama_en: string | null;
+  sks: number | null;
+  nilai_huruf: string | null;
+  nilai_angka: number | null;
+  semester: string | null;
+  id_smt: string | number | null;
+  id_tahap_kuliah: number | null;
+};
+
+export type Transcript = {
+  ipk: number | null;
+  sks_lulus: number | null;
+  sks_tempuh: number | null;
+  tahap_kuliah:
+    | {
+        id_tahap_kuliah: number | null;
+        nama: string | null;
+        ip: number | null;
+        total_sks: number | null;
+      }[]
+    | null;
+  transkrip: TranscriptCourse[];
+};
+
+export function sampleTranscript(): Transcript {
+  const rows: [string, string, number, string, number, string, string][] = [
+    ["SM234101", "Calculus 1", 4, "A", 4, "Gasal 2023/2024", "20231"],
+    [
+      "IF234102",
+      "Programming Fundamentals",
+      4,
+      "AB",
+      3.5,
+      "Gasal 2023/2024",
+      "20231",
+    ],
+    ["SF234103", "Physics 1", 3, "B", 3, "Gasal 2023/2024", "20231"],
+    ["UG234104", "English", 2, "A", 4, "Gasal 2023/2024", "20231"],
+    ["SM234201", "Calculus 2", 3, "BC", 2.5, "Genap 2023/2024", "20232"],
+    ["IF234202", "Data Structures", 4, "A", 4, "Genap 2023/2024", "20232"],
+    [
+      "IF234203",
+      "Discrete Mathematics",
+      3,
+      "AB",
+      3.5,
+      "Genap 2023/2024",
+      "20232",
+    ],
+    ["IF234301", "Databases", 4, "A", 4, "Gasal 2024/2025", "20241"],
+    [
+      "IF234302",
+      "Computer Organisation",
+      3,
+      "C",
+      2,
+      "Gasal 2024/2025",
+      "20241",
+    ],
+    [
+      "IF234303",
+      "Probability and Statistics",
+      3,
+      "AB",
+      3.5,
+      "Gasal 2024/2025",
+      "20241",
+    ],
+  ];
+  const transkrip = rows.map(
+    ([kode, name, sks, letter, points, semester, smt]): TranscriptCourse => ({
+      kode_mk: kode,
+      nama: name,
+      nama_en: name,
+      sks,
+      nilai_huruf: letter,
+      nilai_angka: points,
+      semester,
+      id_smt: smt,
+      id_tahap_kuliah: 2,
+    }),
+  );
+  const sks = transkrip.reduce((sum, c) => sum + (c.sks ?? 0), 0);
+  const points = transkrip.reduce(
+    (sum, c) => sum + (c.sks ?? 0) * (c.nilai_angka ?? 0),
+    0,
+  );
+  return {
+    ipk: Math.round((points / sks) * 100) / 100,
+    sks_lulus: sks,
+    sks_tempuh: sks,
+    tahap_kuliah: [
+      { id_tahap_kuliah: 2, nama: "Sarjana", ip: points / sks, total_sks: sks },
+    ],
+    transkrip,
+  };
+}
+
+/** Sixteen planned meetings for a sample class, recorded up to week 11. */
+export function sampleMeetings(id: string, today: string): Meeting[] {
+  const stats = sampleAttendanceStats(id);
+  const codes = [
+    ...Array(stats.hadir ?? 0).fill("H"),
+    ...Array(stats.izin ?? 0).fill("I"),
+    ...Array(stats.sakit ?? 0).fill("S"),
+    ...Array(stats.alpa ?? 0).fill("A"),
+  ];
+  // Spread the non-present meetings through the semester.
+  codes.sort((a, b) => (a === "H" ? 0 : 1) - (b === "H" ? 0 : 1));
+  const recorded = [...codes.filter((c) => c === "H")];
+  codes
+    .filter((c) => c !== "H")
+    .forEach((c, i) => recorded.splice(3 + i * 3, 0, c));
+  const first = addDays(mondayOf(today), -7 * (recorded.length - 1));
+  return Array.from({ length: 16 }, (_, index): Meeting => ({
+    pertemuan_ke: index + 1,
+    tanggal: addDays(first, index * 7),
+    jam_mulai: "07:30",
+    jam_selesai: "10:00",
+    jenis_hadir: recorded[index] ?? null,
+    topik_kuliah: null,
+    topik_kuliah_en: index < recorded.length ? `Week ${index + 1} topic` : null,
+    ruangan: "IF-101",
+    dosen: "Sample lecturer",
+  }));
 }
