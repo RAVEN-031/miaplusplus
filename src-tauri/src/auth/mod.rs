@@ -579,26 +579,79 @@ fn retry_failed(status: &mut Status) -> bool {
     changed
 }
 
-#[tauri::command]
-pub async fn classroom_get_timeline(
-    app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
-) -> AuthResult<classroom::ClassroomTimeline> {
-    authorize(&window)?;
+/// Runs one Classroom request on the current connection and marks
+/// Classroom as failed when Moodle reports the session expired.
+async fn classroom_request<T, F, Fut>(
+    app: &tauri::AppHandle,
+    window: &tauri::WebviewWindow,
+    run: F,
+) -> AuthResult<T>
+where
+    F: FnOnce(Arc<Connection>, apps::Context) -> Fut,
+    Fut: std::future::Future<Output = AuthResult<T>>,
+{
+    authorize(window)?;
     let state = app.state::<AuthState>();
     let (id, connection, context) = app_connection(&state, App::Classroom)?;
-    let result = connection.classroom_timeline(&context).await;
+    let result = run(Arc::clone(&connection), context).await;
     let expired = result
         .as_ref()
         .is_err_and(|error| error == classroom::SESSION_EXPIRED);
     finish_app_request(
-        &app,
+        app,
         App::Classroom,
         id,
         &connection,
         expired.then_some(classroom::SESSION_EXPIRED),
     )?;
     result
+}
+
+#[tauri::command]
+pub async fn classroom_get_timeline(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<classroom::ClassroomTimeline> {
+    classroom_request(&app, &window, |connection, context| async move {
+        connection.classroom_timeline(&context).await
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn classroom_get_grades(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<classroom::ClassroomGrades> {
+    classroom_request(&app, &window, |connection, context| async move {
+        connection.classroom_grades(&context).await
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn classroom_get_course_grades(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    course_id: u64,
+) -> AuthResult<classroom::CourseGradeItems> {
+    classroom_request(&app, &window, |connection, context| async move {
+        connection
+            .classroom_course_grades(course_id, &context)
+            .await
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn classroom_get_announcements(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<classroom::ClassroomAnnouncements> {
+    classroom_request(&app, &window, |connection, context| async move {
+        connection.classroom_announcements(&context).await
+    })
+    .await
 }
 
 #[tauri::command]

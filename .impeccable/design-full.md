@@ -398,4 +398,4 @@ The grammar lives in the "Motion grammar" section of [app.css](src/lib/styles/ap
 - **Don't** put a shadow on a resting panel, board or grid; use a hairline or a tone.
 - **Don't** add type sizes, radii or durations outside the scales and the motion grammar, or type that scales with the viewport.
 - **Don't** use icons from another set, an icon font or emoji.
-- **Don't** write "Overdue": Classroom does not report submissions, so MIA++ cannot know.
+- **Don't** write "Overdue". Show "Not submitted" or "Submitted" only when Classroom reported the assignment's status (read from the assignment page); when it did not, show no status rather than a guess.

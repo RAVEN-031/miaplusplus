@@ -40,6 +40,7 @@
   import Timeline from "$lib/workspace/schedule/Timeline.svelte";
   import DueSoon from "$lib/workspace/today/DueSoon.svelte";
   import AttendanceWatch from "$lib/workspace/today/AttendanceWatch.svelte";
+  import Announcements from "$lib/workspace/today/Announcements.svelte";
   import FreeTime from "$lib/workspace/today/FreeTime.svelte";
   import { settings } from "$lib/workspace/settings.svelte";
   import { getWorkspace } from "$lib/workspace/workspace.svelte";
@@ -410,6 +411,8 @@
           {/if}
         {/if}
       </section>
+
+      <Announcements />
 
       <AttendanceWatch />
 

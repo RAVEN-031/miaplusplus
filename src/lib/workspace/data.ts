@@ -1,6 +1,21 @@
+/** The Classroom activity behind a deadline. */
+export type ActivityKind =
+  "assign" | "quiz" | "forum" | "lesson" | "workshop" | "other";
+
+/** The student's own submission, read from the assignment page. */
+export type Submission =
+  | "submitted"
+  | "draft"
+  | "not_submitted"
+  | "nothing_to_submit"
+  | "unknown"
+  | "not_applicable";
+
 export type AgendaEvent = {
   id: string;
   kind: "class" | "deadline";
+  activity?: ActivityKind;
+  submission?: Submission;
   title: string;
   course: string;
   date: string;
@@ -13,16 +28,49 @@ export type AgendaEvent = {
 };
 
 export type ClassroomTimeline = {
-  assignments: {
+  deadlines: {
     id: number;
     title: string;
     course: string;
     dueAt: number;
     url: string;
+    kind: ActivityKind;
+    submission: Submission;
   }[];
   from: number;
   through: number;
   refreshedAt: number;
+  /** False when finished work could not be listed. */
+  complete: boolean;
+};
+
+export type ClassroomGrades = {
+  courses: { courseId: number; course: string; grade: string | null }[];
+};
+
+export type GradeItem = {
+  name: string;
+  group: boolean;
+  grade: string | null;
+  range: string | null;
+  percentage: string | null;
+  weight: string | null;
+  feedback: string | null;
+};
+
+export type CourseGradeItems = { items: GradeItem[] };
+
+export type Announcement = {
+  id: number;
+  title: string;
+  course: string;
+  url: string;
+  postedAt: string | null;
+};
+
+export type ClassroomAnnouncements = {
+  posts: Announcement[];
+  coursesChecked: number;
 };
 
 type ServiceResult<T> = { Ok: T } | { Err: string };
@@ -171,19 +219,23 @@ export function layoutLanes(events: AgendaEvent[]): PlacedEvent[] {
 }
 
 export function assignmentEvents(timeline: ClassroomTimeline): AgendaEvent[] {
-  return timeline.assignments.map(({ id, title, course, dueAt, url }) => {
-    const due = new Date(dueAt * 1000);
-    return {
-      id: `classroom-${id}`,
-      kind: "deadline",
-      title,
-      course,
-      date: jakartaToday(due),
-      time: formatJakartaTime(due),
-      url,
-      timestamp: due.getTime(),
-    };
-  });
+  return timeline.deadlines.map(
+    ({ id, title, course, dueAt, url, kind, submission }) => {
+      const due = new Date(dueAt * 1000);
+      return {
+        id: `classroom-${id}`,
+        kind: "deadline",
+        activity: kind,
+        submission,
+        title,
+        course,
+        date: jakartaToday(due),
+        time: formatJakartaTime(due),
+        url,
+        timestamp: due.getTime(),
+      };
+    },
+  );
 }
 
 const weekdays = [
@@ -414,12 +466,22 @@ export function createSampleEvents(today: string): AgendaEvent[] {
       location: "Research Center 201",
     },
   ];
-  const deadlines = [
+  const deadlines: {
+    offset: number;
+    time: string;
+    title: string;
+    course: string;
+    activity: ActivityKind;
+    submission: Submission;
+    description: string;
+  }[] = [
     {
       offset: -1,
       time: "23:59",
       title: "Network analysis report",
       course: "Jaringan Komputer",
+      activity: "assign",
+      submission: "submitted",
       description:
         "Review the packet capture and prepare a short analysis of the network traffic.",
     },
@@ -428,6 +490,8 @@ export function createSampleEvents(today: string): AgendaEvent[] {
       time: "12:00",
       title: "Usability study proposal",
       course: "Interaksi Manusia dan Komputer",
+      activity: "assign",
+      submission: "not_submitted",
       description:
         "Outline your research question, participant criteria, and usability testing plan.",
     },
@@ -436,6 +500,8 @@ export function createSampleEvents(today: string): AgendaEvent[] {
       time: "23:59",
       title: "Quiz 4: hypothesis testing",
       course: "Probabilitas dan Statistika",
+      activity: "quiz",
+      submission: "not_applicable",
       description: "Online quiz on Classroom. One attempt, 30 minutes.",
     },
     {
@@ -443,6 +509,8 @@ export function createSampleEvents(today: string): AgendaEvent[] {
       time: "17:00",
       title: "Sprint review and documentation",
       course: "Rekayasa Perangkat Lunak",
+      activity: "assign",
+      submission: "draft",
       description:
         "Prepare the sprint review, update the project documentation, and summarize your team's progress.",
     },
@@ -451,6 +519,8 @@ export function createSampleEvents(today: string): AgendaEvent[] {
       time: "23:59",
       title: "Project risk assessment",
       course: "Manajemen Proyek Perangkat Lunak",
+      activity: "assign",
+      submission: "not_submitted",
       description:
         "Identify project risks and describe the mitigation plan for each risk.",
     },
@@ -574,3 +644,81 @@ export const skemSample: SkemProgress = {
 
 /** IPS per semester for the sample workspace. */
 export const ipsSample = [3.4, 3.55, 3.36, 3.82, 3.71, 3.91];
+
+/* Classroom grades and announcements (sample). */
+export const sampleClassroomGrades: ClassroomGrades = {
+  courses: [
+    { courseId: 1, course: "Rekayasa Perangkat Lunak (A)", grade: "86.40" },
+    { courseId: 2, course: "Jaringan Komputer (A)", grade: "78.25" },
+    { courseId: 3, course: "Probabilitas dan Statistika (B)", grade: null },
+    {
+      courseId: 4,
+      course: "Interaksi Manusia dan Komputer (B)",
+      grade: "91.00",
+    },
+  ],
+};
+
+export function sampleCourseGradeItems(courseId: number): CourseGradeItems {
+  const base = 70 + ((courseId * 7) % 20);
+  const item = (
+    name: string,
+    grade: number | null,
+    weight: string | null,
+    feedback: string | null = null,
+  ): GradeItem => ({
+    name,
+    group: false,
+    grade: grade == null ? null : `${grade}.00`,
+    range: "0–100",
+    percentage: grade == null ? null : `${grade}.00 %`,
+    weight,
+    feedback,
+  });
+  return {
+    items: [
+      {
+        name: "Assignments",
+        group: true,
+        grade: null,
+        range: null,
+        percentage: null,
+        weight: null,
+        feedback: null,
+      },
+      item("Assignment 1", base, "20.00 %"),
+      item("Assignment 2", base + 6, "20.00 %", "Clear write-up."),
+      item("Midterm exam", null, "30.00 %"),
+      { ...item("Course total", base + 3, null), group: true },
+    ],
+  };
+}
+
+export function sampleAnnouncements(today: string): ClassroomAnnouncements {
+  return {
+    coursesChecked: 4,
+    posts: [
+      {
+        id: 1,
+        title: "Quiz 4 moved to Thursday",
+        course: "Probabilitas dan Statistika",
+        url: "",
+        postedAt: `${addDays(today, -1)}T09:00:00+07:00`,
+      },
+      {
+        id: 2,
+        title: "Lab session replaced with an online meeting",
+        course: "Jaringan Komputer",
+        url: "",
+        postedAt: `${addDays(today, -3)}T14:30:00+07:00`,
+      },
+      {
+        id: 3,
+        title: "Sprint review groups are out",
+        course: "Rekayasa Perangkat Lunak",
+        url: "",
+        postedAt: null,
+      },
+    ],
+  };
+}
