@@ -8,10 +8,12 @@
   import Icon from "$lib/components/ui/Icon.svelte";
   import { formatDay, mondayOf, sampleAttendance } from "$lib/workspace/data";
   import AttendanceDetail from "$lib/workspace/presensi/AttendanceDetail.svelte";
-  import { riskLabels } from "$lib/workspace/presensi/presensi";
+  import {
+    attendanceMinimum,
+    riskLabels,
+  } from "$lib/workspace/presensi/presensi";
   import { courseKey } from "$lib/components/course/courses.svelte";
   import { lecturerName } from "$lib/workspace/data";
-  import { settings } from "$lib/workspace/settings.svelte";
   import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
   import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
   import { getWorkspace } from "$lib/workspace/workspace.svelte";
@@ -102,32 +104,10 @@
         <h2 id="courses-title" class="section-title">
           Courses{#if courses}<span class="n num">{courses.length}</span>{/if}
         </h2>
-        <div class="rule" role="group" aria-label="Attendance minimum">
-          <label>
-            Minimum
-            <input
-              type="number"
-              inputmode="numeric"
-              min="50"
-              max="100"
-              step="5"
-              value={settings.attendanceMinimum}
-              onchange={(event) =>
-                settings.update({
-                  attendanceMinimum: Number(event.currentTarget.value),
-                })}
-            />%
-          </label>
-          <label class="check">
-            <input
-              type="checkbox"
-              checked={settings.countExcused}
-              onchange={(event) =>
-                settings.update({ countExcused: event.currentTarget.checked })}
-            />
-            Count excused and sick as attended
-          </label>
-        </div>
+        <p class="rule">
+          Minimum {attendanceMinimum}% of planned meetings. Excused and sick
+          count as attended.
+        </p>
         {#if loading}
           <div class="skeletons" role="status" aria-label="Loading courses">
             {#each [72, 58, 66, 50] as width (width)}
@@ -328,26 +308,6 @@
     margin: 0 0 var(--space-3);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-  }
-  .rule label {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1-5);
-  }
-  .rule input[type="number"] {
-    width: 3.75rem;
-    height: 1.75rem;
-    padding: 0 var(--space-1-5);
-    border: 1px solid var(--control-edge);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    color: var(--fg);
-    font: inherit;
-    font-variant-numeric: tabular-nums;
-  }
-  .rule input:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 1px;
   }
   .pct {
     display: inline-flex;

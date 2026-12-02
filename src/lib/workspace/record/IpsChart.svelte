@@ -277,11 +277,6 @@
     {/if}
   </div>
   {@render footer?.()}
-  {#if !compact}
-    <p class="note">
-      Axis starts at {domain.min.toFixed(1)} to show change between semesters.
-    </p>
-  {/if}
   <table class="sr-only">
     <caption
       >IPS by semester{reference != null
@@ -495,11 +490,6 @@
     align-items: center;
     gap: 0.125rem;
     font-weight: 500;
-  }
-  .note {
-    margin: 0;
-    color: var(--fg-muted);
-    font-size: var(--text-2xs);
   }
   @media (forced-colors: active) {
     .line,

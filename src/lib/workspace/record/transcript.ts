@@ -80,22 +80,6 @@ export function bySemester(courses: GradedCourse[]): SemesterGroup[] {
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
-/**
- * How much each course moved the overall average: the IPK change if that
- * course had been graded at the average instead. Negative pulled it down.
- */
-export function impact(courses: GradedCourse[]) {
-  const ipk = average(courses);
-  const sks = courses.reduce((sum, c) => sum + c.sks, 0);
-  if (ipk == null || !sks) return [];
-  return courses
-    .map((course) => ({
-      course,
-      change: round2(((course.points - ipk) * course.sks) / sks),
-    }))
-    .sort((a, b) => a.change - b.change);
-}
-
 /** Letter grades and how many SKS each covers. */
 export function distribution(courses: GradedCourse[]) {
   return gradeLetters
@@ -107,22 +91,4 @@ export function distribution(courses: GradedCourse[]) {
         .reduce((sum, c) => sum + c.sks, 0),
     }))
     .filter((item) => item.count);
-}
-
-/**
- * The IPK after retaking courses: each retaken course's grade is replaced,
- * as ITS counts the latest attempt. SKS stay the same.
- */
-export function retakeIpk(
-  courses: GradedCourse[],
-  retakes: Map<string, string>,
-): number | null {
-  return average(
-    courses.map((course) => {
-      const letter = retakes.get(course.code);
-      return letter && letter in gradePoints
-        ? { ...course, letter, points: gradePoints[letter] }
-        : course;
-    }),
-  );
 }

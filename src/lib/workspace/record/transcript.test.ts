@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TranscriptCourse } from "../data";
-import {
-  average,
-  bySemester,
-  distribution,
-  gradedCourses,
-  impact,
-  retakeIpk,
-} from "./transcript";
+import { average, bySemester, distribution, gradedCourses } from "./transcript";
 
 const row = (
   code: string,
@@ -56,24 +49,11 @@ describe("transcript", () => {
     ]);
   });
 
-  it("ranks the courses that pulled the IPK down first", () => {
-    const ranked = impact(courses);
-    expect(ranked[0].course.code).toBe("B1");
-    expect(ranked[0].change).toBeLessThan(0);
-    expect(ranked.at(-1)?.course.code).toBe("A1");
-  });
-
   it("counts letters", () => {
     expect(distribution(courses)).toEqual([
       { letter: "A", count: 1, sks: 4 },
       { letter: "AB", count: 1, sks: 3 },
       { letter: "C", count: 1, sks: 2 },
     ]);
-  });
-
-  it("replaces retaken grades", () => {
-    // B1 from C to A: (16 + 8 + 10.5) / 9 = 3.83
-    expect(retakeIpk(courses, new Map([["B1", "A"]]))).toBe(3.83);
-    expect(retakeIpk(courses, new Map([["B1", "??"]]))).toBe(3.39);
   });
 });

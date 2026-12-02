@@ -619,31 +619,6 @@ pub async fn classroom_get_timeline(
 }
 
 #[tauri::command]
-pub async fn classroom_get_grades(
-    app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
-) -> AuthResult<classroom::ClassroomGrades> {
-    classroom_request(&app, &window, |connection, context| async move {
-        connection.classroom_grades(&context).await
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn classroom_get_course_grades(
-    app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
-    course_id: u64,
-) -> AuthResult<classroom::CourseGradeItems> {
-    classroom_request(&app, &window, |connection, context| async move {
-        connection
-            .classroom_course_grades(course_id, &context)
-            .await
-    })
-    .await
-}
-
-#[tauri::command]
 pub async fn classroom_get_announcements(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,

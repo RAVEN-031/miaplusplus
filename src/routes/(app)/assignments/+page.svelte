@@ -357,6 +357,9 @@
                           {#if item.activity && item.activity !== "assign"}<span
                               class="kind">{activityLabels[item.activity]}</span
                             >{/if}
+                          {#if item.undated}<span class="kind"
+                              >No due date in Classroom</span
+                            >{/if}
                           {#if badge}<Badge tone={badge.tone} dot
                               >{badge.label}</Badge
                             >{/if}

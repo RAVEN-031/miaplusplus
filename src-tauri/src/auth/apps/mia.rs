@@ -47,6 +47,71 @@ impl StudyTerm {
     }
 }
 
+/// MIA's per-course grade list (every attempt). Only the fields needed to
+/// group semesters are read; identity fields are ignored.
+#[derive(Deserialize)]
+struct GradeList {
+    #[serde(default)]
+    transkrip: Vec<GradeRow>,
+}
+
+#[derive(Deserialize)]
+struct GradeRow {
+    id_smt: Option<SemesterId>,
+    #[serde(deserialize_with = "optional_number", default)]
+    id_tahap_kuliah: Option<f64>,
+    #[serde(deserialize_with = "optional_number", default)]
+    sks: Option<f64>,
+    #[serde(deserialize_with = "optional_number", default)]
+    sxn: Option<f64>,
+    /// Empty until the course is graded, e.g. in the current semester.
+    nilai_huruf: Option<String>,
+}
+
+impl GradeList {
+    /// Rows grouped by (semester, study stage) as MIA's grades page does:
+    /// IPS = total grade points / total SKS, numbered in semester order.
+    fn semesters(&self) -> Vec<StudyTerm> {
+        let mut groups: Vec<((String, i64), f64, f64)> = Vec::new();
+        for row in &self.transkrip {
+            let (Some(semester), Some(sks)) = (&row.id_smt, row.sks) else {
+                continue;
+            };
+            let graded = row
+                .nilai_huruf
+                .as_deref()
+                .is_some_and(|l| !l.trim().is_empty());
+            if sks <= 0.0 || !graded {
+                continue;
+            }
+            let key = (
+                semester.query_value(),
+                row.id_tahap_kuliah.unwrap_or_default() as i64,
+            );
+            let sxn = row.sxn.unwrap_or_default();
+            match groups.iter_mut().find(|(k, _, _)| *k == key) {
+                Some((_, total_sks, total_sxn)) => {
+                    *total_sks += sks;
+                    *total_sxn += sxn;
+                }
+                None => groups.push((key, sks, sxn)),
+            }
+        }
+        groups.sort_by(|a, b| a.0.0.cmp(&b.0.0).then(a.0.1.cmp(&b.0.1)));
+        groups
+            .into_iter()
+            .enumerate()
+            .map(|(index, (_, sks, sxn))| StudyTerm {
+                semester_tempuh: Some((index + 1) as f64),
+                ips: Some((sxn / sks * 100.0).round() / 100.0).filter(|ips| *ips <= 4.0),
+                semester_id: None,
+                is_created: false,
+                status_mhs: None,
+            })
+            .collect()
+    }
+}
+
 #[derive(Deserialize)]
 struct StudyPlanDetail {
     #[serde(deserialize_with = "optional_number", default)]
@@ -63,6 +128,9 @@ pub struct MiaCourse {
     /// The class's lecturers, in MIA's order.
     #[serde(default)]
     pengajar: Vec<Lecturer>,
+    /// Credit load of the class, counted toward this semester's SKS.
+    #[serde(deserialize_with = "optional_number", default)]
+    sks: Option<f64>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -458,7 +526,28 @@ impl Connection {
         Err("MIA returned too many courses. Open MIA to see your full timetable.".into())
     }
 
+    /// IPS for every graded semester, worked out from MIA's grade list the
+    /// same way MIA's own grades page does. Falls back to study plans.
     async fn mia_study_history(&self, context: &Context) -> AuthResult<Vec<StudyTerm>> {
+        match self
+            .mia_data::<GradeList>("/api/penilaian/transkrip/daftar-nilai", &[], context)
+            .await
+        {
+            Ok(list) => {
+                let terms = list.semesters();
+                if !terms.is_empty() {
+                    return Ok(terms);
+                }
+            }
+            Err(error) if error == SESSION_EXPIRED => return Err(error),
+            Err(_) => {}
+        }
+        self.mia_plan_history(context).await
+    }
+
+    /// The older source: study plans, with IPS backfilled from the next
+    /// term's plan detail for the last few semesters only.
+    async fn mia_plan_history(&self, context: &Context) -> AuthResult<Vec<StudyTerm>> {
         let mut terms = self
             .mia_data::<Vec<StudyTerm>>("/api/frs/rencana-studi", &[], context)
             .await?;
@@ -513,6 +602,32 @@ impl Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grade_list_groups_semesters_like_mia() {
+        let list: GradeList = serde_json::from_value(serde_json::json!({
+            "nama": "Student", "nrp": "5025", "tgl_lahir": "2004-01-01",
+            "transkrip": [
+                {"id_smt": "20232", "id_tahap_kuliah": 2, "sks": 3, "sxn": 7.5, "nilai_huruf": "BC"},
+                {"id_smt": "20231", "id_tahap_kuliah": 2, "sks": 4, "sxn": 16, "nilai_huruf": "A"},
+                {"id_smt": "20231", "id_tahap_kuliah": 2, "sks": 2, "sxn": 4, "nilai_huruf": "C"},
+                {"id_smt": "20232", "id_tahap_kuliah": 2, "sks": 4, "sxn": 16, "nilai_huruf": "A"},
+                {"id_smt": 20241, "id_tahap_kuliah": 2, "sks": "3", "sxn": "9", "nilai_huruf": "B"},
+                {"id_smt": "20241", "id_tahap_kuliah": 2, "sks": 0, "sxn": 0, "nilai_huruf": "A"},
+                {"id_smt": "20251", "id_tahap_kuliah": 2, "sks": 3, "sxn": 0, "nilai_huruf": null},
+                {"id_smt": "20251", "id_tahap_kuliah": 2, "sks": 3, "sxn": 0, "nilai_huruf": " "},
+                {"sks": 3, "sxn": 12, "nilai_huruf": "A"}
+            ]
+        }))
+        .unwrap();
+        let terms = list.semesters();
+        let out: Vec<(f64, f64)> = terms
+            .iter()
+            .map(|t| (t.semester_tempuh.unwrap(), t.ips.unwrap()))
+            .collect();
+        // 20231: 20/6 = 3.33; 20232: 23.5/7 = 3.36; 20241: 9/3 = 3.0
+        assert_eq!(out, vec![(1.0, 3.33), (2.0, 3.36), (3.0, 3.0)]);
+    }
 
     #[test]
     fn planned_meetings_add_up_team_teaching() {

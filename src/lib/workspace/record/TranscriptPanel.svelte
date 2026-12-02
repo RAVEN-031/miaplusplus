@@ -1,25 +1,20 @@
 <script lang="ts">
-  import { SvelteMap } from "svelte/reactivity";
   import Button from "$lib/components/ui/Button.svelte";
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { sampleTranscript } from "../data";
-  import { signedGrade } from "./record";
   import {
     average,
     bySemester,
     distribution,
-    gradeLetters,
     gradedCourses,
-    impact,
-    retakeIpk,
   } from "./transcript";
 
   import { getWorkspace } from "../workspace.svelte";
 
   /**
-   * Every course on the MIA transcript by semester, which grades moved the
-   * IPK most, and what retaking a course would change.
+   * Every course on the MIA transcript by semester, with a count of each
+   * letter grade.
    */
   const ws = getWorkspace();
   $effect(() => ws.ensureTranscript());
@@ -29,24 +24,9 @@
   const semesters = $derived(bySemester(courses));
   const computed = $derived(average(courses));
   const letters = $derived(distribution(courses));
-  const dragging = $derived(
-    impact(courses)
-      .filter((item) => item.change < 0)
-      .slice(0, 3),
-  );
   const loading = $derived(
     !ws.demo && !data && (ws.transcript.loading || !ws.miaState),
   );
-
-  /** Retake candidates: grades below AB, lowest first. */
-  const candidates = $derived(
-    courses
-      .filter((course) => course.points < 3.5)
-      .sort((a, b) => a.points - b.points || b.sks - a.sks)
-      .slice(0, 6),
-  );
-  const retakes = new SvelteMap<string, string>();
-  const planned = $derived(retakes.size ? retakeIpk(courses, retakes) : null);
 
   let openSemester = $state<string>();
 </script>
@@ -100,62 +80,6 @@
         </li>
       {/each}
     </ul>
-  </div>
-
-  <div class="split">
-    {#if dragging.length}
-      <section aria-labelledby="drag-title">
-        <h3 id="drag-title">Pulled your IPK down most</h3>
-        <ul class="list">
-          {#each dragging as { course, change } (course.code + course.semesterId)}
-            <li>
-              <span class="plate">{course.letter}</span>
-              <span class="name">{course.name}</span>
-              <span class="num delta">{signedGrade(change)}</span>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-
-    {#if candidates.length}
-      <section aria-labelledby="retake-title">
-        <h3 id="retake-title">If you retook</h3>
-        <ul class="list">
-          {#each candidates as course (course.code + course.semesterId)}
-            <li>
-              <span class="plate">{course.letter}</span>
-              <span class="name">{course.name}</span>
-              <label class="sr-only" for={`retake-${course.code}`}
-                >New grade for {course.name}</label
-              >
-              <select
-                id={`retake-${course.code}`}
-                value={retakes.get(course.code) ?? ""}
-                onchange={(event) => {
-                  const value = event.currentTarget.value;
-                  if (value) retakes.set(course.code, value);
-                  else retakes.delete(course.code);
-                }}
-              >
-                <option value="">Keep</option>
-                {#each gradeLetters.slice(0, 4) as letter (letter)}
-                  <option value={letter}>{letter}</option>
-                {/each}
-              </select>
-            </li>
-          {/each}
-        </ul>
-        <p class="answer" aria-live="polite">
-          {#if planned != null && computed != null}
-            Your IPK would be <strong class="num">{planned.toFixed(2)}</strong>
-            <span class="num delta">({signedGrade(planned - computed)})</span>.
-          {:else}
-            Pick a new grade to see the IPK it would give.
-          {/if}
-        </p>
-      </section>
-    {/if}
   </div>
 
   <ul class="semesters">
@@ -258,62 +182,6 @@
     border-radius: var(--radius-xs);
     font: 500 var(--text-xs) / 1.5 var(--font-mono);
     text-align: center;
-  }
-  .split {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-    gap: var(--space-6);
-    margin-bottom: var(--space-5);
-  }
-  h3 {
-    margin: 0 0 var(--space-2);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-weight: 500;
-  }
-  .list {
-    display: grid;
-    gap: var(--space-1-5);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .list li {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--text-sm);
-  }
-  .name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .delta {
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-  }
-  select {
-    height: 1.75rem;
-    padding: 0 var(--space-1-5);
-    border: 1px solid var(--control-edge);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-xs);
-  }
-  select:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 1px;
-  }
-  .answer {
-    margin: var(--space-3) 0 0;
-    font-size: var(--text-sm);
-  }
-  .answer strong {
-    font-weight: 600;
   }
   .semesters {
     display: grid;

@@ -13,13 +13,12 @@
   import IpsChart from "$lib/workspace/record/IpsChart.svelte";
   import {
     academicRecord,
+    creditTarget,
+    currentSks,
     ipkMaximum,
     ipsSummary,
   } from "$lib/workspace/record/record";
-  import Planner from "$lib/workspace/record/Planner.svelte";
   import TranscriptPanel from "$lib/workspace/record/TranscriptPanel.svelte";
-  import ClassroomGrades from "$lib/workspace/record/ClassroomGrades.svelte";
-  import { settings } from "$lib/workspace/settings.svelte";
   import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
   import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
   import { getWorkspace } from "$lib/workspace/workspace.svelte";
@@ -28,6 +27,8 @@
   $effect(() => ws.ensureSkem());
 
   const record = $derived(academicRecord(ws.demo, ws.progress, ws.history));
+  /** SKS on this semester's timetable, counted toward graduation. */
+  const thisSemester = $derived(ws.demo ? 21 : currentSks(ws.courses));
   const summary = $derived(
     record.points.length > 1 ? ipsSummary(record.points) : null,
   );
@@ -137,24 +138,34 @@
                         value={record.earned}
                       />{:else}—{/if}</strong
                   >
-                  <span class="of">of {settings.creditTarget}</span>
+                  {#if thisSemester}<span class="of"
+                      >+ {thisSemester} this semester</span
+                    >{/if}
+                  <span class="of">of {creditTarget}</span>
                 </dd>
                 {#if record.earned != null}
-                  {@const sks = progress(record.earned, settings.creditTarget)}
+                  {@const after = record.earned + thisSemester}
+                  {@const left = Math.max(0, creditTarget - after)}
                   <div class="meter">
                     <Meter
                       value={record.earned}
-                      max={settings.creditTarget}
-                      label="SKS earned"
-                      valueText={`${record.earned} of ${settings.creditTarget} SKS`}
+                      pending={thisSemester}
+                      max={creditTarget}
+                      label="SKS toward graduation"
+                      valueText={`${record.earned} SKS earned and ${thisSemester} this semester, of ${creditTarget}`}
                     />
                   </div>
                   <p class="meter-note num">
-                    <span>{sks.percent}% earned</span>
                     <span
-                      >{sks.left === "0"
-                        ? "Reference reached"
-                        : `${sks.left} SKS to go`}</span
+                      >{Math.min(
+                        100,
+                        Math.round((after / creditTarget) * 100),
+                      )}% after this semester</span
+                    >
+                    <span
+                      >{left === 0
+                        ? "Requirement reached after this semester"
+                        : `${Number.isInteger(left) ? left : left.toFixed(1)} SKS to go after this semester`}</span
                     >
                   </p>
                 {/if}
@@ -228,40 +239,12 @@
       {/if}
     </section>
 
-    <section class="panel" aria-labelledby="plan-title">
-      <header class="panel-head">
-        <h2 id="plan-title">Planning</h2>
-        {#if ws.demo}<span class="source">Sample</span>{:else}<span
-            class="source">From MIA figures</span
-          >{/if}
-      </header>
-      {#if recordLoading}
-        <div class="skeletons" role="status" aria-label="Loading planning">
-          <span class="skeleton" style="height: 6rem"></span>
-        </div>
-      {:else}
-        <Planner
-          ipk={record.ipk}
-          earned={record.earned}
-          semesters={record.points.length}
-        />
-      {/if}
-    </section>
-
     <section class="panel" aria-labelledby="transcript-title">
       <header class="panel-head">
         <h2 id="transcript-title">Transcript</h2>
         <span class="source">{ws.demo ? "Sample" : "MIA"}</span>
       </header>
       <TranscriptPanel />
-    </section>
-
-    <section class="panel" aria-labelledby="cgrades-title">
-      <header class="panel-head">
-        <h2 id="cgrades-title">Classroom grades</h2>
-        <span class="source">{ws.demo ? "Sample" : "Classroom"}</span>
-      </header>
-      <ClassroomGrades />
     </section>
 
     <section class="panel" aria-labelledby="skem-title">

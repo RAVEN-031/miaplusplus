@@ -1,8 +1,11 @@
 <script lang="ts">
   import CourseTag from "$lib/components/course/CourseTag.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { allowanceText, byRisk } from "../presensi/presensi";
-  import { settings } from "../settings.svelte";
+  import {
+    allowanceText,
+    attendanceMinimum,
+    byRisk,
+  } from "../presensi/presensi";
   import { getWorkspace } from "../workspace.svelte";
 
   /** The required courses closest to the attendance minimum. */
@@ -40,8 +43,8 @@
   {:else}
     <p class="summary">
       {flagged
-        ? `${flagged} ${flagged === 1 ? "course is" : "courses are"} close to the ${settings.attendanceMinimum}% minimum.`
-        : `Every course is above the ${settings.attendanceMinimum}% minimum.`}
+        ? `${flagged} ${flagged === 1 ? "course is" : "courses are"} close to the ${attendanceMinimum}% minimum.`
+        : `Every course is above the ${attendanceMinimum}% minimum.`}
     </p>
     <ul>
       {#each closest as { course, risk } (course.id_kelas)}

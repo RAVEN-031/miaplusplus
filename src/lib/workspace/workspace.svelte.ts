@@ -8,8 +8,11 @@ import { AuthSession } from "$lib/auth.svelte";
 import { registerCourses } from "$lib/components/course/courses.svelte";
 import { DashboardSource } from "./source.svelte";
 import { courseOf, endTimestamp } from "./format";
-import { attendanceRisk, type AttendanceRisk } from "./presensi/presensi";
-import { settings } from "./settings.svelte";
+import {
+  attendanceMinimum,
+  attendanceRisk,
+  type AttendanceRisk,
+} from "./presensi/presensi";
 import {
   addDays,
   assignmentEvents,
@@ -25,7 +28,6 @@ import {
   type AttendanceCourse,
   type AttendanceStats,
   type ClassroomAnnouncements,
-  type ClassroomGrades,
   type ClassroomTimeline,
   type Meeting,
   type MiaDashboard,
@@ -98,10 +100,6 @@ export class Workspace {
     "Presensi",
   );
   attendanceDetails = new SvelteMap<string, AttendanceDetail>();
-  classroomGrades = new DashboardSource<ClassroomGrades>(
-    "classroom_get_grades",
-    "Classroom grades",
-  );
   transcript = new DashboardSource<Transcript>(
     "mia_get_transcript",
     "MIA transcript",
@@ -276,7 +274,6 @@ export class Workspace {
         } catch {
           // Keep the default layout.
         }
-        settings.load();
         const timer = setInterval(() => (this.now = Date.now()), 30_000);
         return () => {
           this.#clearSources();
@@ -335,7 +332,6 @@ export class Workspace {
     this.skem.clear();
     this.attendance.clear();
     this.attendanceDetails.clear();
-    this.classroomGrades.clear();
     this.announcements.clear();
     this.transcript.clear();
   }
@@ -361,16 +357,6 @@ export class Workspace {
     // Untracked so the caller's effect never retries a failed load in a loop.
     if (this.signedIn && this.skemState === "connected" && !this.skem.data)
       untrack(() => void this.skem.load());
-  }
-
-  /** Load Classroom course totals the first time the Record page asks. */
-  ensureClassroomGrades() {
-    if (
-      this.signedIn &&
-      this.classroomState === "connected" &&
-      !this.classroomGrades.data
-    )
-      untrack(() => void this.classroomGrades.load());
   }
 
   /** Load the MIA transcript the first time the Record page asks. */
@@ -449,10 +435,7 @@ export class Workspace {
       const planned = plan ? Math.max(plan, opened) : undefined;
       out.push({
         course,
-        risk: attendanceRisk(stats, settings.attendanceMinimum, {
-          countExcused: settings.countExcused,
-          planned,
-        }),
+        risk: attendanceRisk(stats, attendanceMinimum, { planned }),
       });
     }
     return out;
@@ -495,8 +478,8 @@ export class Workspace {
     this.now = Date.now();
     if (this.classroomState === "connected") {
       void this.classroom.load();
-      for (const source of [this.classroomGrades, this.announcements])
-        if (source.data || source.error) void source.load();
+      if (this.announcements.data || this.announcements.error)
+        void this.announcements.load();
     }
     if (this.miaState === "connected") {
       void this.academic.load();

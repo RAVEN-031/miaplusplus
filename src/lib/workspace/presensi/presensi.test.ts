@@ -25,11 +25,11 @@ describe("attendanceRisk", () => {
     expect(over.allowance).toBe(-1);
   });
 
-  it("counts excused and sick only when asked", () => {
-    const strict = attendanceRisk(stats(8, 2, 1), 80);
-    const lenient = attendanceRisk(stats(8, 2, 1), 80, { countExcused: true });
-    expect(strict.allowance).toBe(0);
-    expect(lenient.allowance).toBe(3);
+  it("counts excused and sick as attended", () => {
+    const risk = attendanceRisk(stats(8, 2, 1), 80);
+    expect(risk.attended).toBe(11);
+    expect(risk.allowance).toBe(3);
+    expect(attendanceRisk(stats(8, 2, 1, 1), 80).allowance).toBe(2);
   });
 
   it("grows the plan when more meetings were recorded than planned", () => {
