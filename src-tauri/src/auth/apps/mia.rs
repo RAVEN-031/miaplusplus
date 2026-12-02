@@ -1,10 +1,13 @@
 use super::{AuthResult, Connection, Context, decode_cookie, read_body_with_limit};
+use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::HashSet;
 
 pub(in crate::auth) const SESSION_EXPIRED: &str =
     "The MIA session expired. Reconnect MIA and try again.";
 const PAGE_SIZE: usize = 100;
+/// How many per-class attendance requests may be in flight at once.
+const STATS_CONCURRENCY: usize = 4;
 
 #[derive(Serialize)]
 pub struct MiaDashboard {
@@ -116,6 +119,15 @@ fn optional_number<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<
         .filter(|number| number.is_finite() && *number >= 0.0))
 }
 
+/// A class id that is safe to place in a MIA path segment.
+fn valid_class_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
 #[derive(Deserialize)]
 struct ApiResponse<T> {
     data: T,
@@ -152,6 +164,15 @@ pub struct AttendanceStats {
 pub struct Attendance {
     courses: Vec<AttendanceCourse>,
     stats: Option<AttendanceStats>,
+    /// Totals for every class, present only when all were requested.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    all: Option<Vec<ClassStats>>,
+}
+
+#[derive(Serialize)]
+pub struct ClassStats {
+    id_kelas: String,
+    stats: Result<AttendanceStats, String>,
 }
 
 impl Connection {
@@ -199,6 +220,7 @@ impl Connection {
     pub(in crate::auth) async fn mia_attendance(
         &self,
         class_id: Option<&str>,
+        all_stats: bool,
         context: &Context,
     ) -> AuthResult<Attendance> {
         let semester = self.active_semester(context).await?;
@@ -212,11 +234,7 @@ impl Connection {
             .kuliah
             .unwrap_or_default();
         let stats = if let Some(id) = class_id {
-            if id.is_empty()
-                || id.len() > 64
-                || !id
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+            if !valid_class_id(id)
                 || !courses
                     .iter()
                     .any(|course| course.id_kelas.query_value() == id)
@@ -230,7 +248,40 @@ impl Connection {
         } else {
             None
         };
-        Ok(Attendance { courses, stats })
+        let all = if all_stats {
+            let ids: Vec<String> = courses
+                .iter()
+                .map(|course| course.id_kelas.query_value())
+                .filter(|id| valid_class_id(id))
+                .collect();
+            let all = stream::iter(ids)
+                .map(|id| async move {
+                    let stats = self
+                        .mia_data(&format!("/api/presensi/{id}/stats"), &[], context)
+                        .await;
+                    ClassStats {
+                        id_kelas: id,
+                        stats,
+                    }
+                })
+                .buffered(STATS_CONCURRENCY)
+                .collect::<Vec<_>>()
+                .await;
+            if all
+                .iter()
+                .any(|item| item.stats.as_ref().is_err_and(|e| e == SESSION_EXPIRED))
+            {
+                return Err(SESSION_EXPIRED.into());
+            }
+            Some(all)
+        } else {
+            None
+        };
+        Ok(Attendance {
+            courses,
+            stats,
+            all,
+        })
     }
 
     async fn mia_schedule(&self, context: &Context) -> AuthResult<Vec<MiaCourse>> {
@@ -320,6 +371,17 @@ impl Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn class_ids_must_be_safe_path_segments() {
+        assert!(valid_class_id("12345"));
+        assert!(valid_class_id("abc-DEF_9"));
+        assert!(!valid_class_id(""));
+        assert!(!valid_class_id("../stats"));
+        assert!(!valid_class_id("1/2"));
+        assert!(!valid_class_id("1?x=2"));
+        assert!(!valid_class_id(&"9".repeat(65)));
+    }
 
     #[test]
     fn ips_lalu_backfills_only_the_preceding_semester() {

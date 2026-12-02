@@ -18,6 +18,7 @@
     visibleDays,
   } from "$lib/workspace/schedule/schedule";
   import Timeline from "$lib/workspace/schedule/Timeline.svelte";
+  import WeekFree from "$lib/workspace/schedule/WeekFree.svelte";
   import WeekGrid from "$lib/workspace/schedule/WeekGrid.svelte";
   import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
   import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
@@ -245,6 +246,9 @@
                 ? "on this day"
                 : "this week"}.
             </p>{/if}
+          {#if prefs.view === "week" && prefs.classes}
+            <WeekFree {days} {byDay} today={ws.today} />
+          {/if}
         {:else if prefs.view === "month"}
           <MonthGrid
             {days}

@@ -5,6 +5,8 @@
   import Icon from "$lib/components/ui/Icon.svelte";
   import { formatDay, type AttendanceCourse } from "../data";
   import { getWorkspace } from "../workspace.svelte";
+  import { settings } from "../settings.svelte";
+  import { allowanceText, attendanceRisk, plannedMeetings } from "./presensi";
 
   /** One course's attendance totals, its weekly meetings and MIA links. */
   let { course }: { course: AttendanceCourse } = $props();
@@ -43,6 +45,13 @@
       ? Math.round((stats.hadir / total) * 100)
       : null,
   );
+  const risk = $derived(
+    stats && course.is_wajib_presensi !== false
+      ? attendanceRisk(stats, settings.attendanceMinimum, {
+          countExcused: settings.countExcused,
+        })
+      : null,
+  );
   const meetings = $derived(
     ws.classes
       .filter((event) => event.title === course.nama_mk)
@@ -74,6 +83,15 @@
           >
         {:else}<span class="of">No meetings recorded yet.</span>{/if}
       </p>
+      {#if risk}
+        <p class={["risk", risk.state]}>
+          <strong class="num">{allowanceText(risk)}</strong>
+          <span class="of num"
+            >at a {settings.attendanceMinimum}% minimum: attend {risk.required}
+            of {Math.max(plannedMeetings, risk.recorded)} planned meetings</span
+          >
+        </p>
+      {/if}
       {#if total}
         <div class="bar" aria-hidden="true">
           {#each parts as part (part.key)}
@@ -167,6 +185,24 @@
   .of {
     color: var(--fg-muted);
     font-size: var(--text-sm);
+  }
+  .risk {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-2);
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+  .risk strong {
+    font-weight: 600;
+  }
+  .risk.watch strong {
+    color: var(--warning);
+  }
+  .risk.risk strong,
+  .risk.over strong {
+    color: var(--danger);
   }
   .bar {
     display: flex;

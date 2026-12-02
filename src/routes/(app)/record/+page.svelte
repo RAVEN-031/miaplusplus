@@ -13,10 +13,11 @@
   import IpsChart from "$lib/workspace/record/IpsChart.svelte";
   import {
     academicRecord,
-    creditTarget,
     ipkMaximum,
     ipsSummary,
   } from "$lib/workspace/record/record";
+  import Planner from "$lib/workspace/record/Planner.svelte";
+  import { settings } from "$lib/workspace/settings.svelte";
   import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
   import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
   import { getWorkspace } from "$lib/workspace/workspace.svelte";
@@ -134,16 +135,16 @@
                         value={record.earned}
                       />{:else}—{/if}</strong
                   >
-                  <span class="of">of {creditTarget}</span>
+                  <span class="of">of {settings.creditTarget}</span>
                 </dd>
                 {#if record.earned != null}
-                  {@const sks = progress(record.earned, creditTarget)}
+                  {@const sks = progress(record.earned, settings.creditTarget)}
                   <div class="meter">
                     <Meter
                       value={record.earned}
-                      max={creditTarget}
+                      max={settings.creditTarget}
                       label="SKS earned"
-                      valueText={`${record.earned} of ${creditTarget} SKS`}
+                      valueText={`${record.earned} of ${settings.creditTarget} SKS`}
                     />
                   </div>
                   <p class="meter-note num">
@@ -222,6 +223,26 @@
             </div>
           {/if}
         </div>
+      {/if}
+    </section>
+
+    <section class="panel" aria-labelledby="plan-title">
+      <header class="panel-head">
+        <h2 id="plan-title">Planning</h2>
+        {#if ws.demo}<span class="source">Sample</span>{:else}<span
+            class="source">From MIA figures</span
+          >{/if}
+      </header>
+      {#if recordLoading}
+        <div class="skeletons" role="status" aria-label="Loading planning">
+          <span class="skeleton" style="height: 6rem"></span>
+        </div>
+      {:else}
+        <Planner
+          ipk={record.ipk}
+          earned={record.earned}
+          semesters={record.points.length}
+        />
       {/if}
     </section>
 
