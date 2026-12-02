@@ -398,9 +398,11 @@
         <p class="foot">
           {ws.demo
             ? "Sample deadlines with sample submission statuses."
-            : ws.timeline?.complete === false
-              ? "Submission status comes from each assignment page. Classroom's calendar could not be read, so work you already submitted may be missing."
-              : "Submission status comes from each assignment page in Classroom. Quizzes and other activities show no status."}
+            : ws.checkingSubmissions
+              ? "Checking submission status in Classroom…"
+              : ws.classroomFinished.data?.complete === false
+                ? "Submission status comes from each assignment page. Classroom's calendar could not be read, so work you already submitted may be missing."
+                : "Submission status comes from each assignment page in Classroom. Quizzes and other activities show no status."}
         </p>
       </div>
       {#if wide.current && selected}

@@ -28,6 +28,8 @@ import {
   type AttendanceCourse,
   type AttendanceStats,
   type ClassroomAnnouncements,
+  type ClassroomFinished,
+  type ClassroomSubmissions,
   type ClassroomTimeline,
   type Meeting,
   type MiaDashboard,
@@ -104,6 +106,16 @@ export class Workspace {
     "mia_get_transcript",
     "MIA transcript",
   );
+  classroomSubmissions = new DashboardSource<ClassroomSubmissions>(
+    "classroom_get_submissions",
+    "Classroom submissions",
+  );
+  classroomFinished = new DashboardSource<ClassroomFinished>(
+    "classroom_get_finished",
+    "Classroom",
+  );
+  /** Today is showing announcements, so load them in the Classroom chain. */
+  #wantAnnouncements = false;
   announcements = new DashboardSource<ClassroomAnnouncements>(
     "classroom_get_announcements",
     "Classroom announcements",
@@ -175,7 +187,13 @@ export class Workspace {
     this.demo
       ? createSampleEvents(this.today)
       : [
-          ...(this.timeline ? assignmentEvents(this.timeline) : []),
+          ...(this.timeline
+            ? assignmentEvents(
+                this.timeline,
+                this.classroomSubmissions.data,
+                this.classroomFinished.data,
+              )
+            : []),
           ...(this.courses ? classEvents(this.courses, this.today) : []),
         ].sort((a, b) => eventTimestamp(a) - eventTimestamp(b)),
   );
@@ -294,11 +312,21 @@ export class Workspace {
 
     $effect(() => {
       if (this.signedIn && this.classroomState === "connected")
-        untrack(() => void this.classroom.load());
+        untrack(() => void this.loadClassroom());
     });
     $effect(() => {
       if (this.signedIn && this.miaState === "connected")
         untrack(() => void this.academic.load());
+    });
+    // Once MIA has answered, fetch what the other pages need (memory only).
+    $effect(() => {
+      if (this.signedIn && this.mia) {
+        this.ensureAttendance();
+        this.ensureTranscript();
+      }
+    });
+    $effect(() => {
+      if (this.signedIn && (this.mia || this.academic.error)) this.ensureSkem();
     });
     $effect(() => {
       if (!this.signedIn) {
@@ -333,6 +361,9 @@ export class Workspace {
     this.attendance.clear();
     this.attendanceDetails.clear();
     this.announcements.clear();
+    this.classroomSubmissions.clear();
+    this.classroomFinished.clear();
+    this.#wantAnnouncements = false;
     this.transcript.clear();
   }
 
@@ -383,8 +414,42 @@ export class Workspace {
     return item?.planned ?? undefined;
   }
 
+  /**
+   * Classroom in order of what matters, because Moodle serves one request
+   * per session at a time: deadlines (instant), then submission status and
+   * undated work, then announcements if Today wants them, then finished
+   * work from the calendars (slow on a fresh session).
+   */
+  async loadClassroom(force = false) {
+    await this.classroom.load();
+    const timeline = this.classroom.data;
+    if (!timeline || !this.signedIn) return;
+    const known = timeline.deadlines
+      .filter((item) => item.kind === "assign")
+      .map(({ id, url }) => ({ id, url }));
+    await this.classroomSubmissions.load({ known, force });
+    if (this.#wantAnnouncements || this.announcements.data)
+      await this.announcements.load({ force: false });
+    await this.classroomFinished.load({
+      known: timeline.deadlines.map((item) => item.id),
+    });
+  }
+
+  /** Submission status is still being read from Classroom. */
+  checkingSubmissions = $derived(
+    !this.demo &&
+      !!this.timeline &&
+      !this.classroomSubmissions.data &&
+      !this.classroomSubmissions.error,
+  );
+
   /** Load course announcements the first time Today shows them. */
   ensureAnnouncements() {
+    this.#wantAnnouncements = true;
+    // Inside the Classroom chain they load after submission status; only
+    // start them here once that chain has moved on.
+    if (!this.classroomSubmissions.data && !this.classroomSubmissions.error)
+      return;
     if (
       this.signedIn &&
       this.classroomState === "connected" &&
@@ -477,9 +542,7 @@ export class Workspace {
     if (!this.canRefresh) return;
     this.now = Date.now();
     if (this.classroomState === "connected") {
-      void this.classroom.load();
-      if (this.announcements.data || this.announcements.error)
-        void this.announcements.load();
+      void this.loadClassroom(true);
     }
     if (this.miaState === "connected") {
       void this.academic.load();

@@ -343,6 +343,7 @@
       width: 100%;
       margin: 0;
       overflow-x: auto;
+      overscroll-behavior: contain;
     }
     .filters {
       margin-inline-start: auto;

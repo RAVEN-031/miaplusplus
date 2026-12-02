@@ -1,9 +1,12 @@
-use super::{AuthResult, Connection, Context, read_body_with_limit};
-use futures_util::{StreamExt, stream};
+use super::{AuthResult, Connection, Context, fresh, read_body_with_limit};
+use futures_util::{StreamExt, future::join_all, stream};
 use scraper::{ElementRef, Html, Node, Selector};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::HashSet, time::SystemTime};
+use std::{
+    collections::{HashMap, HashSet},
+    time::{Duration, Instant, SystemTime},
+};
 use tauri::Url;
 
 pub(in crate::auth) const SESSION_EXPIRED: &str =
@@ -14,8 +17,15 @@ const COURSES: &str = "core_course_get_enrolled_courses_by_timeline_classificati
 const PAGE_SIZE: usize = 20;
 const DAY: u64 = 86_400;
 const WIB_OFFSET: u64 = 7 * 3_600;
-/// Classroom pages fetched at once, so a refresh never floods the server.
-const PAGE_CONCURRENCY: usize = 4;
+/// Classroom pages in flight at once. Moodle serves one request per session
+/// at a time, so more would only queue on the server.
+const PAGE_CONCURRENCY: usize = 2;
+/// How long course pages and the course list are reused.
+const PAGE_TTL: Duration = Duration::from_secs(10 * 60);
+/// Ids for undated assignments start here, clear of calendar event ids.
+const UNDATED_ID_BASE: u64 = 1_000_000_000_000;
+/// How long an unsubmitted assignment's status is reused.
+const STATUS_TTL: Duration = Duration::from_secs(5 * 60);
 /// Most assignment pages read for submission status in one refresh.
 const STATUS_LIMIT: usize = 40;
 /// Most courses checked for announcements in one refresh.
@@ -30,9 +40,6 @@ pub struct ClassroomTimeline {
     from: u64,
     through: u64,
     refreshed_at: u64,
-    /// False when Classroom's calendar could not be read, so submitted work
-    /// may be missing from the list.
-    complete: bool,
 }
 
 #[derive(Serialize)]
@@ -108,6 +115,37 @@ struct Course {
     fullname: String,
 }
 
+/// A dated assignment the frontend already shows.
+#[derive(Deserialize)]
+pub struct KnownAssignment {
+    id: u64,
+    url: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassroomSubmissions {
+    statuses: Vec<SubmissionUpdate>,
+    undated: Vec<Deadline>,
+}
+
+/// Dated work the action timeline hides because it is already done, from
+/// the month calendars.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassroomFinished {
+    finished: Vec<Deadline>,
+    /// False when the month calendars could not be read.
+    complete: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SubmissionUpdate {
+    id: u64,
+    submission: Submission,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClassroomAnnouncements {
@@ -178,30 +216,18 @@ impl Connection {
         read_body_with_limit(response, context, PAGE_LIMIT).await
     }
 
+    /// Deadlines from Moodle's action timeline only: one or two quick calls.
+    /// The month calendars (slow on a fresh session) are read later, by
+    /// `classroom_submissions`.
     pub(in crate::auth) async fn classroom_timeline(
         &self,
         context: &Context,
     ) -> AuthResult<ClassroomTimeline> {
         let key = self.classroom_key.as_deref().ok_or(SESSION_EXPIRED)?;
-        let now = timestamp()?;
-        let midnight = ((now + WIB_OFFSET) / DAY * DAY).saturating_sub(WIB_OFFSET);
-        let from = midnight.saturating_sub(14 * DAY);
-        let through = midnight + 43 * DAY - 1;
-        let mut seen = HashSet::new();
-        let mut deadlines = Vec::new();
-        let mut keep = |event: CalendarEvent, deadlines: &mut Vec<Deadline>| {
-            if (from..=through).contains(&event.timestart)
-                && seen.insert(event.id)
-                && let Some(deadline) = event.deadline(&self.origin)
-            {
-                deadlines.push(deadline);
-            }
-        };
-
-        // The action timeline: what Moodle still expects the student to do.
+        let (from, through) = window(timestamp()?);
         let mut after = 0;
-        let mut finished = false;
         let mut repeated = HashSet::new();
+        let mut deadlines = Vec::new();
         for _ in 0..25 {
             let reply = self
                 .classroom_ajax(
@@ -224,27 +250,143 @@ impl Connection {
                 if !repeated.insert(event.id) {
                     return Err("Classroom repeated a page of deadlines. Please retry.".into());
                 }
-                keep(event, &mut deadlines);
+                if (from..=through).contains(&event.timestart)
+                    && let Some(deadline) = event.deadline(&self.origin)
+                {
+                    deadlines.push(deadline);
+                }
             }
             if complete {
-                finished = true;
-                break;
+                deadlines.sort_by_key(|item| (item.due_at, item.id));
+                return Ok(ClassroomTimeline {
+                    deadlines,
+                    from,
+                    through,
+                    refreshed_at: timestamp()?,
+                });
             }
         }
-        if !finished {
-            return Err(
-                "Classroom returned too many timeline entries. Open Classroom to see all deadlines."
-                    .into(),
-            );
+        Err(
+            "Classroom returned too many timeline entries. Open Classroom to see all deadlines."
+                .into(),
+        )
+    }
+
+    /// Submission status for the dated assignments the student already sees,
+    /// plus assignments with no due date found on the course pages. Moodle
+    /// serves one request per session at a time, so this reads as few pages
+    /// as it can and remembers what it read.
+    pub(in crate::auth) async fn classroom_submissions(
+        &self,
+        known: &[KnownAssignment],
+        force: bool,
+        context: &Context,
+    ) -> AuthResult<ClassroomSubmissions> {
+        if force {
+            self.forget_classroom();
+        }
+        let now = timestamp()?;
+        // Dated assignments the frontend shows, by module id.
+        let dated: Vec<(u64, u64)> = known
+            .iter()
+            .filter_map(|item| Some((item.id, self.assignment_module(&item.url)?)))
+            .collect();
+        let known_modules: HashSet<u64> = dated.iter().map(|(_, module)| *module).collect();
+
+        // Course pages list every assignment with its dates, so the ones with
+        // a due date outside the calendar window are skipped without opening.
+        let mut candidates: Vec<(CourseAssignment, String)> = Vec::new();
+        let courses: Vec<(u64, String)> = self
+            .classroom_courses(context)
+            .await?
+            .into_iter()
+            .take(ANNOUNCEMENT_COURSES)
+            .collect();
+        let pages = self.course_pages(&courses, context).await?;
+        let mut seen = known_modules.clone();
+        for (course, body) in pages {
+            for item in course_assignment_facts(&body, &self.origin) {
+                if !item.dated && seen.insert(item.module) {
+                    candidates.push((item, course.clone()));
+                }
+            }
         }
 
-        // The month calendar also lists work already submitted, which the
-        // action timeline hides. It is optional: without it the list is
-        // still correct, only possibly missing finished work.
-        let mut complete = true;
-        for (year, month) in months_between(from, through) {
-            match self
-                .classroom_ajax(
+        // Read each assignment page once (remembered between calls).
+        let targets: Vec<u64> = dated
+            .iter()
+            .map(|(_, module)| *module)
+            .chain(candidates.iter().map(|(item, _)| item.module))
+            .take(STATUS_LIMIT)
+            .collect();
+        let facts = self.assignment_facts(&targets, context).await?;
+
+        let statuses = dated
+            .iter()
+            .filter_map(|(id, module)| {
+                facts.get(module).map(|fact| SubmissionUpdate {
+                    id: *id,
+                    submission: fact.submission,
+                })
+            })
+            .collect();
+        let undated = candidates
+            .into_iter()
+            .filter_map(|(item, course)| {
+                let fact = facts.get(&item.module)?;
+                // The page is the final word: it may show a due date the
+                // course page did not, and the student may be done.
+                if fact.dated
+                    || matches!(
+                        fact.submission,
+                        Submission::Submitted | Submission::NothingToSubmit
+                    )
+                {
+                    return None;
+                }
+                // Due at the end of the week it opened; with no opening date,
+                // at the end of this week.
+                let opened = fact.opened.or(item.opened).unwrap_or(now);
+                Some(Deadline {
+                    // Above any calendar event id, and still exact as a
+                    // JavaScript number (below 2^53).
+                    id: UNDATED_ID_BASE + item.module,
+                    title: item.name,
+                    course,
+                    due_at: end_of_week(opened),
+                    url: format!(
+                        "{}mod/assign/view.php?id={}",
+                        self.origin.as_str(),
+                        item.module
+                    ),
+                    kind: Kind::Assign,
+                    submission: fact.submission,
+                    undated: true,
+                })
+            })
+            .collect();
+        Ok(ClassroomSubmissions { statuses, undated })
+    }
+
+    /// Dated work from the month calendars that the action timeline hides
+    /// (usually because it is submitted), with its submission status. The
+    /// first calendar view on a fresh Moodle session is slow, so this runs
+    /// last.
+    pub(in crate::auth) async fn classroom_finished(
+        &self,
+        known: &[u64],
+        context: &Context,
+    ) -> AuthResult<ClassroomFinished> {
+        let now = timestamp()?;
+        let key = self.classroom_key.as_deref().ok_or(SESSION_EXPIRED)?;
+        let (from, through) = window(now);
+
+        // Month calendars also list work already submitted, which the action
+        // timeline hides. Optional: without them the list is still correct.
+        let known_ids: HashSet<u64> = known.iter().copied().collect();
+        let months = join_all(months_between(from, through).into_iter().map(
+            |(year, month)| async move {
+                self.classroom_ajax(
                     key,
                     MONTH,
                     json!({ "year": year, "month": month, "courseid": 1, "categoryid": 0,
@@ -253,10 +395,22 @@ impl Connection {
                 )
                 .await
                 .and_then(month_events)
-            {
+            },
+        ))
+        .await;
+        let mut complete = true;
+        let mut finished = Vec::new();
+        let mut seen_events = known_ids.clone();
+        for month in months {
+            match month {
                 Ok(events) => {
                     for event in events {
-                        keep(event, &mut deadlines);
+                        if (from..=through).contains(&event.timestart)
+                            && seen_events.insert(event.id)
+                            && let Some(deadline) = event.deadline(&self.origin)
+                        {
+                            finished.push(deadline);
+                        }
                     }
                 }
                 Err(error) if error == SESSION_EXPIRED => return Err(error),
@@ -264,134 +418,142 @@ impl Connection {
             }
         }
 
-        // Assignments with no due date never reach the calendar. Find them
-        // on the course pages; unsubmitted ones count as due this Sunday.
-        let undated = self.undated_assignments(&deadlines, context).await?;
-        let due = end_of_week(now);
-        deadlines.extend(undated.into_iter().map(|(module, title, course)| Deadline {
-            // Negative space keeps these ids apart from calendar event ids.
-            id: u64::MAX - module,
-            title,
-            course,
-            due_at: due,
-            url: format!("{}mod/assign/view.php?id={module}", self.origin.as_str()),
-            kind: Kind::Assign,
-            submission: Submission::Unknown,
-            undated: true,
-        }));
-
-        // Submission status, read from each assignment's own page.
-        // Dated assignments first, so the page budget favours real deadlines.
-        let mut assignments: Vec<usize> = deadlines
+        let modules: Vec<u64> = finished
             .iter()
-            .enumerate()
-            .filter(|(_, item)| item.kind == Kind::Assign)
-            .map(|(index, _)| index)
+            .filter_map(|item| self.assignment_module(&item.url))
+            .take(STATUS_LIMIT)
             .collect();
-        assignments.sort_by_key(|index| deadlines[*index].undated);
-        assignments.truncate(STATUS_LIMIT);
-        let statuses = stream::iter(assignments)
-            .map(|index| {
-                let path = Url::parse(&deadlines[index].url)
-                    .map(|url| format!("{}?{}", url.path(), url.query().unwrap_or("")))
-                    .unwrap_or_default();
-                async move {
-                    let page = match self.classroom_page(&path, context).await {
-                        Ok(body) => Ok(Some((
-                            submission_status(&body),
-                            has_due_date(&body),
-                            opened_at(&body),
-                        ))),
-                        Err(error) if error == SESSION_EXPIRED => Err(error),
-                        Err(_) => Ok(None),
-                    };
-                    (index, page)
+        let facts = self.assignment_facts(&modules, context).await?;
+        for item in &mut finished {
+            if let Some(fact) = self
+                .assignment_module(&item.url)
+                .and_then(|module| facts.get(&module))
+            {
+                item.submission = fact.submission;
+            }
+        }
+        finished.sort_by_key(|item| (item.due_at, item.id));
+        Ok(ClassroomFinished { finished, complete })
+    }
+
+    /// The module id of a canonical assignment link on this Classroom.
+    fn assignment_module(&self, url: &str) -> Option<u64> {
+        let url = Url::parse(url).ok()?;
+        (url.origin() == self.origin.origin() && url.path() == "/mod/assign/view.php")
+            .then(|| module_id(url.as_str()))
+            .flatten()
+            .filter(|id| *id > 0)
+    }
+
+    /// Status, due-date presence and opening date for each assignment page,
+    /// from memory when still fresh.
+    async fn assignment_facts(
+        &self,
+        modules: &[u64],
+        context: &Context,
+    ) -> AuthResult<HashMap<u64, PageFacts>> {
+        let now = Instant::now();
+        let mut facts = HashMap::new();
+        let mut missing = Vec::new();
+        {
+            let memo = self.memo.lock().unwrap();
+            for module in modules {
+                match memo.statuses.get(module) {
+                    Some((at, fact)) if status_fresh(fact, *at, now) => {
+                        facts.insert(*module, *fact);
+                    }
+                    _ => missing.push(*module),
                 }
+            }
+        }
+        let read = stream::iter(missing)
+            .map(|module| async move {
+                let page = self
+                    .classroom_page(&format!("/mod/assign/view.php?id={module}"), context)
+                    .await;
+                (module, page)
             })
             .buffer_unordered(PAGE_CONCURRENCY)
             .collect::<Vec<_>>()
             .await;
-        // An undated assignment stays only if its page was read, it really
-        // has no due date (it may just be outside the calendar window), and
-        // the student still has work to do.
-        let mut keep_undated = HashSet::new();
-        for (index, page) in statuses {
-            let Some((status, dated, opened)) = page? else {
-                continue;
-            };
-            deadlines[index].submission = status;
-            // Without a due date, the work is due at the end of the week it
-            // opened; with no opening date either, at the end of this week.
-            if deadlines[index].undated
-                && let Some(opened) = opened
-            {
-                deadlines[index].due_at = end_of_week(opened);
-            }
-            if deadlines[index].undated
-                && !dated
-                && !matches!(status, Submission::Submitted | Submission::NothingToSubmit)
-            {
-                keep_undated.insert(deadlines[index].id);
+        let mut memo = self.memo.lock().unwrap();
+        for (module, page) in read {
+            match page {
+                Ok(body) => {
+                    let fact = PageFacts {
+                        submission: submission_status(&body),
+                        dated: has_due_date(&body),
+                        opened: opened_at(&body),
+                    };
+                    memo.statuses.insert(module, (Instant::now(), fact));
+                    facts.insert(module, fact);
+                }
+                Err(error) if error == SESSION_EXPIRED => return Err(error),
+                Err(_) => {}
             }
         }
-        deadlines.retain(|item| !item.undated || keep_undated.contains(&item.id));
-
-        deadlines.sort_by_key(|item| (item.due_at, item.id));
-        Ok(ClassroomTimeline {
-            deadlines,
-            from,
-            through,
-            refreshed_at: timestamp()?,
-            complete,
-        })
+        Ok(facts)
     }
 
-    /// Assignment links on the student's course pages that the calendar
-    /// did not list: (module id, title, course name).
-    async fn undated_assignments(
+    /// Course pages as (course name, HTML), from memory when fresh.
+    async fn course_pages(
         &self,
-        known: &[Deadline],
+        courses: &[(u64, String)],
         context: &Context,
-    ) -> AuthResult<Vec<(u64, String, String)>> {
-        let known: HashSet<u64> = known
-            .iter()
-            .filter_map(|item| module_id(&item.url))
-            .collect();
-        let courses: Vec<(u64, String)> = self
-            .classroom_courses(context)
-            .await?
-            .into_iter()
-            .take(ANNOUNCEMENT_COURSES)
-            .collect();
-        let pages = stream::iter(courses)
+    ) -> AuthResult<Vec<(String, String)>> {
+        let results = stream::iter(courses.iter().cloned())
             .map(|(id, name)| async move {
                 let page = self
-                    .classroom_page(&format!("/course/view.php?id={id}"), context)
+                    .remembered_page(&format!("/course/view.php?id={id}"), context)
                     .await;
                 (name, page)
             })
             .buffer_unordered(PAGE_CONCURRENCY)
             .collect::<Vec<_>>()
             .await;
-        let mut seen = known;
-        let mut found = Vec::new();
-        for (course, page) in pages {
-            let body = match page {
-                Ok(body) => body,
+        let mut pages = Vec::new();
+        for (name, page) in results {
+            match page {
+                Ok(body) => pages.push((name, body)),
                 Err(error) if error == SESSION_EXPIRED => return Err(error),
-                Err(_) => continue,
-            };
-            for (module, title) in course_assignments(&body, &self.origin) {
-                if seen.insert(module) {
-                    found.push((module, title, course.clone()));
-                }
+                // One course failing should not hide the others.
+                Err(_) => {}
             }
         }
-        Ok(found)
+        Ok(pages)
     }
 
-    /// The student's in-progress courses: id and name.
+    /// A Classroom page kept in memory for a few minutes.
+    async fn remembered_page(&self, path: &str, context: &Context) -> AuthResult<String> {
+        if let Some((at, body)) = self.memo.lock().unwrap().pages.get(path)
+            && fresh(*at, Instant::now(), PAGE_TTL)
+        {
+            return Ok(body.clone());
+        }
+        let body = self.classroom_page(path, context).await?;
+        self.memo
+            .lock()
+            .unwrap()
+            .pages
+            .insert(path.to_owned(), (Instant::now(), body.clone()));
+        Ok(body)
+    }
+
+    /// Drop everything remembered about Classroom, for an explicit refresh.
+    fn forget_classroom(&self) {
+        let mut memo = self.memo.lock().unwrap();
+        memo.courses = None;
+        memo.pages.clear();
+        memo.statuses.clear();
+    }
+
+    /// The student's in-progress courses: id and name, kept for a few minutes.
     async fn classroom_courses(&self, context: &Context) -> AuthResult<Vec<(u64, String)>> {
+        if let Some((at, courses)) = &self.memo.lock().unwrap().courses
+            && fresh(*at, Instant::now(), PAGE_TTL)
+        {
+            return Ok(courses.clone());
+        }
         let key = self.classroom_key.as_deref().ok_or(SESSION_EXPIRED)?;
         let reply = self
             .classroom_ajax(
@@ -402,7 +564,7 @@ impl Connection {
             )
             .await?;
         let result = ajax_result(reply)?;
-        Ok(result
+        let courses: Vec<(u64, String)> = result
             .pointer("/courses")
             .and_then(Value::as_array)
             .into_iter()
@@ -412,13 +574,19 @@ impl Connection {
                 let name = plain_text(course.get("fullname")?.as_str()?);
                 Some((id, name))
             })
-            .collect())
+            .collect();
+        self.memo.lock().unwrap().courses = Some((Instant::now(), courses.clone()));
+        Ok(courses)
     }
 
     pub(in crate::auth) async fn classroom_announcements(
         &self,
+        force: bool,
         context: &Context,
     ) -> AuthResult<ClassroomAnnouncements> {
+        if force {
+            self.forget_classroom();
+        }
         let courses: Vec<(u64, String)> = self
             .classroom_courses(context)
             .await?
@@ -426,14 +594,15 @@ impl Connection {
             .take(ANNOUNCEMENT_COURSES)
             .collect();
         let checked = courses.len();
-        let results = stream::iter(courses)
-            .map(|(id, name)| async move {
-                let course = self
-                    .classroom_page(&format!("/course/view.php?id={id}"), context)
-                    .await?;
-                let Some(forum) = news_forum(&course, &self.origin) else {
-                    return Ok(Vec::new());
-                };
+        // Course pages come from memory when the submission check read them.
+        let forums: Vec<(String, String)> = self
+            .course_pages(&courses, context)
+            .await?
+            .into_iter()
+            .filter_map(|(name, body)| Some((name, news_forum(&body, &self.origin)?)))
+            .collect();
+        let results = stream::iter(forums)
+            .map(|(name, forum)| async move {
                 let page = self.classroom_page(&forum, context).await?;
                 Ok::<_, String>(forum_posts(&page, &self.origin, &name))
             })
@@ -455,6 +624,100 @@ impl Connection {
             courses_checked: checked,
         })
     }
+}
+
+/// What one assignment page says.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct PageFacts {
+    submission: Submission,
+    dated: bool,
+    opened: Option<u64>,
+}
+
+/// A submitted assignment stays submitted, so that answer is kept for the
+/// session; anything else is read again after a few minutes.
+fn status_fresh(fact: &PageFacts, at: Instant, now: Instant) -> bool {
+    matches!(fact.submission, Submission::Submitted) || fresh(at, now, STATUS_TTL)
+}
+
+/// One assignment as its course page lists it.
+#[derive(Debug, PartialEq)]
+struct CourseAssignment {
+    module: u64,
+    name: String,
+    opened: Option<u64>,
+    /// The course page shows a due date for it.
+    dated: bool,
+}
+
+/// Assignments on a course page with the dates Moodle prints under each
+/// one. Falls back to bare links when the page has no activity list.
+fn course_assignment_facts(body: &str, origin: &Url) -> Vec<CourseAssignment> {
+    let html = Html::parse_document(body);
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for activity in html.select(&selector("li.activity.modtype_assign")) {
+        let Some(link) = activity
+            .select(&selector("a[href*='/mod/assign/view.php']"))
+            .next()
+        else {
+            continue;
+        };
+        let links = course_assignments(&link.html(), origin);
+        let Some((module, name)) = links.into_iter().next() else {
+            continue;
+        };
+        if !seen.insert(module) {
+            continue;
+        }
+        let mut opened = None;
+        let mut dated = false;
+        for line in activity
+            .select(&selector(
+                "[data-region='activity-dates'] div, .activity-dates div",
+            ))
+            .map(visible_text)
+        {
+            let lower = line.to_lowercase();
+            if ["due:", "tenggat", "batas waktu", "jatuh tempo"]
+                .iter()
+                .any(|word| lower.contains(word))
+            {
+                dated = true;
+            }
+            if let Some(rest) = ["opened:", "opens:", "dibuka:", "buka:"]
+                .iter()
+                .find_map(|label| lower.strip_prefix(label))
+            {
+                opened = opened.or(parse_moodle_date(rest));
+            }
+        }
+        out.push(CourseAssignment {
+            module,
+            name,
+            opened,
+            dated,
+        });
+    }
+    if out.is_empty() {
+        out = course_assignments(body, origin)
+            .into_iter()
+            .map(|(module, name)| CourseAssignment {
+                module,
+                name,
+                opened: None,
+                dated: false,
+            })
+            .collect();
+    }
+    out
+}
+
+/// The deadline window: the past 14 days to the next 6 weeks, from midnight
+/// in Jakarta time.
+fn window(now: u64) -> (u64, u64) {
+    let midnight = ((now + WIB_OFFSET) / DAY * DAY).saturating_sub(WIB_OFFSET);
+    (midnight.saturating_sub(14 * DAY), midnight + 43 * DAY - 1)
 }
 
 fn timestamp() -> AuthResult<u64> {
@@ -1101,6 +1364,65 @@ mod tests {
             None
         );
         assert_eq!(parse_moodle_date("sometime soon"), None);
+    }
+
+    #[test]
+    fn submitted_statuses_are_kept_and_others_expire() {
+        let start = Instant::now();
+        let later = start + Duration::from_secs(6 * 60);
+        let fact = |submission| PageFacts {
+            submission,
+            dated: false,
+            opened: None,
+        };
+        assert!(status_fresh(&fact(Submission::Submitted), start, later));
+        assert!(!status_fresh(&fact(Submission::NotSubmitted), start, later));
+        assert!(status_fresh(
+            &fact(Submission::NotSubmitted),
+            start,
+            start + Duration::from_secs(60)
+        ));
+        assert!(super::fresh(
+            start,
+            start + Duration::from_secs(5),
+            PAGE_TTL
+        ));
+        assert!(!super::fresh(start, start + PAGE_TTL, PAGE_TTL));
+    }
+
+    #[test]
+    fn course_pages_give_assignment_dates() {
+        let body = r#"<ul>
+            <li class="activity assign modtype_assign hasinfo">
+              <a href="https://classroom.its.ac.id/mod/assign/view.php?id=51"><span class="accesshide">Assignment</span>Tugas 1</a>
+              <div class="activity-dates"><div><strong>Opened:</strong> Wednesday, 18 November 2026, 12:00 AM</div></div>
+            </li>
+            <li class="activity assign modtype_assign hasinfo">
+              <a href="/mod/assign/view.php?id=52">Tugas 2</a>
+              <div data-region="activity-dates"><div><strong>Opened:</strong> Monday</div><div><strong>Due:</strong> Friday, 20 November 2026</div></div>
+            </li>
+            <li class="activity forum modtype_forum"><a href="/mod/forum/view.php?id=9">Forum</a></li>
+        </ul>"#;
+        assert_eq!(
+            course_assignment_facts(body, &origin()),
+            vec![
+                CourseAssignment {
+                    module: 51,
+                    name: "Tugas 1".into(),
+                    opened: Some(1_794_934_800),
+                    dated: false
+                },
+                CourseAssignment {
+                    module: 52,
+                    name: "Tugas 2".into(),
+                    opened: None,
+                    dated: true
+                },
+            ]
+        );
+        // Without an activity list, links are still found.
+        let bare = r#"<a href="/mod/assign/view.php?id=60">Lone</a>"#;
+        assert_eq!(course_assignment_facts(bare, &origin())[0].module, 60);
     }
 
     #[test]

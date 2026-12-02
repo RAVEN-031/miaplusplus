@@ -87,6 +87,7 @@
   .sheet-body {
     flex: 1;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: var(--space-4) var(--space-5) var(--space-5);
   }
   .sheet-footer {

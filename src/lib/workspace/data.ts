@@ -31,21 +31,35 @@ export type AgendaEvent = {
   timestamp?: number;
 };
 
+export type ClassroomDeadline = {
+  id: number;
+  title: string;
+  course: string;
+  dueAt: number;
+  url: string;
+  kind: ActivityKind;
+  submission: Submission;
+  undated?: boolean;
+};
+
+/** Deadlines from Classroom's action timeline (fast). */
 export type ClassroomTimeline = {
-  deadlines: {
-    id: number;
-    title: string;
-    course: string;
-    dueAt: number;
-    url: string;
-    kind: ActivityKind;
-    submission: Submission;
-    undated?: boolean;
-  }[];
+  deadlines: ClassroomDeadline[];
   from: number;
   through: number;
   refreshedAt: number;
-  /** False when finished work could not be listed. */
+};
+
+/** Submission status for those deadlines, and undated assignments. */
+export type ClassroomSubmissions = {
+  statuses: { id: number; submission: Submission }[];
+  undated: ClassroomDeadline[];
+};
+
+/** Already-finished dated work from the month calendars (slowest). */
+export type ClassroomFinished = {
+  finished: ClassroomDeadline[];
+  /** False when the month calendars could not be read. */
   complete: boolean;
 };
 
@@ -225,8 +239,28 @@ export function layoutLanes(events: AgendaEvent[]): PlacedEvent[] {
   return placed;
 }
 
-export function assignmentEvents(timeline: ClassroomTimeline): AgendaEvent[] {
-  return timeline.deadlines.map(
+/**
+ * Classroom deadlines as agenda events: the timeline first, with statuses
+ * and undated assignments merged in once known, then finished work.
+ */
+export function assignmentEvents(
+  timeline: ClassroomTimeline,
+  submissions?: ClassroomSubmissions | null,
+  finished?: ClassroomFinished | null,
+): AgendaEvent[] {
+  const statuses = new Map(
+    (submissions?.statuses ?? []).map((item) => [item.id, item.submission]),
+  );
+  const seen = new Set<number>();
+  const all = [
+    ...timeline.deadlines.map((item) => ({
+      ...item,
+      submission: statuses.get(item.id) ?? item.submission,
+    })),
+    ...(submissions?.undated ?? []),
+    ...(finished?.finished ?? []),
+  ].filter((item) => !seen.has(item.id) && seen.add(item.id));
+  return all.map(
     ({ id, title, course, dueAt, url, kind, submission, undated }) => {
       const due = new Date(dueAt * 1000);
       return {

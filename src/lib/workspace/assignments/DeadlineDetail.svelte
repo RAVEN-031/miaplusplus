@@ -90,6 +90,8 @@
         <dt><Icon name="check-circle" size={16} />Your submission</dt>
         <dd>
           {#if badge}<Badge tone={badge.tone} dot>{badge.label}</Badge
+            >{:else if ws.checkingSubmissions}<span class="sub"
+              >Checking Classroom…</span
             >{:else}<span class="sub">Not reported by Classroom</span>{/if}
         </dd>
       </div>
