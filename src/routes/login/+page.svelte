@@ -4,49 +4,43 @@
   import { AuthSession } from "$lib/auth.svelte";
   import AppearanceMenu from "$lib/components/AppearanceMenu.svelte";
   import Brand from "$lib/components/Brand.svelte";
-  import { registerCourses } from "$lib/components/course/courses.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import Spinner from "$lib/components/ui/Spinner.svelte";
-  import {
-    createSampleEvents,
-    eventTimestamp,
-    formatDay,
-    jakartaToday,
-  } from "$lib/workspace/data";
-  import { courseOf, longDate } from "$lib/workspace/format";
-  import DayRibbon from "$lib/workspace/today/DayRibbon.svelte";
-  import Departures from "$lib/workspace/today/Departures.svelte";
 
   const auth = new AuthSession();
   let navigationError = $state("");
-  let now = $state(Date.now());
 
-  onMount(() => {
-    const stop = auth.mount();
-    const timer = setInterval(() => (now = Date.now()), 30_000);
-    return () => {
-      stop();
-      clearInterval(timer);
-    };
-  });
+  onMount(() => auth.mount());
 
-  const today = $derived(jakartaToday(new Date(now)));
-  const sample = $derived(createSampleEvents(today));
-  const sampleToday = $derived.by(() => {
-    const items = sample.filter((event) => event.date === today);
-    // Weekends have no sample classes; show the next weekday instead.
-    if (items.some((event) => event.kind === "class")) return items;
-    const next = sample.find(
-      (event) => event.kind === "class" && event.date > today,
-    );
-    return next ? sample.filter((event) => event.date === next.date) : items;
-  });
-  const previewDay = $derived(sampleToday[0]?.date ?? today);
-  const next = $derived(
-    sampleToday.find((event) => eventTimestamp(event) > now),
-  );
-  $effect.pre(() => registerCourses(sample.map(courseOf)));
+  /** Both CC BY-SA: each credit must name the work, author and licence. */
+  const photos = [
+    {
+      theme: "light",
+      src: "/images/campus-litbang.webp",
+      width: 1400,
+      height: 1754,
+      alt: "The ITS research tower in Sukolilo, Surabaya, against a pale sky",
+      title: "Gedung Litbang ITS",
+      source:
+        "https://commons.wikimedia.org/wiki/File:Gedung_Litbang_ITS_(34724191986).jpg",
+      author: "Ya, saya inBaliTimur",
+      license: "CC BY-SA 2.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/2.0/",
+    },
+    {
+      theme: "dark",
+      src: "/images/campus-library-night.webp",
+      width: 1800,
+      height: 1048,
+      alt: "The ITS library in Sukolilo, Surabaya, lit up at night",
+      title: "ITS Library",
+      source: "https://commons.wikimedia.org/wiki/File:ITS_Library.jpg",
+      author: "Institut Teknologi Sepuluh Nopember",
+      license: "CC BY-SA 4.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    },
+  ] as const;
 
   async function openDashboard() {
     navigationError = "";
@@ -72,6 +66,8 @@
           : ""),
   );
   const failed = $derived(auth.status.state === "error" || !!navigationError);
+  /** A spinner only while something is actually in progress. */
+  const working = $derived(!failed && auth.busy);
   const sources = [
     {
       icon: "calendar-dots",
@@ -167,7 +163,10 @@
               name="warning-circle"
               weight="fill"
               size={16}
-            />{:else}<Spinner size={14} />{/if}
+            />{:else if working}<Spinner size={14} />{:else}<Icon
+              name="info"
+              size={16}
+            />{/if}
           {status}
         </p>
       {/if}
@@ -195,40 +194,35 @@
     </footer>
   </main>
 
-  <aside class="preview" aria-labelledby="preview-title">
-    <div class="frame enter" style:--i={2}>
-      <header class="frame-head">
-        <div>
-          <h2 id="preview-title">
-            {previewDay === today
-              ? "Today"
-              : formatDay(previewDay, { weekday: "long" })}
-          </h2>
-          <p>{formatDay(previewDay, longDate)}</p>
-        </div>
-        <span class="sample">Sample data</span>
-      </header>
-      <div class="frame-body" inert>
-        <div class="frame-ribbon">
-          <DayRibbon
-            events={sampleToday}
-            {now}
-            isToday={previewDay === today}
-            onselect={() => {}}
-          />
-        </div>
-        <Departures
-          events={sampleToday}
-          now={previewDay === today
-            ? now
-            : Date.parse(`${previewDay}T06:00:00+07:00`)}
-          next={previewDay === today ? next : sampleToday[0]}
-          label="Sample schedule"
-          onselect={() => {}}
-        />
-      </div>
-    </div>
-  </aside>
+  <!-- The campus, set in the app's graphite: the research tower by day,
+       the library by night. Lazy, so only the visible theme's photo loads. -->
+  <figure class="campus">
+    {#each photos as photo (photo.theme)}
+      <img
+        class={photo.theme}
+        src={photo.src}
+        alt={photo.alt}
+        width={photo.width}
+        height={photo.height}
+        loading="lazy"
+        decoding="async"
+      />
+    {/each}
+    <figcaption>
+      <span class="place">ITS Sukolilo, Surabaya</span>
+      {#each photos as photo (photo.theme)}
+        <span class="credit {photo.theme}"
+          ><a href={photo.source} target="_blank" rel="noopener noreferrer"
+            >{photo.title}</a
+          >
+          by {photo.author},
+          <a href={photo.licenseUrl} target="_blank" rel="noopener noreferrer"
+            >{photo.license}</a
+          ></span
+        >
+      {/each}
+    </figcaption>
+  </figure>
 </div>
 
 <style>
@@ -328,50 +322,92 @@
     font-size: var(--text-xs);
     line-height: 1.6;
   }
-  .preview {
-    display: grid;
-    place-items: center;
-    padding: var(--space-10);
+  .campus {
+    position: relative;
+    margin: 0;
+    overflow: hidden;
     border-left: 1px solid var(--line);
     background: var(--bg-sidebar);
   }
-  .frame {
-    width: min(100%, 44rem);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    overflow: hidden;
+  .campus img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 35%;
+    /* Daylight, pulled toward the graphite palette. */
+    filter: saturate(0.55) contrast(1.02) brightness(1.02);
   }
-  .frame-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-4) var(--space-5) var(--space-3);
+  /* A wash in the page's own tones: graphite tint over the sky, and a
+     fade into the sign-in column so the photo meets it without a seam. */
+  .campus::before,
+  .campus::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
   }
-  .frame-head h2 {
-    margin: 0;
+  .campus::before {
+    background: oklch(0.55 0.04 265 / 0.12);
+    mix-blend-mode: multiply;
+  }
+  .campus::after {
+    background:
+      linear-gradient(
+        to right,
+        color-mix(in oklch, var(--bg) 55%, transparent),
+        transparent 28%
+      ),
+      linear-gradient(
+        to top,
+        color-mix(in oklch, var(--bg) 85%, transparent),
+        transparent 30%
+      );
+  }
+  .campus .dark {
+    display: none;
+  }
+  :global(:root[data-theme="dark"]) .campus .light {
+    display: none;
+  }
+  :global(:root[data-theme="dark"]) .campus .dark {
+    display: revert;
+  }
+  :global(:root[data-theme="dark"]) .campus img.dark {
+    display: block;
+    object-position: 50% 50%;
+    /* The library's amber floodlights, cooled into the graphite palette. */
+    filter: grayscale(0.85) brightness(0.85) contrast(1.08);
+  }
+  :global(:root[data-theme="dark"]) .campus::before {
+    background: oklch(0.45 0.08 265 / 0.35);
+    mix-blend-mode: color;
+  }
+  figcaption {
+    position: absolute;
+    z-index: 1;
+    inset: auto var(--space-6) var(--space-5);
+    display: grid;
+    gap: var(--space-0-5);
+    color: var(--fg);
+    font-size: var(--text-xs);
+  }
+  .place {
+    font-family: var(--font-display);
     font-size: var(--text-md);
   }
-  .frame-head p {
-    margin: var(--space-0-5) 0 0;
+  .credit {
     color: var(--fg-muted);
-    font-size: var(--text-sm);
   }
-  .sample {
-    padding: 0.1875rem 0.4375rem;
-    border-radius: var(--radius-xs);
-    background: var(--hover);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-weight: 500;
+  .credit a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong, var(--line));
+    text-underline-offset: 0.15em;
   }
-  .frame-ribbon {
-    padding: var(--space-1) var(--space-2) var(--space-5);
-    border-bottom: 1px solid var(--line);
-  }
-  .frame :global(.board) {
-    padding: var(--space-2) var(--space-2) var(--space-2);
+  .credit a:hover {
+    color: var(--fg);
   }
   @media (max-width: 63.99rem) {
     .login {
@@ -385,10 +421,19 @@
     .copy {
       max-width: 34rem;
     }
-    .preview {
-      padding: var(--space-5);
+    /* Stacked: a band of the campus under the sign-in column. */
+    .campus {
+      min-height: 18rem;
       border-left: 0;
       border-top: 1px solid var(--line);
+    }
+    figcaption {
+      inset-inline: var(--space-5);
+    }
+    /* The library is wide and its lit sign sits low: end the photo above
+       the caption so the two never overlap. */
+    :global(:root[data-theme="dark"]) .campus img.dark {
+      height: calc(100% - 4.5rem);
     }
   }
 </style>
