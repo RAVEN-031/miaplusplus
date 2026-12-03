@@ -30,6 +30,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: src-tauri -> target
+          shared-key: release
       - run: bun install --frozen-lockfile
       # The same gate as every push: nothing ships that fails the checks.
       - run: bun run check:all
@@ -53,5 +54,21 @@ jobs:
             2. The installer is not code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
             3. Sign in with your myITS account.
 
+            ### Portable (no install)
+            Download `MIA++_*_x64-portable.zip`, extract it anywhere and run `MIA++.exe`. It needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 normally include; if the window stays blank, install the runtime from Microsoft or use the installer above. Your session and settings are still kept in your Windows profile, not next to the exe.
+
             ### Your data
             MIA++ signs in through the official myITS SSO window and keeps only the session cookie, in the Windows credential store. Signing out removes it. MIA++ talks only to ITS services (myITS, MIA, Classroom, Kemahasiswaan) and the Microsoft sign-in page that myITS uses.
+      # Portable build: the same optimized exe the installer ships, zipped,
+      # attached to the draft release tauri-action just created.
+      - name: Attach portable zip
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $name = "MIA++_$($env:TAG.TrimStart('v'))_x64-portable"
+          New-Item -ItemType Directory $name | Out-Null
+          Copy-Item src-tauri/target/release/miaplusplus.exe "$name/MIA++.exe"
+          Compress-Archive -Path $name -DestinationPath "$name.zip"
+          gh release upload $env:TAG "$name.zip" --clobber
