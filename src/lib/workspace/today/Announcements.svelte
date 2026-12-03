@@ -133,7 +133,7 @@
     display: flex;
     align-items: flex-start;
     gap: var(--space-2);
-    padding: var(--space-2);
+    padding: var(--space-2) var(--row-inset);
     border-radius: var(--radius-sm);
     color: var(--fg);
     text-decoration: none;

@@ -89,6 +89,7 @@
   .quiet,
   .summary {
     margin: 0 0 var(--space-2);
+    padding-inline: var(--row-inset);
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
@@ -105,6 +106,7 @@
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
     gap: var(--space-2);
+    padding-inline: var(--row-inset);
     font-size: var(--text-sm);
   }
   li :global(.tag) {

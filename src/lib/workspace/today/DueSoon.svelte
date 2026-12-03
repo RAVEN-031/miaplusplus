@@ -72,7 +72,7 @@
     align-items: flex-start;
     gap: var(--space-2-5, 0.625rem);
     width: 100%;
-    padding: var(--space-2) var(--space-2);
+    padding: var(--space-2) var(--row-inset);
     border: 0;
     border-radius: var(--radius-sm);
     background: transparent;

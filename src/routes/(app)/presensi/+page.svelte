@@ -268,7 +268,7 @@
   }
   .content {
     display: grid;
-    gap: var(--space-6);
+    gap: var(--space-4);
     max-width: 128rem;
     padding: var(--space-4) var(--page-gutter) 0;
   }

@@ -117,7 +117,11 @@
 
 <style>
   .app {
+    /* Shared layout rhythm: the page's side margin, the inset of list rows
+       under a section heading, and the inner padding of a panel. */
     --page-gutter: var(--space-6);
+    --row-inset: var(--space-3);
+    --panel-pad: var(--space-5);
     display: flex;
     min-height: 100dvh;
   }
@@ -169,6 +173,7 @@
   @media (max-width: 47.99rem) {
     .app {
       --page-gutter: var(--space-4);
+      --panel-pad: var(--space-4);
     }
     .app > :global(.sidebar) {
       display: none;

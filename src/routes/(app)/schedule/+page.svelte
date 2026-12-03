@@ -336,7 +336,7 @@
   }
   .content {
     display: grid;
-    gap: var(--space-3);
+    gap: var(--space-4);
     padding: var(--space-4) var(--page-gutter) 0;
   }
   .loading,

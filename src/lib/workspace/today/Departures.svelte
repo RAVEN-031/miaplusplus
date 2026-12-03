@@ -144,7 +144,7 @@
     display: grid;
     grid-template-columns: var(--cols);
     gap: var(--space-3);
-    padding: 0 var(--space-3) var(--space-1-5);
+    padding: 0 var(--row-inset) var(--space-1-5);
     border-bottom: 1px solid var(--line);
     color: var(--fg-muted);
     font-size: var(--text-xs);
@@ -167,7 +167,7 @@
     gap: var(--space-3);
     width: 100%;
     min-height: 3.5rem;
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-2) var(--row-inset);
     border: 0;
     background: transparent;
     color: var(--fg);

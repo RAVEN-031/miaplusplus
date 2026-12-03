@@ -117,5 +117,9 @@
     .context :global(.sep) {
       display: none;
     }
+    /* Controls sit clear of the title block, not against it. */
+    .toolbar {
+      padding-top: var(--space-3);
+    }
   }
 </style>

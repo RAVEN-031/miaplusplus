@@ -432,7 +432,7 @@
     align-items: start;
     gap: var(--space-6) var(--space-8);
     max-width: 96rem;
-    padding: var(--space-5) var(--page-gutter) 0;
+    padding: var(--space-4) var(--page-gutter) 0;
   }
   .primary {
     grid-area: primary;
@@ -456,7 +456,8 @@
     align-items: center;
     justify-self: start;
     gap: var(--space-1);
-    padding: var(--space-1) var(--space-2);
+    min-height: 1.5rem;
+    padding: var(--space-1) var(--row-inset);
     border: 0;
     border-radius: var(--radius-xs);
     background: none;
@@ -490,7 +491,7 @@
   .day-panel {
     display: grid;
     gap: var(--space-4);
-    padding: var(--space-4) var(--space-4) var(--space-5);
+    padding: var(--panel-pad);
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     background: var(--surface);
@@ -657,34 +658,33 @@
   .past-link:hover {
     color: var(--fg);
   }
+  /* Links stay at least 24px tall to tap. */
+  .today :global(.more),
   .past-link {
-    padding: var(--space-1) var(--space-2);
+    min-height: 1.5rem;
+  }
+  .past-link {
+    padding: var(--space-1) var(--row-inset);
   }
   .quiet-line {
     display: flex;
     align-items: center;
     gap: var(--space-1-5);
     margin: 0;
-    padding: var(--space-2);
+    padding: var(--space-2) var(--row-inset);
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
   .skeleton-rows {
     display: grid;
     gap: var(--space-3);
-    padding: var(--space-3);
+    padding: var(--row-inset);
   }
   .skeleton-row {
     display: flex;
     gap: var(--space-4);
   }
   @media (max-width: 47.99rem) {
-    .today {
-      padding-top: var(--space-3);
-    }
-    .day-panel {
-      padding: var(--space-3);
-    }
     .lead {
       flex-direction: column;
       align-items: flex-start;

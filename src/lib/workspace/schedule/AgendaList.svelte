@@ -116,8 +116,9 @@
       grid-template-columns: minmax(0, 1fr);
       padding: var(--space-2);
     }
+    /* The day's name lines up with the times in its rows. */
     h2 {
-      padding: var(--space-1) var(--space-2) 0;
+      padding: var(--space-1) var(--row-inset) 0;
     }
   }
 </style>
