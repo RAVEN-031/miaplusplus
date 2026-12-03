@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DropdownMenu } from "bits-ui";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
@@ -33,13 +34,12 @@
   import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
   import { getWorkspace } from "$lib/workspace/workspace.svelte";
 
-  type Filter = "all" | "upcoming" | "today" | "past";
+  type Filter = "all" | "upcoming" | "past";
   const ws = getWorkspace();
   const initial = page.url.searchParams.get("filter");
+  // Open on what is still due; All and Passed are a tab away.
   let filter = $state<Filter>(
-    initial === "past" || initial === "today" || initial === "upcoming"
-      ? initial
-      : "all",
+    initial === "past" || initial === "all" ? initial : "upcoming",
   );
   let query = $state("");
   let search = $state<HTMLInputElement>();
@@ -77,22 +77,15 @@
   /** Open work Classroom gives no date for; listed apart, by course. */
   const dateless = $derived(ws.datelessDeadlines.filter(matchesQuery));
   const past = $derived(ws.pastDeadlines.filter(matchesQuery));
-  const dueToday = $derived(
-    ws.deadlines.filter(
-      (event) => event.date === ws.today && matchesQuery(event),
-    ),
-  );
   const counts = $derived({
     all: upcoming.length + dateless.length + past.length,
     upcoming: upcoming.length + dateless.length,
-    today: dueToday.length,
     past: past.length,
   });
   const filters = $derived([
-    { value: "all" as const, label: "All", count: counts.all },
     { value: "upcoming" as const, label: "Upcoming", count: counts.upcoming },
-    { value: "today" as const, label: "Today", count: counts.today },
     { value: "past" as const, label: "Passed", count: counts.past },
+    { value: "all" as const, label: "All", count: counts.all },
   ]);
 
   /** Upcoming deadlines bucketed by how soon they are due. */
@@ -113,12 +106,7 @@
       { id: "next", title: "Next week", items: [] },
       { id: "later", title: "Later", items: [] },
     ];
-    const source =
-      filter === "past"
-        ? []
-        : filter === "today"
-          ? dueToday.filter((e) => eventTimestamp(e) >= ws.now)
-          : upcoming;
+    const source = filter === "past" ? [] : upcoming;
     for (const event of source) {
       const bucket =
         event.date === ws.today
@@ -132,12 +120,7 @@
                 : 4;
       buckets[bucket].items.push(event);
     }
-    const passed =
-      filter === "upcoming"
-        ? []
-        : filter === "today"
-          ? dueToday.filter((e) => eventTimestamp(e) < ws.now).reverse()
-          : past;
+    const passed = filter === "upcoming" ? [] : past;
     return [
       ...buckets,
       {
@@ -148,7 +131,7 @@
       },
       {
         id: "past",
-        title: filter === "today" ? "Passed today" : "Passed",
+        title: "Passed",
         items: passed,
         past: true,
       },
@@ -237,7 +220,53 @@
       variant="tabs"
     />
     {#if kinds.length > 1}
-      <Segmented bind:value={kind} options={kindOptions} label="Type" />
+      <!-- Wide: every type at a glance. Narrow: one menu on the tabs row. -->
+      <div class="types">
+        <Segmented bind:value={kind} options={kindOptions} label="Type" />
+      </div>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger class="type-menu">
+          {kindOptions.find((option) => option.value === kind)?.label ??
+            "All types"}
+          <Icon name="caret-down" size={12} />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            class="ui-menu"
+            align="end"
+            sideOffset={6}
+            style="min-width: 11rem"
+          >
+            <DropdownMenu.RadioGroup
+              value={kind}
+              onValueChange={(value) => (kind = value as typeof kind)}
+            >
+              <DropdownMenu.GroupHeading class="ui-menu-label"
+                >Type</DropdownMenu.GroupHeading
+              >
+              {#each kindOptions as option (option.value)}
+                <DropdownMenu.RadioItem
+                  class="ui-menu-item"
+                  value={option.value}
+                >
+                  {#snippet children({ checked })}
+                    {option.label}
+                    {#if "count" in option}<span class="menu-count num"
+                        >{option.count}</span
+                      >{/if}
+                    {#if checked}<Icon
+                        name="check"
+                        size={14}
+                        weight="bold"
+                        class="trail"
+                      />{/if}
+                  {/snippet}
+                </DropdownMenu.RadioItem>
+              {/each}
+            </DropdownMenu.RadioGroup>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
     {/if}
     <div class="search">
       <SearchField
@@ -295,13 +324,8 @@
           Deadlines from this semester appear here.
         </EmptyState>
       {:else}
-        <EmptyState
-          icon="calendar-check"
-          title={filter === "today" ? "Nothing due today" : "Nothing due"}
-        >
-          {filter === "today"
-            ? "No Classroom deadlines fall on today."
-            : "No upcoming Classroom deadlines in the next six weeks."}
+        <EmptyState icon="calendar-check" title="Nothing due">
+          No upcoming Classroom deadlines in the next six weeks.
         </EmptyState>
       {/if}
     </div>
@@ -432,9 +456,36 @@
     width: min(18rem, 100%);
     margin-inline-start: auto;
   }
+  /* A hairline sets the type filter apart from the tabs, as in Schedule. */
+  .types {
+    padding-inline-start: var(--space-2);
+    border-inline-start: 1px solid var(--line);
+  }
+  :global(.type-menu) {
+    display: none;
+    align-items: center;
+    gap: var(--space-1);
+    height: 1.75rem;
+    margin-inline-start: auto;
+    padding-inline: var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--fg-muted);
+    font: 500 var(--text-sm) / 1 var(--font-sans);
+  }
+  :global(.type-menu:hover),
+  :global(.type-menu[data-state="open"]) {
+    background: var(--hover);
+    color: var(--fg);
+  }
+  .menu-count {
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
   .content {
     display: grid;
-    gap: var(--space-3);
+    gap: var(--space-4);
     max-width: 128rem;
     padding: var(--space-4) var(--page-gutter) 0;
   }
@@ -617,6 +668,17 @@
   @media (max-width: 47.99rem) {
     .search {
       width: 100%;
+    }
+    .types {
+      display: none;
+    }
+    :global(.type-menu) {
+      display: inline-flex;
+    }
+    /* Course, type note and status wrap instead of running off the row. */
+    .course {
+      flex-wrap: wrap;
+      row-gap: var(--space-0-5);
     }
     .row {
       grid-template-columns: minmax(0, 1fr);
