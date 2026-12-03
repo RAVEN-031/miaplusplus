@@ -1003,10 +1003,8 @@ fn logout_status(
     clear: impl FnOnce() -> AuthResult<()>,
 ) -> Status {
     match revoked.and_then(|()| clear()) {
-        Ok(()) => Status {
-            message: Some("Signed out of ITS.".into()),
-            ..Status::new(Phase::SignedOut)
-        },
+        // The sign-in page says it already; a lingering note only adds noise.
+        Ok(()) => Status::new(Phase::SignedOut),
         Err(message) => Status {
             message: Some(message),
             ..previous
@@ -1209,6 +1207,7 @@ mod tests {
         let done = logout_status(previous, Ok(()), || Ok(()));
         assert_eq!(done.state, Phase::SignedOut);
         assert!(done.username.is_none());
+        assert!(done.message.is_none());
     }
     #[test]
     fn sign_out_blocks_new_login_and_stale_success() {
