@@ -108,11 +108,23 @@ impl Connection {
             url
         });
         progress.application_url = application.as_ref().map(ToString::to_string);
-        let (statistic, application, plan_page) = tokio::try_join!(
+        let (statistic, application, plan_page) = tokio::join!(
             self.skem_optional_page(statistic, context),
             self.skem_optional_page(application, context),
             self.skem_optional_page(plan.clone(), context),
-        )?;
+        );
+        context.check()?;
+        // Kemahasiswaan also redirects pages a student may not use, such as
+        // the SKEM plan for a new master's student. Only when the home page
+        // redirects too has the session expired.
+        if [&statistic, &application, &plan_page]
+            .iter()
+            .any(|page| matches!(page, Optional::Redirected))
+        {
+            self.skem_page(self.url("/beranda"), context).await?;
+        }
+        let [statistic, application, plan_page] =
+            [statistic, application, plan_page].map(Optional::page);
         if let (Some(body), Some(url)) = (plan_page, plan) {
             progress.plan = parse_plan(&body, &url);
         }
@@ -141,18 +153,14 @@ impl Connection {
         Ok(progress)
     }
 
-    async fn skem_optional_page(
-        &self,
-        url: Option<Url>,
-        context: &Context,
-    ) -> AuthResult<Option<String>> {
+    async fn skem_optional_page(&self, url: Option<Url>, context: &Context) -> Optional {
         let Some(url) = url else {
-            return Ok(None);
+            return Optional::Missing;
         };
         match self.skem_page(url, context).await {
-            Ok(body) => Ok(Some(body)),
-            Err(error) if error == SESSION_EXPIRED => Err(error),
-            Err(_) => Ok(None),
+            Ok(body) => Optional::Page(body),
+            Err(error) if error == SESSION_EXPIRED => Optional::Redirected,
+            Err(_) => Optional::Missing,
         }
     }
 
@@ -165,6 +173,23 @@ impl Connection {
             return Err("Kemahasiswaan could not load SKEM. Please try again.".into());
         }
         read_body_with_limit(response, context, 1024 * 1024).await
+    }
+}
+
+/// A page the SKEM figures can do without.
+enum Optional {
+    Page(String),
+    /// Sent elsewhere: not available to this student, or the session expired.
+    Redirected,
+    Missing,
+}
+
+impl Optional {
+    fn page(self) -> Option<String> {
+        match self {
+            Self::Page(body) => Some(body),
+            Self::Redirected | Self::Missing => None,
+        }
     }
 }
 

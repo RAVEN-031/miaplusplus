@@ -173,6 +173,19 @@ pub struct Transcript {
     transkrip: Vec<TranscriptCourse>,
 }
 
+impl Transcript {
+    /// MIA lists no graded course and no passed SKS.
+    fn has_no_grades(&self) -> bool {
+        self.sks_lulus.is_none_or(|sks| sks <= 0.0)
+            && !self.transkrip.iter().any(|course| {
+                course
+                    .nilai_huruf
+                    .as_deref()
+                    .is_some_and(|grade| !grade.trim().is_empty())
+            })
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 struct Stage {
     #[serde(deserialize_with = "optional_number", default)]
@@ -593,11 +606,15 @@ impl Connection {
             Err(error) if error == SESSION_EXPIRED => return Err(error),
             Err(error) => (Err(error), Vec::new()),
         };
-        let history = if terms.is_empty() {
+        let history = if !terms.is_empty() {
+            Ok(terms)
+        } else if transcript.as_ref().is_ok_and(Transcript::has_no_grades) {
+            // Nothing graded yet, e.g. a first semester. The study plan would
+            // report this term's IPS as 0 before any grade exists.
+            Ok(Vec::new())
+        } else {
             context.check()?;
             self.mia_plan_history(context).await
-        } else {
-            Ok(terms)
         };
         if history
             .as_ref()
@@ -801,6 +818,31 @@ mod tests {
             .collect();
         // 20231: 20/6 = 3.33; 20232: 23.5/7 = 3.36; 20241: 9/3 = 3.0
         assert_eq!(out, vec![(1.0, 3.33), (2.0, 3.36), (3.0, 3.0)]);
+    }
+
+    #[test]
+    fn a_first_semester_transcript_has_no_grades() {
+        let transcript = |value: Value| serde_json::from_value::<Transcript>(value).unwrap();
+        assert!(
+            transcript(serde_json::json!({
+                "ipk": 0, "sks_lulus": 0, "sks_tempuh": 0, "transkrip": [], "tahap_kuliah": []
+            }))
+            .has_no_grades()
+        );
+        assert!(
+            transcript(serde_json::json!({
+                "sks_lulus": 0,
+                "transkrip": [{"sks": 3, "nilai_huruf": null}, {"sks": 2, "nilai_huruf": " "}]
+            }))
+            .has_no_grades()
+        );
+        assert!(
+            !transcript(serde_json::json!({
+                "sks_lulus": 0, "transkrip": [{"sks": 3, "nilai_huruf": "AB"}]
+            }))
+            .has_no_grades()
+        );
+        assert!(!transcript(serde_json::json!({"sks_lulus": 18, "transkrip": []})).has_no_grades());
     }
 
     #[test]
