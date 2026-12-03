@@ -21,6 +21,8 @@ type AuthStatus = {
   revision: number;
   name?: string | null;
   username?: string | null;
+  /** Degree level from MIA ("S1", "S2", "S3", "D3", "D4"), when it says. */
+  degree?: string | null;
   message?: string | null;
   apps: {
     app: keyof typeof appNames;

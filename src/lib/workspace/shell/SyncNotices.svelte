@@ -128,7 +128,7 @@
           );
       }
     }
-    if (services.includes("skem")) {
+    if (services.includes("skem") && ws.skemRequired !== false) {
       if (ws.skemState === "failed")
         list.push({
           id: "skem",

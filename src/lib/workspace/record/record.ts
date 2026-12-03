@@ -6,8 +6,28 @@ import {
 } from "../data";
 
 export const ipkMaximum = 4;
-/** The common ITS bachelor's credit load, used as the SKS reference. */
-export const creditTarget = 144;
+
+/** The least SKS a curriculum carries at each degree level (Peraturan Rektor
+ *  ITS 33/2025, Pasal 25). D3 is not set there, so it has no target. */
+const minimumCredits: Record<string, number> = {
+  S1: 144,
+  D4: 144,
+  S2: 36,
+  S3: 42,
+};
+
+/** The SKS reference for a degree level, or null when it is unknown. */
+export function creditTarget(degree: string | null): number | null {
+  return (degree && minimumCredits[degree]) || null;
+}
+
+/** Whether SKEM counts toward graduation: Sarjana and Sarjana Terapan
+ *  only (Pasal 1 and 71). Null when the level is unknown. */
+export function skemRequiredFor(degree: string | null): boolean | null {
+  if (degree === "S1" || degree === "D4") return true;
+  if (degree === "S2" || degree === "S3") return false;
+  return null;
+}
 
 export type IpsPoint = { term: number; ips: number };
 
@@ -17,12 +37,17 @@ export function academicRecord(
   progress: MiaProgress | null,
   history: StudyTerm[] | undefined,
 ) {
-  const rawIpk = demo ? academicSample.ipk : progress?.ipk;
-  const ipk =
-    rawIpk != null && rawIpk >= 0 && rawIpk <= ipkMaximum ? rawIpk : null;
   const rawSks = demo ? academicSample.earnedSks : progress?.sks_lulus;
   const earned =
     rawSks != null && Number.isFinite(rawSks) && rawSks >= 0 ? rawSks : null;
+  const rawIpk = demo ? academicSample.ipk : progress?.ipk;
+  // Before any course is graded, e.g. in a first semester, MIA reports an
+  // IPK of 0 with no SKS passed: there is no IPK yet.
+  const ungraded = rawIpk === 0 && earned === 0;
+  const ipk =
+    rawIpk != null && rawIpk >= 0 && rawIpk <= ipkMaximum && !ungraded
+      ? rawIpk
+      : null;
   const taken = demo ? 114 : (progress?.sks_tempuh ?? null);
   const grades = new Map<number, number>();
   if (demo) ipsSample.forEach((ips, index) => grades.set(index + 1, ips));

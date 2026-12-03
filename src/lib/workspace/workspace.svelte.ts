@@ -7,6 +7,7 @@ import { toast } from "svelte-sonner";
 import { AuthSession } from "$lib/auth.svelte";
 import { registerCourses } from "$lib/components/course/courses.svelte";
 import { semesterClasses } from "./schedule/semester";
+import { skemRequiredFor } from "./record/record";
 import { DashboardSource } from "./source.svelte";
 import { courseOf, endTimestamp } from "./format";
 import { notifications } from "./notify/notifications.svelte";
@@ -238,6 +239,11 @@ export class Workspace {
   classroomState = $derived(this.#appState("classroom"));
   miaState = $derived(this.#appState("mia"));
   skemState = $derived(this.#appState("kemahasiswaan"));
+  /** "S1", "S2", "S3", "D3" or "D4" from MIA; null when MIA did not say. */
+  degree = $derived(this.demo ? "S1" : (this.auth.status.degree ?? null));
+  /** SKEM is a graduation requirement for Sarjana and Sarjana Terapan only
+   *  (Peraturan Rektor ITS 33/2025, Pasal 1 and 71). Null when unknown. */
+  skemRequired = $derived(skemRequiredFor(this.degree));
   connecting = $derived(
     this.auth.status.apps.some((app) => app.state === "checking"),
   );
@@ -674,7 +680,11 @@ export class Workspace {
 
   /** Load SKEM the first time the Record page asks for it. */
   ensureSkem() {
-    if (this.signedIn && this.skemState === "connected")
+    if (
+      this.signedIn &&
+      this.skemState === "connected" &&
+      this.skemRequired !== false
+    )
       untrack(() => void this.skem.ensure());
   }
 
@@ -946,7 +956,8 @@ export class Workspace {
         this.loadAttendance(),
       );
     }
-    if (this.skemState === "connected") loads.push(this.skem.load());
+    if (this.skemState === "connected" && this.skemRequired !== false)
+      loads.push(this.skem.load());
     await Promise.all(loads);
   }
 

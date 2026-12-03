@@ -256,6 +256,8 @@ pub struct Connection {
     jar: Arc<ScopedJar>,
     origin: Url,
     classroom_key: Option<String>,
+    /// The student's degree level, read from MIA's account record.
+    pub(super) degree: Option<String>,
     /// MIA's active semester, shared by the timetable and attendance.
     semester: tokio::sync::OnceCell<String>,
     /// What this connection has already read, kept in memory only.
@@ -298,6 +300,7 @@ impl Connection {
             jar,
             origin: origin.parse().unwrap(),
             classroom_key: None,
+            degree: None,
             semester: tokio::sync::OnceCell::new(),
             memo: Default::default(),
         })
@@ -528,6 +531,7 @@ impl Connection {
             {
                 return Err("MIA did not confirm the signed-in ITS account.".into());
             }
+            connection.degree = student_degree(&body);
         } else if app == App::Classroom {
             connection.classroom_key = Some(connection.classroom_session(context).await?);
         } else {
@@ -608,6 +612,23 @@ fn trusted_redirect(url: &Url, origin: &Url) -> bool {
         && url.username().is_empty()
         && url.password().is_none()
         && (url.origin() == origin.origin() || url.origin() == Url::parse(SSO).unwrap().origin())
+}
+/// The degree level that prefixes the study programme of MIA's student role,
+/// as ITS names its units: "S1 Teknik Informatika", "S2 Teknik Informatika".
+fn student_degree(body: &serde_json::Value) -> Option<String> {
+    let roles = body.get("data")?.get("roles")?.as_array()?;
+    let mut levels = roles
+        .iter()
+        .filter(|role| role.get("id").and_then(|id| id.as_str()) == Some("mhs"))
+        .filter_map(|role| role.get("unit_organizations")?.as_array())
+        .flatten()
+        .filter_map(|unit| {
+            let level = unit.get("name")?.as_str()?.split_whitespace().next()?;
+            matches!(level, "D3" | "D4" | "S1" | "S2" | "S3").then(|| level.to_owned())
+        });
+    let level = levels.next()?;
+    // Two programmes at different levels are a conflict, never a guess.
+    levels.all(|other| other == level).then_some(level)
 }
 fn authenticated_probe(status: u16, redirected: bool) -> bool {
     status == 200 && !redirected
@@ -757,6 +778,44 @@ fn oidc_form(body: &str, source: &Url, origin: &Url) -> AuthResult<(Url, Vec<(St
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_degree_comes_from_the_student_role_programme() {
+        let user = |roles: serde_json::Value| serde_json::json!({"data": {"roles": roles}});
+        let unit = |name: &str| serde_json::json!({"id": "x", "name": name});
+        let role = |id: &str, units: Vec<serde_json::Value>| serde_json::json!({"id": id, "unit_organizations": units});
+        assert_eq!(
+            student_degree(&user(serde_json::json!([role(
+                "mhs",
+                vec![unit("S2 Teknik Informatika")]
+            )])))
+            .as_deref(),
+            Some("S2")
+        );
+        assert_eq!(
+            student_degree(&user(serde_json::json!([
+                role("dosen", vec![unit("S3 Fisika")]),
+                role("mhs", vec![unit("S1 Sistem Informasi")])
+            ])))
+            .as_deref(),
+            Some("S1")
+        );
+        // Unnamed levels and conflicting programmes give no answer.
+        assert_eq!(
+            student_degree(&user(serde_json::json!([role(
+                "mhs",
+                vec![unit("Teknik Informatika")]
+            )]))),
+            None
+        );
+        assert_eq!(
+            student_degree(&user(serde_json::json!([role(
+                "mhs",
+                vec![unit("S1 Fisika"), unit("S2 Fisika")]
+            )]))),
+            None
+        );
+        assert_eq!(student_degree(&serde_json::json!({"data": {}})), None);
+    }
     fn response_fixture(size: usize, delay: Duration) -> (Url, std::thread::JoinHandle<()>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

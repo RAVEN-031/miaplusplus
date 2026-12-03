@@ -26,6 +26,10 @@
   import { getWorkspace } from "$lib/workspace/workspace.svelte";
 
   const ws = getWorkspace();
+  /** SKS reference for the student's degree level; null when unknown. */
+  const target = $derived(creditTarget(ws.degree));
+  /** S2 and S3 students have no SKEM requirement, so it is not shown. */
+  const showSkem = $derived(ws.skemRequired !== false);
   $effect(() => ws.ensureAcademicRecord());
   $effect(() => ws.ensureSkem());
 
@@ -89,7 +93,10 @@
 </script>
 
 <PageHeader title="Record">
-  {#snippet context()}<span>Academic progress from MIA and Kemahasiswaan</span
+  {#snippet context()}<span
+      >{showSkem
+        ? "Academic progress from MIA and Kemahasiswaan"
+        : "Academic progress from MIA"}</span
     >{/snippet}
   {#snippet actions()}
     {#if ws.demo}<Badge icon="info">Sample data</Badge>{/if}
@@ -101,7 +108,7 @@
 
   <!-- The four standing figures in one band; the detail behind each follows. -->
   <section aria-label="Progress at a glance">
-    <dl class="summary">
+    <dl class="summary" class:graduate={!showSkem}>
       <div class="stat ipk">
         <dt>IPK</dt>
         <dd class="num">
@@ -134,23 +141,23 @@
             {#if thisSemester}<span class="of"
                 >+ {thisSemester} this semester</span
               >{/if}
-            <span class="of">of {creditTarget}</span>
-            {#if record.earned != null}
+            {#if target}<span class="of">of {target}</span>{/if}
+            {#if record.earned != null && target}
               {@const after = record.earned + thisSemester}
-              {@const left = Math.max(0, creditTarget - after)}
+              {@const left = Math.max(0, target - after)}
               <span class="bar">
                 <Meter
                   value={record.earned}
                   pending={thisSemester}
-                  max={creditTarget}
+                  max={target}
                   label="SKS toward graduation"
-                  valueText={`${record.earned} SKS earned and ${thisSemester} this semester, of ${creditTarget}`}
+                  valueText={`${record.earned} SKS earned and ${thisSemester} this semester, of ${target}`}
                 />
               </span>
               <span class="note-line">
                 <span
-                  >{Math.min(100, Math.round((after / creditTarget) * 100))}%
-                  after this semester</span
+                  >{Math.min(100, Math.round((after / target) * 100))}% after
+                  this semester</span
                 >
                 <span
                   >{left === 0
@@ -165,59 +172,61 @@
           {/if}
         </dd>
       </div>
-      <div class="stat skem-credits">
-        <dt>SKEM credits</dt>
-        <dd class="num">
-          {#if skemLoading}<span
-              class="skeleton"
-              style="width: 8rem; height: 1.75rem"
-            ></span>{:else}
-            <strong
-              >{#if skem?.credits != null}<CountUp
-                  value={skem.credits}
-                  decimals={Number.isInteger(skem.credits) ? 0 : 1}
-                />{:else}—{/if}</strong
-            >
-            {#if skem?.target != null}<span class="of">of {skem.target}</span
-              >{/if}
-            {#if skem?.credits != null && skem.target}
-              {@const credits = progress(skem.credits, skem.target)}
-              <span class="bar">
-                <Meter
-                  value={skem.credits}
-                  max={skem.target}
-                  label="SKEM credits"
-                  valueText={`${skem.credits} of ${skem.target} credits`}
-                />
-              </span>
-              <span class="note-line">
-                <span>{credits.percent}% earned</span>
-                <span
-                  >{credits.left === "0"
-                    ? "Target reached"
-                    : `${credits.left} credits to go`}</span
-                >
-              </span>
+      {#if showSkem}
+        <div class="stat skem-credits">
+          <dt>SKEM credits</dt>
+          <dd class="num">
+            {#if skemLoading}<span
+                class="skeleton"
+                style="width: 8rem; height: 1.75rem"
+              ></span>{:else}
+              <strong
+                >{#if skem?.credits != null}<CountUp
+                    value={skem.credits}
+                    decimals={Number.isInteger(skem.credits) ? 0 : 1}
+                  />{:else}—{/if}</strong
+              >
+              {#if skem?.target != null}<span class="of">of {skem.target}</span
+                >{/if}
+              {#if skem?.credits != null && skem.target}
+                {@const credits = progress(skem.credits, skem.target)}
+                <span class="bar">
+                  <Meter
+                    value={skem.credits}
+                    max={skem.target}
+                    label="SKEM credits"
+                    valueText={`${skem.credits} of ${skem.target} credits`}
+                  />
+                </span>
+                <span class="note-line">
+                  <span>{credits.percent}% earned</span>
+                  <span
+                    >{credits.left === "0"
+                      ? "Target reached"
+                      : `${credits.left} credits to go`}</span
+                  >
+                </span>
+              {/if}
             {/if}
-          {/if}
-        </dd>
-      </div>
-      <div class="stat skem-ipk">
-        <dt>IPK SKEM</dt>
-        <dd class="num">
-          {#if skemLoading}<span
-              class="skeleton"
-              style="width: 4rem; height: 1.75rem"
-            ></span>{:else}
-            <strong
-              >{#if skem?.ipk != null}<CountUp
-                  value={skem.ipk}
-                  decimals={2}
-                />{:else}—{/if}</strong
-            >
-          {/if}
-        </dd>
-      </div>
+          </dd>
+        </div>
+        <div class="stat skem-ipk">
+          <dt>IPK SKEM</dt>
+          <dd class="num">
+            {#if skemLoading}<span
+                class="skeleton"
+                style="width: 4rem; height: 1.75rem"
+              ></span>{:else}
+              <strong
+                >{#if skem?.ipk != null}<CountUp
+                    value={skem.ipk}
+                    decimals={2}
+                  />{:else}—{/if}</strong
+              >
+            {/if}
+          </dd>
+        </div>
+      {/if}
     </dl>
   </section>
 
@@ -278,107 +287,111 @@
     </section>
   </div>
 
-  <section class="panel" aria-labelledby="skem-title">
-    <header class="panel-head">
-      <h2 id="skem-title">SKEM</h2>
-      <span class="source">Kemahasiswaan</span>
-      {#if skem && skem.complete != null}
-        {#if skem.complete}<Badge tone="success" icon="seal-check"
-            >Requirement complete</Badge
-          >{:else}<Badge tone="neutral" dot>Requirement in progress</Badge>{/if}
-      {/if}
-      {#if !ws.demo}
-        <a
-          class="ext"
-          href={skemUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          onclick={(event) => ws.openExternal(event, skemUrl)}
-          >StudentConnect <Icon name="arrow-square-out" size={14} /></a
-        >
-      {/if}
-    </header>
-    {#if skemLoading}
-      <div class="skeletons" role="status" aria-label="Loading SKEM">
-        {#each [1, 2, 3] as row (row)}<span
-            class="skeleton"
-            style="height: 1.25rem"
-          ></span>{/each}
-      </div>
-    {:else if !skem}
-      <EmptyState icon="graduation-cap" title="SKEM is unavailable" compact>
-        {ws.skemState === "failed"
-          ? "Reconnect Kemahasiswaan to load your SKEM credits."
-          : "Kemahasiswaan did not return SKEM progress. Try again from the notice above."}
-      </EmptyState>
-    {:else}
-      <div class="skem">
-        {#if skem.requirements?.length}
-          <SkemRequirements requirements={skem.requirements} />
+  {#if showSkem}
+    <section class="panel" aria-labelledby="skem-title">
+      <header class="panel-head">
+        <h2 id="skem-title">SKEM</h2>
+        <span class="source">Kemahasiswaan</span>
+        {#if skem && skem.complete != null}
+          {#if skem.complete}<Badge tone="success" icon="seal-check"
+              >Requirement complete</Badge
+            >{:else}<Badge tone="neutral" dot>Requirement in progress</Badge
+            >{/if}
         {/if}
-
-        <div class="applications">
-          <h3>
-            Semester applications
-            {#if pending}<span class="pending">{pending} to submit</span>{/if}
-          </h3>
-          {#if semesters.length}
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Semester</th>
-                  <th scope="col" class="r">Credits</th>
-                  <th scope="col" class="r">IP</th>
-                  <th scope="col">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {#each semesters as item, index (item.semester)}
-                  <tr
-                    class="enter"
-                    style:--i={index + 3}
-                    class:current={item.semester === skem.currentSemester}
-                  >
-                    <th scope="row" class="num">
-                      {item.semester}
-                      {#if item.semester === skem.currentSemester}<span
-                          class="now">Current</span
-                        >{/if}
-                    </th>
-                    <td class="r num">{item.credits ?? "—"}</td>
-                    <td class="r num">{item.ip?.toFixed(2) ?? "—"}</td>
-                    <td>
-                      <Badge tone={tone(item)} dot
-                        >{upcoming(item)
-                          ? "Upcoming"
-                          : skemStatuses[item.status]}</Badge
-                      >
-                    </td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          {:else}
-            <p class="note">
-              Semester statuses are unavailable. View your applications in
-              StudentConnect.
-            </p>
+        {#if !ws.demo}
+          <a
+            class="ext"
+            href={skemUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onclick={(event) => ws.openExternal(event, skemUrl)}
+            >StudentConnect <Icon name="arrow-square-out" size={14} /></a
+          >
+        {/if}
+      </header>
+      {#if skemLoading}
+        <div class="skeletons" role="status" aria-label="Loading SKEM">
+          {#each [1, 2, 3] as row (row)}<span
+              class="skeleton"
+              style="height: 1.25rem"
+            ></span>{/each}
+        </div>
+      {:else if !skem}
+        <EmptyState icon="graduation-cap" title="SKEM is unavailable" compact>
+          {ws.skemState === "failed"
+            ? "Reconnect Kemahasiswaan to load your SKEM credits."
+            : "Kemahasiswaan did not return SKEM progress. Try again from the notice above."}
+        </EmptyState>
+      {:else}
+        <div class="skem">
+          {#if skem.requirements?.length}
+            <SkemRequirements requirements={skem.requirements} />
           {/if}
-          {#if skem.plan}
-            <!-- A separate step from the application: Kemahasiswaan's
+
+          <div class="applications">
+            <h3>
+              Semester applications
+              {#if pending}<span class="pending">{pending} to submit</span>{/if}
+            </h3>
+            {#if semesters.length}
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Semester</th>
+                    <th scope="col" class="r">Credits</th>
+                    <th scope="col" class="r">IP</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each semesters as item, index (item.semester)}
+                    <tr
+                      class="enter"
+                      style:--i={index + 3}
+                      class:current={item.semester === skem.currentSemester}
+                    >
+                      <th scope="row" class="num">
+                        {item.semester}
+                        {#if item.semester === skem.currentSemester}<span
+                            class="now">Current</span
+                          >{/if}
+                      </th>
+                      <td class="r num">{item.credits ?? "—"}</td>
+                      <td class="r num">{item.ip?.toFixed(2) ?? "—"}</td>
+                      <td>
+                        <Badge tone={tone(item)} dot
+                          >{upcoming(item)
+                            ? "Upcoming"
+                            : skemStatuses[item.status]}</Badge
+                        >
+                      </td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            {:else}
+              <p class="note">
+                Semester statuses are unavailable. View your applications in
+                StudentConnect.
+              </p>
+            {/if}
+            {#if skem.plan}
+              <!-- A separate step from the application: Kemahasiswaan's
                  plan page may name another semester, so it is not tied
                  to a row. -->
-            <p class="plan num">
-              Rencana SKEM / Konversi: {skemPlanStatuses[skem.plan.status]}{skem
-                .plan.activities
-                ? ` · ${skem.plan.activities} ${skem.plan.activities === 1 ? "activity" : "activities"}`
-                : ""}
-            </p>
-          {/if}
+              <p class="plan num">
+                Rencana SKEM / Konversi: {skemPlanStatuses[
+                  skem.plan.status
+                ]}{skem.plan.activities
+                  ? ` · ${skem.plan.activities} ${skem.plan.activities === 1 ? "activity" : "activities"}`
+                  : ""}
+              </p>
+            {/if}
+          </div>
         </div>
-      </div>
-    {/if}
-  </section>
+      {/if}
+    </section>
+  {/if}
 </div>
 
 <style>
@@ -386,7 +399,7 @@
     display: grid;
     gap: var(--space-4);
     max-width: 128rem;
-    padding: var(--space-4) var(--page-gutter) var(--space-6);
+    padding: var(--space-4) var(--page-gutter) 0;
   }
 
   /* Figures band: cells split by hairlines that follow the wrap. */
@@ -413,11 +426,21 @@
       grid-template-areas: "ipk sks skem skem-ipk";
     }
   }
+  /* Without SKEM, the two MIA figures. */
+  .summary.graduate {
+    grid-template-areas: "ipk ipk" "sks sks";
+  }
+  @media (min-width: 30rem) {
+    .summary.graduate {
+      grid-template-columns: 1fr 2fr;
+      grid-template-areas: "ipk sks";
+    }
+  }
   .stat {
     display: grid;
     align-content: start;
     gap: var(--space-1-5);
-    padding: var(--space-3) var(--space-5) var(--space-4);
+    padding: var(--space-3) var(--panel-pad) var(--space-4);
     background: var(--surface);
     animation: rise-in 320ms var(--ease-out) both;
   }
@@ -495,7 +518,7 @@
     align-content: start;
     gap: var(--space-4);
     min-width: 0;
-    padding: var(--space-4) var(--space-5) var(--space-5);
+    padding: var(--panel-pad);
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     background: var(--surface);
@@ -638,13 +661,5 @@
     color: var(--accent-ink);
     font-size: var(--text-2xs);
     font-weight: 500;
-  }
-  @media (max-width: 30rem) {
-    .panel {
-      padding: var(--space-4);
-    }
-    .stat {
-      padding-inline: var(--space-4);
-    }
   }
 </style>

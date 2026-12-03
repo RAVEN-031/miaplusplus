@@ -42,6 +42,8 @@ pub struct Status {
     pub revision: u64,
     pub name: Option<String>,
     pub username: Option<String>,
+    /// "S1", "S2", "S3", "D3" or "D4", from MIA; absent when MIA did not say.
+    pub degree: Option<String>,
     pub message: Option<String>,
     pub apps: Vec<AppStatus>,
 }
@@ -542,14 +544,17 @@ fn launch_apps(app: tauri::AppHandle, id: u64) {
             if !inner.connecting(id) {
                 return;
             }
+            let mut status = inner.status.clone().unwrap();
             let (phase, message) = match result {
                 Ok(connection) => {
+                    if target == App::Mia {
+                        status.degree = connection.degree.clone();
+                    }
                     inner.clients.insert(target, Arc::new(connection));
                     (ConnectionState::Connected, None)
                 }
                 Err(message) => (ConnectionState::Failed, Some(message)),
             };
-            let mut status = inner.status.clone().unwrap();
             if let Some(item) = status.apps.iter_mut().find(|item| item.app == target) {
                 item.state = phase;
                 item.message = message;
