@@ -75,6 +75,22 @@ jobs:
 
             ### Your data
             MIA++ signs in through the official myITS SSO window and keeps only the session cookie in the Windows credential store. Signing out removes it. The installed app also contacts GitHub to download updates.
+      # A draft release gives tauri-action only API asset links, which the
+      # app rejects. Point the updater at the release's public download URL,
+      # which works once the draft is published.
+      - name: Fix updater download link
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release download $env:TAG -p latest.json -D updater --clobber
+          $manifest = Get-Content updater/latest.json -Raw | ConvertFrom-Json
+          $name = "MIA++_$($env:TAG.TrimStart('v'))_x64-setup.exe"
+          $url = "https://github.com/${{ github.repository }}/releases/download/$env:TAG/$([uri]::EscapeDataString($name))"
+          foreach ($platform in $manifest.platforms.PSObject.Properties) { $platform.Value.url = $url }
+          $manifest | ConvertTo-Json -Depth 10 | Set-Content updater/latest.json -Encoding utf8NoBOM
+          gh release upload $env:TAG updater/latest.json --clobber
       # Portable build: the same optimized exe the installer ships, zipped,
       # attached to the draft release tauri-action just created.
       - name: Attach portable zip
