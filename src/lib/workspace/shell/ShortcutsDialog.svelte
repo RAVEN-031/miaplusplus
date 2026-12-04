@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import Dialog from "$lib/components/ui/Dialog.svelte";
   import Kbd from "$lib/components/ui/Kbd.svelte";
   import { modKey } from "../keys";
@@ -7,40 +8,40 @@
   const ws = getWorkspace();
   const groups = $derived([
     {
-      title: "Anywhere",
+      title: t("Anywhere"),
       rows: [
-        { label: "Open the command menu", keys: [modKey(), "K"] },
-        { label: "Collapse or expand the sidebar", keys: ["["] },
-        { label: "Show these shortcuts", keys: ["?"] },
+        { label: t("Open the command menu"), keys: [modKey(), "K"] },
+        { label: t("Collapse or expand the sidebar"), keys: ["["] },
+        { label: t("Show these shortcuts"), keys: ["?"] },
         ...sections.map((section) => ({
-          label: `Go to ${section.label}`,
+          label: t("Go to {value1}", { value1: t(section.label) }),
           keys: ["G", section.key],
         })),
       ],
     },
     {
-      title: "Schedule",
+      title: t("Schedule"),
       rows: [
-        { label: "Jump to today", keys: ["T"] },
-        { label: "Previous or next period", keys: ["J", "K"] },
-        { label: "Timeline view", keys: ["L"] },
-        { label: "Week view", keys: ["W"] },
-        { label: "Day view", keys: ["D"] },
-        { label: "Month view", keys: ["M"] },
-        { label: "Agenda view", keys: ["A"] },
+        { label: t("Jump to today"), keys: ["T"] },
+        { label: t("Previous or next period"), keys: ["J", "K"] },
+        { label: t("Timeline view"), keys: ["L"] },
+        { label: t("Week view"), keys: ["W"] },
+        { label: t("Day view"), keys: ["D"] },
+        { label: t("Month view"), keys: ["M"] },
+        { label: t("Agenda view"), keys: ["A"] },
       ],
     },
     {
-      title: "Assignments",
-      rows: [{ label: "Filter assignments", keys: ["/"] }],
+      title: t("Assignments"),
+      rows: [{ label: t("Filter assignments"), keys: ["/"] }],
     },
   ]);
 </script>
 
 <Dialog
   bind:open={ws.shortcutsOpen}
-  title="Keyboard shortcuts"
-  description="Shortcuts work when you are not typing in a field."
+  title={t("Keyboard shortcuts")}
+  description={t("Shortcuts work when you are not typing in a field.")}
   width="32rem"
 >
   <div class="groups">

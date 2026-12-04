@@ -1,13 +1,11 @@
 <script lang="ts">
+  import { isFinished } from "../assignments/status";
+  import { t } from "$lib/i18n/locale.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { courseLine, lineStyle } from "$lib/components/course/courses.svelte";
-  import {
-    formatDay,
-    formatJakartaTime,
-    minutesOf,
-    type AgendaEvent,
-  } from "../data";
-  import { courseOf, timeRange } from "../format";
+  import { formatJakartaTime, minutesOf, type AgendaEvent } from "../data";
+  import { formatDay } from "$lib/workspace/display-format.svelte";
+  import { courseOf, timeRange } from "$lib/workspace/display-format.svelte";
   import { byTime, hourRange, lanes } from "./schedule";
 
   /**
@@ -70,7 +68,7 @@
 <div
   class="scroller"
   role="region"
-  aria-label="Week timeline. Scroll sideways to see every hour."
+  aria-label={t("Week timeline. Scroll sideways to see every hour.")}
   tabindex="0"
 >
   <div class="gantt" class:compact style:--hours={hours.length}>
@@ -102,7 +100,13 @@
           type="button"
           class="day"
           aria-current={isToday ? "date" : undefined}
-          aria-label={`${formatDay(row.day, { weekday: "long", day: "numeric", month: "long" })}, open in day view`}
+          aria-label={t("{value1}, open in day view", {
+            value1: formatDay(row.day, {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+            }),
+          })}
           onclick={() => onday(row.day)}
         >
           <span class="weekday">{formatDay(row.day, { weekday: "short" })}</span
@@ -128,15 +132,28 @@
               class="milestone course-tone drop-in"
               style:--i={rowIndex + index}
               class:flip={at > 72}
+              class:finished={group.events.every(isFinished)}
               style={lineStyle(courseOf(event))}
               style:left={x(minutesOf(group.time))}
               aria-label={many > 1
-                ? `${many} deadlines due ${group.time} WIB, open in day view`
-                : `${event.title}, due ${event.time} WIB`}
+                ? t("{many} deadlines due {value2} WIB, open in day view", {
+                    many,
+                    value2: group.time,
+                  })
+                : t("{value1}, due {value2} WIB", {
+                    value1: event.title,
+                    value2: event.time,
+                  })}
               title={compact
                 ? many > 1
-                  ? `${many} deadlines, due ${group.time}`
-                  : `${event.title}, due ${event.time}`
+                  ? t("{many} deadlines, due {value2}", {
+                      many,
+                      value2: group.time,
+                    })
+                  : t("{value1}, due {value2}", {
+                      value1: event.title,
+                      value2: event.time,
+                    })
                 : undefined}
               onclick={() => (many > 1 ? onday(row.day) : onselect(event))}
             >
@@ -149,7 +166,7 @@
               >
               <span class="ms-label"
                 ><span class="num">{group.time}</span>
-                {many > 1 ? `${many} deadlines` : event.title}</span
+                {many > 1 ? t("{many} deadlines", { many }) : event.title}</span
               >
             </button>
           {/each}
@@ -163,12 +180,13 @@
               style:left={x(item.start)}
               style:width={w(item.start, item.end)}
               style:--lane={item.lane}
-              aria-label={`${event.title}, ${timeRange(event)} WIB${event.location ? `, room ${event.location}` : ""}`}
+              aria-label={`${event.title}, ${timeRange(event)} WIB${event.location ? t(", room {value1}", { value1: event.location }) : ""}`}
               onclick={() => onselect(event)}
             >
               <span class="bar-title">{event.title}</span>
               <span class="bar-meta num"
-                ><span class="code">{courseLine(courseOf(event)).code}</span
+                ><span class="code"
+                  >{event.courseCode ?? courseLine(courseOf(event)).code}</span
                 >{event.location ?? event.time}</span
               >
             </button>
@@ -465,5 +483,10 @@
     .bar {
       border-color: CanvasText;
     }
+  }
+  /* Handed in: struck through, like a ticked-off list. */
+  .finished .ms-label {
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in oklch, currentColor 60%, transparent);
   }
 </style>

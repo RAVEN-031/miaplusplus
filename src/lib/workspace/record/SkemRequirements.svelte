@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import type { SkemRequirement } from "../data";
 
@@ -22,8 +23,10 @@
 
 <section class="status" aria-labelledby="skem-status-title">
   <h3 id="skem-status-title">
-    Graduation requirements
-    <span class="count num">{met} of {requirements.length} met</span>
+    {t("Graduation requirements")}
+    <span class="count num"
+      >{t("{met} of {total} met", { met, total: requirements.length })}</span
+    >
   </h3>
   <ul>
     {#each shown as item (item.label)}
@@ -37,21 +40,26 @@
           <span class="label">{item.label}</span>
           {#if item.hint}<span class="hint">{item.hint}</span>{/if}
         </span>
-        <span class="state">{item.met ? "Done" : "Not yet"}</span>
+        <span class="state">{item.met ? t("Done") : t("Not yet")}</span>
       </li>
     {/each}
     {#if folded}
       <li class="met">
         <Icon name="check-circle" weight="fill" size={16} />
         <button type="button" class="more" onclick={() => (showMet = true)}
-          >Show {met} met {met === 1 ? "requirement" : "requirements"}</button
+          >{t(
+            met === 1
+              ? "Show {count} met requirement"
+              : "Show {count} met requirements",
+            { count: met },
+          )}</button
         >
-        <span class="state">Done</span>
+        <span class="state">{t("Done")}</span>
       </li>
     {/if}
   </ul>
   <p class="note">
-    Kemahasiswaan only counts portfolios already submitted as SKEM.
+    {t("Kemahasiswaan only counts portfolios already submitted as SKEM.")}
   </p>
 </section>
 

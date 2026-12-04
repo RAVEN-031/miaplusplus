@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import { Command, Dialog } from "bits-ui";
   import { goto } from "$app/navigation";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
@@ -7,7 +8,7 @@
   import Kbd from "$lib/components/ui/Kbd.svelte";
   import { theme } from "$lib/styles/theme.svelte";
   import { eventTimestamp, type AgendaEvent } from "../data";
-  import { courseOf, dayLabel } from "../format";
+  import { courseOf, dayLabel } from "$lib/workspace/display-format.svelte";
   import { getWorkspace, sections } from "../workspace.svelte";
 
   /** Go anywhere, run any action, or find a class or deadline. */
@@ -34,49 +35,49 @@
   const actions = $derived<Action[]>([
     {
       id: "refresh",
-      label: "Refresh data",
+      label: t("Refresh data"),
       icon: "arrows-clockwise",
       hidden: !ws.canRefresh,
       run: () => ws.refresh(),
     },
     {
       id: "reconnect",
-      label: "Reconnect services",
+      label: t("Reconnect services"),
       icon: "plugs-connected",
       hidden: !ws.failedApps.length,
       run: () => ws.reconnect(),
     },
     {
       id: "sidebar",
-      label: ws.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar",
+      label: ws.sidebarCollapsed ? t("Expand sidebar") : t("Collapse sidebar"),
       icon: "sidebar-simple",
       keys: ["["],
       run: () => ws.toggleSidebar(),
     },
     {
       id: "theme-light",
-      label: "Use light appearance",
+      label: t("Use light appearance"),
       icon: "sun",
       hidden: theme.preference === "light",
       run: () => theme.set("light"),
     },
     {
       id: "theme-dark",
-      label: "Use dark appearance",
+      label: t("Use dark appearance"),
       icon: "moon",
       hidden: theme.preference === "dark",
       run: () => theme.set("dark"),
     },
     {
       id: "theme-system",
-      label: "Match system appearance",
+      label: t("Match system appearance"),
       icon: "desktop",
       hidden: theme.preference === "system",
       run: () => theme.set("system"),
     },
     {
       id: "shortcuts",
-      label: "Show keyboard shortcuts",
+      label: t("Show keyboard shortcuts"),
       icon: "keyboard",
       keys: ["?"],
       run: () => (ws.shortcutsOpen = true),
@@ -84,13 +85,13 @@
     ws.demo
       ? {
           id: "leave",
-          label: "Leave sample workspace",
+          label: t("Leave sample workspace"),
           icon: "door-open",
           run: () => void goto("/login"),
         }
       : {
           id: "logout",
-          label: "Log out",
+          label: t("Log out"),
           icon: "sign-out",
           run: () => (ws.logoutOpen = true),
         },
@@ -98,7 +99,7 @@
 
   const visiblePages = $derived(
     sections.filter((section) =>
-      matches(`${section.label} ${section.description}`),
+      matches(`${t(section.label)} ${t(section.description)} ${section.label}`),
     ),
   );
   const visibleActions = $derived(
@@ -153,16 +154,18 @@
   <Dialog.Portal>
     <Dialog.Overlay class="ui-scrim" />
     <Dialog.Content class="ui-dialog top command" style="--dialog-width: 38rem">
-      <Dialog.Title class="sr-only">Command menu</Dialog.Title>
+      <Dialog.Title class="sr-only">{t("Command menu")}</Dialog.Title>
       <Dialog.Description class="sr-only"
-        >Go to a page, run an action, or find a class or deadline.</Dialog.Description
+        >{t(
+          "Go to a page, run an action, or find a class or deadline.",
+        )}</Dialog.Description
       >
-      <Command.Root shouldFilter={false} loop label="Command menu">
+      <Command.Root shouldFilter={false} loop label={t("Command menu")}>
         <div class="input">
           <Icon name="magnifying-glass" size={18} />
           <Command.Input
             bind:value={query}
-            placeholder="Search classes, deadlines, pages and actions…"
+            placeholder={t("Search classes, deadlines, pages and actions…")}
           />
           <Kbd keys={["Esc"]} />
         </div>
@@ -172,8 +175,8 @@
               <Command.Group value="schedule">
                 <Command.GroupHeading class="group-heading"
                   >{words.length
-                    ? "Schedule"
-                    : "Coming up"}</Command.GroupHeading
+                    ? t("Schedule")
+                    : t("Coming up")}</Command.GroupHeading
                 >
                 <Command.GroupItems>
                   {#each items as event (event.id)}
@@ -186,7 +189,7 @@
                       <span class="main">
                         <span class="title">{event.title}</span>
                         <span class="meta num"
-                          >{event.kind === "class" ? "" : "Due "}{dayLabel(
+                          >{event.kind === "class" ? "" : t("Due ")}{dayLabel(
                             event.date,
                             ws.today,
                           )}, {event.time}{event.location
@@ -209,7 +212,7 @@
             {#if visiblePages.length}
               <Command.Group value="pages">
                 <Command.GroupHeading class="group-heading"
-                  >Go to</Command.GroupHeading
+                  >{t("Go to")}</Command.GroupHeading
                 >
                 <Command.GroupItems>
                   {#each visiblePages as section (section.id)}
@@ -220,8 +223,8 @@
                     >
                       <Icon name={section.icon} size={16} />
                       <span class="main"
-                        ><span class="title">{section.label}</span><span
-                          class="meta">{section.description}</span
+                        ><span class="title">{t(section.label)}</span><span
+                          class="meta">{t(section.description)}</span
                         ></span
                       >
                       <Kbd keys={["G", section.key]} />
@@ -233,7 +236,7 @@
             {#if visibleActions.length}
               <Command.Group value="actions">
                 <Command.GroupHeading class="group-heading"
-                  >Actions</Command.GroupHeading
+                  >{t("Actions")}</Command.GroupHeading
                 >
                 <Command.GroupItems>
                   {#each visibleActions as action (action.id)}
@@ -255,16 +258,18 @@
             <Command.Empty class="empty">
               <Icon name="magnifying-glass" weight="duotone" size={28} />
               <span
-                >No classes, deadlines or actions match “{query.trim()}”.</span
+                >{t("No classes, deadlines or actions match “{query}”.", {
+                  query: query.trim(),
+                })}</span
               >
             </Command.Empty>
           </Command.Viewport>
         </Command.List>
       </Command.Root>
       <footer class="foot">
-        <span><Kbd keys={["↑", "↓"]} /> Move</span>
-        <span><Kbd keys={["Enter"]} /> Open</span>
-        {#if ws.demo}<span class="sample">Sample data</span>{/if}
+        <span><Kbd keys={["↑", "↓"]} /> {t("Move")}</span>
+        <span><Kbd keys={["Enter"]} /> {t("Open")}</span>
+        {#if ws.demo}<span class="sample">{t("Sample data")}</span>{/if}
       </footer>
     </Dialog.Content>
   </Dialog.Portal>

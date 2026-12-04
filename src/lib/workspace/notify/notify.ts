@@ -2,6 +2,7 @@ import { activityLabels, stillOpen } from "../assignments/status";
 import { eventTimestamp, formatJakartaTime, type AgendaEvent } from "../data";
 import { relativeTime } from "../format";
 import { liveTitle, openForCheckIn, type LiveClass } from "../presensi/checkin";
+import { translate, type Language } from "../../i18n/messages";
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -36,6 +37,7 @@ export function dueNotices(
   now: number,
   sent: ReadonlySet<string>,
   prefs: NotifyPrefs,
+  language: Language = "en",
 ): Notice[] {
   const notices: Notice[] = [];
   for (const event of events) {
@@ -49,9 +51,15 @@ export function dueNotices(
       notices.push({
         key,
         at,
-        title: `${event.title} starts at ${event.time}`,
+        title: translate(language, "{title} starts at {time}", {
+          title: event.title,
+          time: event.time,
+        }),
         body: event.location
-          ? `Room ${event.location}, ${event.course}.`
+          ? translate(language, "Room {room}, {course}.", {
+              room: event.location,
+              course: event.course,
+            })
           : `${event.course}.`,
       });
       continue;
@@ -62,12 +70,22 @@ export function dueNotices(
     if (lead === undefined) continue;
     const key = noticeKey(event, lead);
     if (sent.has(key)) continue;
-    const label = activityLabels[event.activity ?? "other"];
+    const activity = translate(
+      language,
+      activityLabels[event.activity ?? "other"],
+    );
     notices.push({
       key,
       at,
-      title: `${label} due ${relativeTime(at, now)}`,
-      body: `${event.title}, ${event.course}. Due at ${event.time} WIB.`,
+      title: translate(language, "{activity} due {when}", {
+        activity,
+        when: relativeTime(at, now, language),
+      }),
+      body: translate(language, "{title}, {course}. Due at {time} WIB.", {
+        title: event.title,
+        course: event.course,
+        time: event.time,
+      }),
     });
   }
   return notices;
@@ -87,9 +105,10 @@ export function checkInNotices(
   now: number,
   sent: ReadonlySet<string>,
   prefs: NotifyPrefs,
+  language?: Language,
 ): Notice[] {
   if (!prefs.classes || !live || !openForCheckIn(live)) return [];
-  const course = liveTitle(live);
+  const course = liveTitle(live, language, language !== undefined);
   const known = endsAt !== undefined && Number.isFinite(endsAt);
   if (known && now >= endsAt) return [];
   if (known && now >= endsAt - checkInLastCall) {
@@ -99,8 +118,14 @@ export function checkInNotices(
       {
         key,
         at: endsAt,
-        title: `Presensi still waiting: ${course}`,
-        body: `You haven't checked in. Class ends at ${formatJakartaTime(new Date(endsAt))}.`,
+        title: translate(language ?? "en", "Presensi still waiting: {course}", {
+          course,
+        }),
+        body: translate(
+          language ?? "en",
+          "You haven't checked in. Class ends at {time}.",
+          { time: formatJakartaTime(new Date(endsAt)) },
+        ),
       },
     ];
   }
@@ -111,8 +136,11 @@ export function checkInNotices(
       key,
       // Kept for a few hours, then pruned like any other reminder.
       at: known ? endsAt : now + 4 * hour,
-      title: `Check in to ${course}`,
-      body: "Presensi is open. Enter the code from your lecturer in MIA++.",
+      title: translate(language ?? "en", "Check in to {course}", { course }),
+      body: translate(
+        language ?? "en",
+        "Presensi is open. Enter the code from your lecturer in MIA++.",
+      ),
     },
   ];
 }

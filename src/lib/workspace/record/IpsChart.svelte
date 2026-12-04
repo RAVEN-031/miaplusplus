@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import type { Snippet } from "svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { gradeChange, signedGrade, type IpsPoint } from "./record";
@@ -109,18 +110,29 @@
   function describe(index: number) {
     const point = points[index];
     const delta = change(index);
-    const text = `Semester ${point.term}, IPS ${point.ips.toFixed(2)}`;
+    const text = t("Semester {value1}, IPS {value2}", {
+      value1: point.term,
+      value2: point.ips.toFixed(2),
+    });
     if (delta == null) return text;
     const before = points[index - 1].term;
     return delta === 0
-      ? `${text}, the same as semester ${before}`
-      : `${text}, ${delta > 0 ? "up" : "down"} ${Math.abs(delta).toFixed(2)} from semester ${before}`;
+      ? t("{text}, the same as semester {before}", { text, before })
+      : t(
+          delta > 0
+            ? "{text}, up {change} from semester {before}"
+            : "{text}, down {change} from semester {before}",
+          { text, change: Math.abs(delta).toFixed(2), before },
+        );
   }
   function versusIpk(ips: number) {
     if (reference == null) return "";
     const difference = gradeChange(reference, ips);
-    if (difference === 0) return "The same as your IPK";
-    return `${Math.abs(difference).toFixed(2)} ${difference > 0 ? "above" : "below"} your IPK`;
+    if (difference === 0) return t("The same as your IPK");
+    return t("{value1} {value2} your IPK", {
+      value1: Math.abs(difference).toFixed(2),
+      value2: difference > 0 ? "above" : "below",
+    });
   }
   /** Each semester owns the full-height column around it, so the pointer
    *  only has to be nearest, not on the point. */
@@ -135,13 +147,13 @@
         <span class="key"
           ><svg width="16" height="8" aria-hidden="true"
             ><line class="key-line" x1="1" x2="15" y1="4" y2="4" /></svg
-          >IPS</span
+          >{t("IPS")}</span
         >
         {#if reference != null}
           <span class="key"
             ><svg width="16" height="8" aria-hidden="true"
               ><line class="key-reference" x1="1" x2="15" y1="4" y2="4" /></svg
-            >IPK</span
+            >{t("IPK")}</span
           >
         {/if}
       </span>
@@ -260,7 +272,7 @@
         style:top={`${y(point.ips)}px`}
         aria-hidden="true"
       >
-        <span class="tip-meta">Semester {point.term}</span>
+        <span class="tip-meta">{t("Semester")} {point.term}</span>
         <span class="tip-value">
           <strong class="num">{point.ips.toFixed(2)}</strong>
           {#if delta != null}
@@ -285,14 +297,14 @@
   {@render footer?.()}
   <table class="sr-only">
     <caption
-      >IPS by semester{reference != null
-        ? `, with an IPK of ${reference.toFixed(2)}`
+      >{t("IPS by semester")}{reference != null
+        ? t(", with an IPK of {value1}", { value1: reference.toFixed(2) })
         : ""}</caption
     >
     <thead
       ><tr
-        ><th scope="col">Semester</th><th scope="col">IPS</th><th scope="col"
-          >Change</th
+        ><th scope="col">{t("Semester")}</th><th scope="col">{t("IPS")}</th><th
+          scope="col">{t("Change")}</th
         ></tr
       ></thead
     >

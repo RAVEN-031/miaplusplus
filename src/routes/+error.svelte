@@ -1,4 +1,5 @@
 ﻿<script lang="ts">
+  import { serviceMessage, t } from "$lib/i18n/locale.svelte";
   import { page } from "$app/state";
   import AppearanceMenu from "$lib/components/AppearanceMenu.svelte";
   import Brand from "$lib/components/Brand.svelte";
@@ -9,12 +10,14 @@
 </script>
 
 <svelte:head>
-  <title>{missing ? "Page not found" : "Something went wrong"} · MIA++</title>
+  <title
+    >{missing ? t("Page not found") : t("Something went wrong")} · MIA++</title
+  >
 </svelte:head>
 
 <div class="error-page">
   <header>
-    <a href="/dashboard" aria-label="MIA++, go to Today"><Brand /></a>
+    <a href="/dashboard" aria-label={t("MIA++, go to Today")}><Brand /></a>
     <AppearanceMenu />
   </header>
   <main>
@@ -26,18 +29,22 @@
       /></span
     >
     <p class="code num">{page.status}</p>
-    <h1>{missing ? "This page does not exist" : "This page could not load"}</h1>
+    <h1>
+      {missing ? t("This page does not exist") : t("This page could not load")}
+    </h1>
     <p class="text">
       {missing
-        ? "The address may be mistyped or from an older version of MIA++."
-        : page.error?.message ||
-          "Something went wrong while opening this page. Go back and try again."}
+        ? t("The address may be mistyped or from an older version of MIA++.")
+        : serviceMessage(page.error?.message ?? "") ||
+          t(
+            "Something went wrong while opening this page. Go back and try again.",
+          )}
     </p>
     <div class="actions">
       <Button variant="primary" href="/dashboard" icon="sun-horizon"
-        >Go to Today</Button
+        >{t("Go to Today")}</Button
       >
-      <Button variant="ghost" href="/login">Sign-in screen</Button>
+      <Button variant="ghost" href="/login">{t("Sign-in screen")}</Button>
     </div>
   </main>
 </div>

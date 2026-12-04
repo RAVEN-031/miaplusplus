@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { prefersReducedMotion } from "svelte/motion";
@@ -79,7 +80,7 @@
 
 <svelte:window {onkeydown} />
 
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main">{t("Skip to content")}</a>
 
 <div class="app">
   <Sidebar />
@@ -100,8 +101,8 @@
           <Spinner size={20} />
           <p>
             {ws.auth.status.state === "signing_in"
-              ? "Finishing sign-in…"
-              : "Opening your workspace…"}
+              ? t("Finishing sign-in…")
+              : t("Opening your workspace…")}
           </p>
         </div>
       {/if}

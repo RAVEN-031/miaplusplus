@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import { toast } from "svelte-sonner";
   import registry from "virtual:phosphor-icons";
   import AppearanceMenu from "$lib/components/AppearanceMenu.svelte";
@@ -23,37 +24,37 @@
   import Spinner from "$lib/components/ui/Spinner.svelte";
   import ToggleChip from "$lib/components/ui/ToggleChip.svelte";
 
-  const surfaces = [
-    ["--bg", "Window"],
-    ["--bg-sidebar", "Sidebar"],
-    ["--surface", "Raised"],
-    ["--surface-2", "Sunken"],
-    ["--hover", "Hover"],
-    ["--active", "Selected"],
-    ["--line", "Hairline"],
-    ["--line-strong", "Divider"],
-    ["--control-edge", "Control edge"],
-  ];
-  const inks = [
-    ["--fg", "Text"],
-    ["--fg-muted", "Secondary text"],
-    ["--primary", "Primary action"],
-    ["--accent", "Accent"],
-    ["--accent-soft", "Accent tint"],
-    ["--danger", "Danger"],
-    ["--warning", "Warning"],
-    ["--success", "Success"],
-  ];
-  const type = [
-    ["--text-2xl", "32 / Sign-in headline"],
-    ["--text-xl", "24 / Figures"],
-    ["--text-lg", "20 / Lead, sheet title"],
-    ["--text-md", "16 / Page and panel titles"],
-    ["--text-base", "14 / Body, list titles"],
-    ["--text-sm", "13 / Controls, secondary"],
-    ["--text-xs", "12 / Meta"],
-    ["--text-2xs", "11 / Axis labels"],
-  ];
+  const surfaces = $derived([
+    ["--bg", t("Window")],
+    ["--bg-sidebar", t("Sidebar")],
+    ["--surface", t("Raised")],
+    ["--surface-2", t("Sunken")],
+    ["--hover", t("Hover")],
+    ["--active", t("Selected")],
+    ["--line", t("Hairline")],
+    ["--line-strong", t("Divider")],
+    ["--control-edge", t("Control edge")],
+  ]);
+  const inks = $derived([
+    ["--fg", t("Text")],
+    ["--fg-muted", t("Secondary text")],
+    ["--primary", t("Primary action")],
+    ["--accent", t("Accent")],
+    ["--accent-soft", t("Accent tint")],
+    ["--danger", t("Danger")],
+    ["--warning", t("Warning")],
+    ["--success", t("Success")],
+  ]);
+  const type = $derived([
+    ["--text-2xl", t("32 / Sign-in headline")],
+    ["--text-xl", t("24 / Figures")],
+    ["--text-lg", t("20 / Lead, sheet title")],
+    ["--text-md", t("16 / Page and panel titles")],
+    ["--text-base", t("14 / Body, list titles")],
+    ["--text-sm", t("13 / Controls, secondary")],
+    ["--text-xs", t("12 / Meta")],
+    ["--text-2xs", t("11 / Axis labels")],
+  ]);
   const courses = [
     "Rekayasa Perangkat Lunak",
     "Probabilitas dan Statistika",
@@ -76,22 +77,22 @@
   let sheet = $state(false);
 </script>
 
-<svelte:head><title>Design system · MIA++</title></svelte:head>
+<svelte:head><title>{t("Design system · MIA++")}</title></svelte:head>
 
 <div class="page">
   <header class="top">
     <Brand />
-    <span class="title">Design system</span>
+    <span class="title">{t("Design system")}</span>
     <AppearanceMenu />
   </header>
 
   <main>
     <section>
-      <h2>Surfaces and ink</h2>
+      <h2>{t("Surfaces and ink")}</h2>
       <p class="lead">
-        Graphite neutrals separate the window, sidebar and raised surfaces by
-        tone. One signal colour marks now, next and focus. Primary actions are
-        set in ink.
+        {t(
+          "Graphite neutrals separate the window, sidebar and raised surfaces by tone. One signal colour marks now, next and focus. Primary actions are set in ink.",
+        )}
       </p>
       <div class="swatches">
         {#each [...surfaces, ...inks] as [token, label] (token)}
@@ -105,11 +106,11 @@
     </section>
 
     <section>
-      <h2>Course lines</h2>
+      <h2>{t("Course lines")}</h2>
       <p class="lead">
-        Each course keeps one hue and one code on every surface: bars, blocks,
-        deadlines and attendance. Hues are assigned in name order, so up to
-        twelve courses never share a colour.
+        {t(
+          "Each course keeps one hue and one code on every surface: bars, blocks, deadlines and attendance. Hues are assigned in name order, so up to twelve courses never share a colour.",
+        )}
       </p>
       <div class="lines">
         {#each courses as course (course)}
@@ -124,10 +125,11 @@
     </section>
 
     <section>
-      <h2>Type</h2>
+      <h2>{t("Type")}</h2>
       <p class="lead">
-        Geist for everything, Geist Mono for room codes and keys, tabular
-        figures for times.
+        {t(
+          "Geist for everything, Geist Mono for room codes and keys, tabular figures for times.",
+        )}
       </p>
       <div class="type">
         {#each type as [token, label] (token)}
@@ -142,11 +144,11 @@
     </section>
 
     <section>
-      <h2>Icons</h2>
+      <h2>{t("Icons")}</h2>
       <p class="lead">
-        Phosphor only. Regular for controls, fill for the current place and live
-        status, duotone for empty states, bold for the check mark. 16 compact,
-        20 navigation, 24 prominent.
+        {t(
+          "Phosphor only. Regular for controls, fill for the current place and live status, duotone for empty states, bold for the check mark. 16 compact, 20 navigation, 24 prominent.",
+        )}
       </p>
       <div class="icons">
         {#each names as name (name)}
@@ -154,39 +156,43 @@
         {/each}
       </div>
       <div class="weights">
-        <span><Icon name="calendar-dots" size={24} /> Regular</span>
-        <span><Icon name="calendar-dots" size={24} weight="fill" /> Fill</span>
+        <span><Icon name="calendar-dots" size={24} /> {t("Regular")}</span>
         <span
-          ><Icon name="calendar-dots" size={24} weight="duotone" /> Duotone</span
+          ><Icon name="calendar-dots" size={24} weight="fill" />
+          {t("Fill")}</span
         >
-        <span><Icon name="check" size={24} weight="bold" /> Bold</span>
+        <span
+          ><Icon name="calendar-dots" size={24} weight="duotone" />
+          {t("Duotone")}</span
+        >
+        <span><Icon name="check" size={24} weight="bold" /> {t("Bold")}</span>
       </div>
     </section>
 
     <section>
-      <h2>Actions</h2>
+      <h2>{t("Actions")}</h2>
       <div class="row">
-        <Button variant="primary">Primary</Button>
-        <Button>Secondary</Button>
-        <Button variant="ghost">Ghost</Button>
-        <Button variant="accent">Accent</Button>
-        <Button variant="danger" icon="sign-out">Log out</Button>
-        <Button loading>Loading</Button>
-        <Button disabled>Disabled</Button>
+        <Button variant="primary">{t("Primary")}</Button>
+        <Button>{t("Secondary")}</Button>
+        <Button variant="ghost">{t("Ghost")}</Button>
+        <Button variant="accent">{t("Accent")}</Button>
+        <Button variant="danger" icon="sign-out">{t("Log out")}</Button>
+        <Button loading>{t("Loading")}</Button>
+        <Button disabled>{t("Disabled")}</Button>
       </div>
       <div class="row">
-        <Button size="sm" icon="arrows-clockwise">Small</Button>
+        <Button size="sm" icon="arrows-clockwise">{t("Small")}</Button>
         <Button size="lg" variant="primary" iconRight="arrow-right"
-          >Large</Button
+          >{t("Large")}</Button
         >
         <IconButton
           icon="sidebar-simple"
-          label="Collapse sidebar"
+          label={t("Collapse sidebar")}
           keys={["["]}
         />
         <IconButton
           icon="magnifying-glass"
-          label="Search"
+          label={t("Search")}
           keys={["Ctrl", "K"]}
         />
         <Kbd keys={["G", "T"]} />
@@ -195,25 +201,25 @@
     </section>
 
     <section>
-      <h2>Selection and filters</h2>
+      <h2>{t("Selection and filters")}</h2>
       <div class="row">
         <Segmented
           bind:value={view}
-          label="View"
+          label={t("View")}
           options={[
             { value: "timeline", label: "Timeline" },
             { value: "week", label: "Week" },
             { value: "month", label: "Month" },
           ]}
         />
-        <ToggleChip bind:pressed={classes}>Classes</ToggleChip>
-        <ToggleChip bind:pressed={deadlines}>Deadlines</ToggleChip>
+        <ToggleChip bind:pressed={classes}>{t("Classes")}</ToggleChip>
+        <ToggleChip bind:pressed={deadlines}>{t("Deadlines")}</ToggleChip>
       </div>
       <div class="row">
         <Segmented
           bind:value={filter}
           variant="tabs"
-          label="Filter"
+          label={t("Filter")}
           options={[
             { value: "all", label: "All", count: 12 },
             { value: "upcoming", label: "Upcoming", count: 5 },
@@ -223,8 +229,8 @@
         <div style="width: 16rem">
           <SearchField
             bind:value={query}
-            label="Filter"
-            placeholder="Filter assignments"
+            label={t("Filter")}
+            placeholder={t("Filter assignments")}
             shortcut="/"
           />
         </div>
@@ -232,28 +238,30 @@
     </section>
 
     <section>
-      <h2>Status</h2>
+      <h2>{t("Status")}</h2>
       <div class="row">
-        <Badge>Neutral</Badge>
-        <Badge tone="accent" dot>Due in 3 h</Badge>
-        <Badge tone="success" icon="seal-check">Approved</Badge>
-        <Badge tone="warning" dot>Not started</Badge>
-        <Badge tone="danger" dot>Needs revision</Badge>
+        <Badge>{t("Neutral")}</Badge>
+        <Badge tone="accent" dot>{t("Due in 3 h")}</Badge>
+        <Badge tone="success" icon="seal-check">{t("Approved")}</Badge>
+        <Badge tone="warning" dot>{t("Not started")}</Badge>
+        <Badge tone="danger" dot>{t("Needs revision")}</Badge>
       </div>
       <div class="stack">
         <Notice tone="warning">
-          Classroom needs to reconnect before deadlines can load.
+          {t("Classroom needs to reconnect before deadlines can load.")}
           {#snippet action()}<Button size="sm" icon="arrows-clockwise"
-              >Reconnect</Button
+              >{t("Reconnect")}</Button
             >{/snippet}
         </Notice>
         <Notice tone="neutral"
-          >Your regular MIA timetable is placed on the current week only.</Notice
+          >{t(
+            "Your regular MIA timetable is placed on the current week only.",
+          )}</Notice
         >
         <Meter
           value={108}
           max={144}
-          label="SKS earned"
+          label={t("SKS earned")}
           valueText="108 of 144 SKS"
         />
         <div class="skeleton-demo">
@@ -262,26 +270,26 @@
         </div>
       </div>
       <div class="empty-frame">
-        <EmptyState icon="calendar-check" title="Nothing due">
-          No upcoming Classroom deadlines in the next six weeks.
+        <EmptyState icon="calendar-check" title={t("Nothing due")}>
+          {t("No upcoming Classroom deadlines in the next six weeks.")}
         </EmptyState>
       </div>
     </section>
 
     <section>
-      <h2>Overlays</h2>
+      <h2>{t("Overlays")}</h2>
       <div class="row">
-        <Button onclick={() => (dialog = true)}>Open dialog</Button>
-        <Button onclick={() => (sheet = true)}>Open sheet</Button>
+        <Button onclick={() => (dialog = true)}>{t("Open dialog")}</Button>
+        <Button onclick={() => (sheet = true)}>{t("Open sheet")}</Button>
         <Button onclick={() => toast.success("Data refreshed.")}
-          >Show toast</Button
+          >{t("Show toast")}</Button
         >
         <Button
           onclick={() =>
             toast.error("Could not open the link in your browser.", {
               description:
                 "Check that a default browser is set, then try again.",
-            })}>Show error toast</Button
+            })}>{t("Show error toast")}</Button
         >
       </div>
     </section>
@@ -290,18 +298,23 @@
 
 <Dialog
   bind:open={dialog}
-  title="Log out of MIA++?"
-  description="This ends your myITS session on this device."
+  title={t("Log out of MIA++?")}
+  description={t("This ends your myITS session on this device.")}
 >
   {#snippet footer()}
-    <Button variant="ghost" onclick={() => (dialog = false)}>Cancel</Button>
-    <Button variant="danger" onclick={() => (dialog = false)}>Log out</Button>
+    <Button variant="ghost" onclick={() => (dialog = false)}
+      >{t("Cancel")}</Button
+    >
+    <Button variant="danger" onclick={() => (dialog = false)}
+      >{t("Log out")}</Button
+    >
   {/snippet}
 </Dialog>
 
 <Sheet bind:open={sheet} title="Probabilitas dan Statistika">
-  {#snippet header()}<CourseTag name="Probabilitas dan Statistika" /> Class{/snippet}
-  <p class="lead">A sheet peeks at one item without leaving the page.</p>
+  {#snippet header()}<CourseTag name="Probabilitas dan Statistika" />
+    {t("Class")}{/snippet}
+  <p class="lead">{t("A sheet peeks at one item without leaving the page.")}</p>
 </Sheet>
 
 <style>

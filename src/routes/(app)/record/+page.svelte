@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import Badge from "$lib/components/ui/Badge.svelte";
+  import Button from "$lib/components/ui/Button.svelte";
   import CountUp from "$lib/components/ui/CountUp.svelte";
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
@@ -76,8 +78,6 @@
       case "returned":
       case "incomplete":
         return "danger" as const;
-      case "in_review":
-        return "accent" as const;
       default:
         return "neutral" as const;
     }
@@ -92,14 +92,14 @@
   );
 </script>
 
-<PageHeader title="Record">
+<PageHeader title={t("Record")}>
   {#snippet context()}<span
       >{showSkem
-        ? "Academic progress from MIA and Kemahasiswaan"
-        : "Academic progress from MIA"}</span
+        ? t("Academic progress from MIA and Kemahasiswaan")
+        : t("Academic progress from MIA")}</span
     >{/snippet}
   {#snippet actions()}
-    {#if ws.demo}<Badge icon="info">Sample data</Badge>{/if}
+    {#if ws.demo}<Badge icon="info">{t("Sample data")}</Badge>{/if}
   {/snippet}
 </PageHeader>
 
@@ -107,10 +107,10 @@
   <SyncNotices services={["mia", "progress", "history", "skem"]} />
 
   <!-- The four standing figures in one band; the detail behind each follows. -->
-  <section aria-label="Progress at a glance">
+  <section aria-label={t("Progress at a glance")}>
     <dl class="summary" class:graduate={!showSkem}>
       <div class="stat ipk">
-        <dt>IPK</dt>
+        <dt>{t("IPK")}</dt>
         <dd class="num">
           {#if ws.progressLoading}<span
               class="skeleton"
@@ -122,12 +122,12 @@
                   decimals={2}
                 />{:else}—{/if}</strong
             >
-            <span class="of">of {ipkMaximum.toFixed(2)}</span>
+            <span class="of">{t("of")} {ipkMaximum.toFixed(2)}</span>
           {/if}
         </dd>
       </div>
       <div class="stat sks">
-        <dt>SKS earned</dt>
+        <dt>{t("SKS earned")}</dt>
         <dd class="num">
           {#if ws.progressLoading}<span
               class="skeleton"
@@ -139,9 +139,9 @@
                 />{:else}—{/if}</strong
             >
             {#if thisSemester}<span class="of"
-                >+ {thisSemester} this semester</span
+                >+ {thisSemester} {t("this semester")}</span
               >{/if}
-            {#if target}<span class="of">of {target}</span>{/if}
+            {#if target}<span class="of">{t("of")} {target}</span>{/if}
             {#if record.earned != null && target}
               {@const after = record.earned + thisSemester}
               {@const left = Math.max(0, target - after)}
@@ -150,21 +150,23 @@
                   value={record.earned}
                   pending={thisSemester}
                   max={target}
-                  label="SKS toward graduation"
+                  label={t("SKS toward graduation")}
                   valueText={`${record.earned} SKS earned and ${thisSemester} this semester, of ${target}`}
                 />
               </span>
               <span class="note-line">
                 <span
-                  >{Math.min(100, Math.round((after / target) * 100))}% after
-                  this semester</span
+                  >{Math.min(100, Math.round((after / target) * 100))}{t(
+                    "% after this semester",
+                  )}</span
                 >
                 <span
                   >{left === 0
-                    ? "Requirement reached"
-                    : `${Number.isInteger(left) ? left : left.toFixed(1)} SKS to go`}{record.taken !=
-                  null
-                    ? ` · ${record.taken} taken`
+                    ? t("Requirement reached")
+                    : t("{value1} SKS to go", {
+                        value1: Number.isInteger(left) ? left : left.toFixed(1),
+                      })}{record.taken != null && record.taken !== record.earned
+                    ? t(" · {value1} attempted", { value1: record.taken })
                     : ""}</span
                 >
               </span>
@@ -174,7 +176,7 @@
       </div>
       {#if showSkem}
         <div class="stat skem-credits">
-          <dt>SKEM credits</dt>
+          <dt>{t("SKEM credits")}</dt>
           <dd class="num">
             {#if skemLoading}<span
                 class="skeleton"
@@ -186,7 +188,8 @@
                     decimals={Number.isInteger(skem.credits) ? 0 : 1}
                   />{:else}—{/if}</strong
               >
-              {#if skem?.target != null}<span class="of">of {skem.target}</span
+              {#if skem?.target != null}<span class="of"
+                  >{t("of")} {skem.target}</span
                 >{/if}
               {#if skem?.credits != null && skem.target}
                 {@const credits = progress(skem.credits, skem.target)}
@@ -194,16 +197,18 @@
                   <Meter
                     value={skem.credits}
                     max={skem.target}
-                    label="SKEM credits"
+                    label={t("SKEM credits")}
                     valueText={`${skem.credits} of ${skem.target} credits`}
                   />
                 </span>
                 <span class="note-line">
-                  <span>{credits.percent}% earned</span>
+                  <span>{credits.percent}{t("% earned")}</span>
                   <span
                     >{credits.left === "0"
-                      ? "Target reached"
-                      : `${credits.left} credits to go`}</span
+                      ? t("Target reached")
+                      : t("{value1} credits to go", {
+                          value1: credits.left,
+                        })}</span
                   >
                 </span>
               {/if}
@@ -211,7 +216,7 @@
           </dd>
         </div>
         <div class="stat skem-ipk">
-          <dt>IPK SKEM</dt>
+          <dt>{t("IPK SKEM")}</dt>
           <dd class="num">
             {#if skemLoading}<span
                 class="skeleton"
@@ -233,14 +238,14 @@
   <div class="pair">
     <section class="panel" aria-labelledby="ips-title">
       <header class="panel-head">
-        <h2 id="ips-title">IPS by semester</h2>
+        <h2 id="ips-title">{t("IPS by semester")}</h2>
         <span class="source">MIA</span>
       </header>
       {#if record.points.length}
         {#if summary}
           <dl class="ips-facts">
             <div>
-              <dt>Latest</dt>
+              <dt>{t("Latest")}</dt>
               <dd>
                 <span class="fact num">{summary.latest.ips.toFixed(2)}</span>
                 {#if summary.change != null && summary.previous}
@@ -251,14 +256,14 @@
                 {/if}
               </dd>
             </div>
-            {#each [{ label: "Best", point: summary.best }, { label: "Lowest", point: summary.lowest }] as fact (fact.label)}
+            {#each [{ label: t("Best"), point: summary.best }, { label: t("Lowest"), point: summary.lowest }] as fact (fact.label)}
               <div>
                 <dt>{fact.label}</dt>
                 <dd>
                   <span class="fact num">{fact.point.ips.toFixed(2)}</span>
                   <span class="term num"
                     ><span aria-hidden="true">S{fact.point.term}</span><span
-                      class="sr-only">in semester {fact.point.term}</span
+                      class="sr-only">{t("in semester")} {fact.point.term}</span
                     ></span
                   >
                 </dd>
@@ -270,20 +275,22 @@
       {:else}
         <p class="note" role={ws.historyLoading ? "status" : undefined}>
           {ws.historyLoading
-            ? "Loading semester grades…"
+            ? t("Loading semester grades…")
             : ws.history
-              ? "No semester grades yet."
-              : "Semester grades are unavailable."}
+              ? t(
+                  "No grades yet. They appear here once lecturers publish them in MIA.",
+                )
+              : t("Semester grades are unavailable.")}
         </p>
       {/if}
     </section>
 
     <section class="panel" aria-labelledby="transcript-title">
       <header class="panel-head">
-        <h2 id="transcript-title">Transcript</h2>
-        <span class="source">{ws.demo ? "Sample" : "MIA"}</span>
+        <h2 id="transcript-title">{t("Transcript")}</h2>
+        <span class="source">{ws.demo ? t("Sample") : "MIA"}</span>
       </header>
-      <TranscriptPanel />
+      <TranscriptPanel pageIpk={record.ipk} />
     </section>
   </div>
 
@@ -294,8 +301,9 @@
         <span class="source">Kemahasiswaan</span>
         {#if skem && skem.complete != null}
           {#if skem.complete}<Badge tone="success" icon="seal-check"
-              >Requirement complete</Badge
-            >{:else}<Badge tone="neutral" dot>Requirement in progress</Badge
+              >{t("Requirement complete")}</Badge
+            >{:else}<Badge tone="neutral" dot
+              >{t("Requirement in progress")}</Badge
             >{/if}
         {/if}
         {#if !ws.demo}
@@ -305,22 +313,39 @@
             target="_blank"
             rel="noopener noreferrer"
             onclick={(event) => ws.openExternal(event, skemUrl)}
-            >StudentConnect <Icon name="arrow-square-out" size={14} /></a
+            >{t("Open Kemahasiswaan")}
+            <Icon name="arrow-square-out" size={14} /></a
           >
         {/if}
       </header>
       {#if skemLoading}
-        <div class="skeletons" role="status" aria-label="Loading SKEM">
+        <div class="skeletons" role="status" aria-label={t("Loading SKEM")}>
           {#each [1, 2, 3] as row (row)}<span
               class="skeleton"
               style="height: 1.25rem"
             ></span>{/each}
         </div>
       {:else if !skem}
-        <EmptyState icon="graduation-cap" title="SKEM is unavailable" compact>
+        <EmptyState
+          icon="graduation-cap"
+          title={t("SKEM is unavailable")}
+          compact
+          level={3}
+        >
           {ws.skemState === "failed"
-            ? "Reconnect Kemahasiswaan to load your SKEM credits."
-            : "Kemahasiswaan did not return SKEM progress. Try again from the notice above."}
+            ? t("Reconnect Kemahasiswaan to load your SKEM credits.")
+            : t("Kemahasiswaan did not return SKEM progress.")}
+          {#snippet action()}
+            {#if ws.skemState === "connected"}
+              <Button
+                size="sm"
+                variant="secondary"
+                icon="arrows-clockwise"
+                loading={ws.skem.loading}
+                onclick={() => ws.skem.load()}>{t("Try again")}</Button
+              >
+            {/if}
+          {/snippet}
         </EmptyState>
       {:else}
         <div class="skem">
@@ -330,49 +355,52 @@
 
           <div class="applications">
             <h3>
-              Semester applications
+              {t("Semester applications")}
               {#if pending}<span class="pending">{pending} to submit</span>{/if}
             </h3>
             {#if semesters.length}
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Semester</th>
-                    <th scope="col" class="r">Credits</th>
-                    <th scope="col" class="r">IP</th>
-                    <th scope="col">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each semesters as item, index (item.semester)}
-                    <tr
-                      class="enter"
-                      style:--i={index + 3}
-                      class:current={item.semester === skem.currentSemester}
-                    >
-                      <th scope="row" class="num">
-                        {item.semester}
-                        {#if item.semester === skem.currentSemester}<span
-                            class="now">Current</span
-                          >{/if}
-                      </th>
-                      <td class="r num">{item.credits ?? "—"}</td>
-                      <td class="r num">{item.ip?.toFixed(2) ?? "—"}</td>
-                      <td>
-                        <Badge tone={tone(item)} dot
-                          >{upcoming(item)
-                            ? "Upcoming"
-                            : skemStatuses[item.status]}</Badge
-                        >
-                      </td>
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">{t("Semester")}</th>
+                      <th scope="col" class="r">{t("Credits")}</th>
+                      <th scope="col" class="r">{t("IP")}</th>
+                      <th scope="col">{t("Status")}</th>
                     </tr>
-                  {/each}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {#each semesters as item, index (item.semester)}
+                      <tr
+                        class="enter"
+                        style:--i={index + 3}
+                        class:current={item.semester === skem.currentSemester}
+                      >
+                        <th scope="row" class="num">
+                          {item.semester}
+                          {#if item.semester === skem.currentSemester}<span
+                              class="now">{t("Current")}</span
+                            >{/if}
+                        </th>
+                        <td class="r num">{item.credits ?? "—"}</td>
+                        <td class="r num">{item.ip?.toFixed(2) ?? "—"}</td>
+                        <td>
+                          <Badge tone={tone(item)} dot
+                            >{upcoming(item)
+                              ? t("Upcoming")
+                              : skemStatuses[item.status]}</Badge
+                          >
+                        </td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
             {:else}
               <p class="note">
-                Semester statuses are unavailable. View your applications in
-                StudentConnect.
+                {t(
+                  "Semester statuses are unavailable. View your applications in Kemahasiswaan.",
+                )}
               </p>
             {/if}
             {#if skem.plan}
@@ -380,10 +408,9 @@
                  plan page may name another semester, so it is not tied
                  to a row. -->
               <p class="plan num">
-                Rencana SKEM / Konversi: {skemPlanStatuses[
-                  skem.plan.status
-                ]}{skem.plan.activities
-                  ? ` · ${skem.plan.activities} ${skem.plan.activities === 1 ? "activity" : "activities"}`
+                {t("Rencana SKEM / Konversi:")}
+                {skemPlanStatuses[skem.plan.status]}{skem.plan.activities
+                  ? ` · ${skem.plan.activities} ${skem.plan.activities === 1 ? t("activity") : t("activities")}`
                   : ""}
               </p>
             {/if}
@@ -515,6 +542,7 @@
   .panel {
     container-type: inline-size;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: var(--space-4);
     min-width: 0;
@@ -587,6 +615,7 @@
   /* SKEM: requirements beside the semester applications once there is room. */
   .skem {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-5);
     align-items: start;
   }
@@ -598,6 +627,7 @@
   }
   h3 {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     gap: var(--space-2);
     margin: 0;
@@ -624,6 +654,11 @@
   .applications {
     display: grid;
     gap: var(--space-2);
+    min-width: 0;
+  }
+  /* At 320px the four columns may not fit: the table scrolls, not the page. */
+  .table-scroll {
+    overflow-x: auto;
   }
   table {
     width: 100%;

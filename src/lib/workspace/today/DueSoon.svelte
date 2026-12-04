@@ -1,8 +1,13 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
   import { stillOpen } from "../assignments/status";
   import { addDays, eventTimestamp, type AgendaEvent } from "../data";
-  import { courseOf, dayLabel, relativeTime } from "../format";
+  import {
+    courseOf,
+    dayLabel,
+    relativeTime,
+  } from "$lib/workspace/display-format.svelte";
 
   /** The next deadlines, soonest first, with how long is left. */
   let {
@@ -44,10 +49,8 @@
               >
               <span class="left"
                 >{event.submission === "submitted"
-                  ? "Submitted"
-                  : event.submission === "draft"
-                    ? "Draft, not submitted"
-                    : `Due ${relativeTime(eventTimestamp(event), now)}`}</span
+                  ? t("Submitted")
+                  : `${event.submission === "draft" ? t("Draft · due") : t("Due")} ${relativeTime(eventTimestamp(event), now)}`}</span
               >
             </span>
           </span>

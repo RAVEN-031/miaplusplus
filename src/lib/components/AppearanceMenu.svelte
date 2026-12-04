@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import { DropdownMenu } from "bits-ui";
   import Icon from "$lib/components/ui/Icon.svelte";
   import Tooltip from "$lib/components/ui/Tooltip.svelte";
   import { theme, themeOptions } from "$lib/styles/theme.svelte";
   import { mergeProps } from "bits-ui";
+  import LanguageOptions from "$lib/components/LanguageOptions.svelte";
+  import UpdateMenuItem from "$lib/updates/UpdateMenuItem.svelte";
 
   /** Light, dark or system, for screens outside the workspace. */
   const current = $derived(
@@ -15,13 +18,13 @@
 <DropdownMenu.Root>
   <DropdownMenu.Trigger>
     {#snippet child({ props: menuProps })}
-      <Tooltip label="Appearance">
+      <Tooltip label={t("Appearance and language")}>
         {#snippet trigger(tipProps)}
           <button
             {...mergeProps(menuProps, tipProps)}
             type="button"
             class="trigger"
-            aria-label={`Appearance: ${current.label}`}
+            aria-label={`${t("Appearance and language")} · ${t(current.label)}`}
           >
             <Icon name={current.icon} size={16} />
           </button>
@@ -41,13 +44,13 @@
         onValueChange={(value) => theme.set(value as typeof theme.preference)}
       >
         <DropdownMenu.GroupHeading class="ui-menu-label"
-          >Appearance</DropdownMenu.GroupHeading
+          >{t("Appearance")}</DropdownMenu.GroupHeading
         >
         {#each themeOptions as option (option.value)}
           <DropdownMenu.RadioItem class="ui-menu-item" value={option.value}>
             {#snippet children({ checked })}
               <Icon name={option.icon} size={16} />
-              {option.label}
+              {t(option.label)}
               {#if checked}<Icon
                   name="check"
                   size={14}
@@ -58,6 +61,9 @@
           </DropdownMenu.RadioItem>
         {/each}
       </DropdownMenu.RadioGroup>
+      <DropdownMenu.Separator class="ui-menu-separator" />
+      <LanguageOptions />
+      <UpdateMenuItem />
     </DropdownMenu.Content>
   </DropdownMenu.Portal>
 </DropdownMenu.Root>

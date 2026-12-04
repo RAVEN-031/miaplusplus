@@ -136,6 +136,28 @@ pub struct KnownAssignment {
     url: String,
 }
 
+/// An activity page that says whether the student is done: an assignment's
+/// submission status, or a quiz's finished attempts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct StatusPage {
+    module: u64,
+    quiz: bool,
+}
+
+impl StatusPage {
+    fn assignment(module: u64) -> Self {
+        Self {
+            module,
+            quiz: false,
+        }
+    }
+
+    fn path(self) -> String {
+        let kind = if self.quiz { "quiz" } else { "assign" };
+        format!("/mod/{kind}/view.php?id={}", self.module)
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClassroomSubmissions {
@@ -379,12 +401,12 @@ impl Connection {
         known: &[KnownAssignment],
         context: &Context,
     ) -> AuthResult<ClassroomSubmissions> {
-        // Dated assignments the frontend shows, by module id.
-        let dated: Vec<(u64, u64)> = known
+        // Dated assignments and quizzes the frontend shows, by module id.
+        let dated: Vec<(u64, StatusPage)> = known
             .iter()
             .filter_map(|item| Some((item.id, self.assignment_module(&item.url)?)))
             .collect();
-        let known_modules: HashSet<u64> = dated.iter().map(|(_, module)| *module).collect();
+        let known_modules: HashSet<u64> = dated.iter().map(|(_, page)| page.module).collect();
 
         // Course pages list every assignment with its dates, so the ones with
         // a due date outside the calendar window are skipped without opening.
@@ -408,18 +430,19 @@ impl Connection {
 
         // Read each assignment page once (remembered between calls).
         let targets = status_targets(
-            dated
-                .iter()
-                .map(|(_, module)| *module)
-                .chain(candidates.iter().map(|(item, _)| item.module)),
+            dated.iter().map(|(_, page)| *page).chain(
+                candidates
+                    .iter()
+                    .map(|(item, _)| StatusPage::assignment(item.module)),
+            ),
         );
         let facts = self.assignment_facts(&targets, context).await?;
         let complete = courses_read && facts.len() == targets.len();
 
         let statuses = dated
             .iter()
-            .filter_map(|(id, module)| {
-                facts.get(module).map(|fact| SubmissionUpdate {
+            .filter_map(|(id, page)| {
+                facts.get(&page.module).map(|fact| SubmissionUpdate {
                     id: *id,
                     submission: fact.submission,
                 })
@@ -519,13 +542,13 @@ impl Connection {
             // Older work keeps any status already read this session.
             let memo = self.memo.lock().unwrap();
             let at = Instant::now();
-            for module in earlier
+            for page in earlier
                 .iter()
                 .filter_map(|item| self.assignment_module(&item.url))
             {
-                match memo.statuses.get(&module) {
+                match memo.statuses.get(&page.module) {
                     Some((read, fact)) if status_fresh(fact, *read, at) => {
-                        facts.insert(module, *fact);
+                        facts.insert(page.module, *fact);
                     }
                     _ => older_pending = true,
                 }
@@ -534,7 +557,7 @@ impl Connection {
         for item in &mut finished {
             if let Some(fact) = self
                 .assignment_module(&item.url)
-                .and_then(|module| facts.get(&module))
+                .and_then(|page| facts.get(&page.module))
             {
                 item.submission = fact.submission;
             }
@@ -542,7 +565,7 @@ impl Connection {
         finished.sort_by_key(|item| (item.due_at, item.id));
         let read = modules
             .iter()
-            .filter(|module| facts.contains_key(module))
+            .filter(|page| facts.contains_key(&page.module))
             .count();
         Ok(ClassroomFinished {
             finished,
@@ -558,20 +581,26 @@ impl Connection {
         Ok(semester_window(&courses, now))
     }
 
-    /// The module id of a canonical assignment link on this Classroom.
-    fn assignment_module(&self, url: &str) -> Option<u64> {
+    /// The status page of a canonical assignment or quiz link on this Classroom.
+    fn assignment_module(&self, url: &str) -> Option<StatusPage> {
         let url = Url::parse(url).ok()?;
-        (url.origin() == self.origin.origin() && url.path() == "/mod/assign/view.php")
-            .then(|| module_id(&url))
-            .flatten()
-            .filter(|id| *id > 0)
+        if url.origin() != self.origin.origin() {
+            return None;
+        }
+        let quiz = match url.path() {
+            "/mod/assign/view.php" => false,
+            "/mod/quiz/view.php" => true,
+            _ => return None,
+        };
+        let module = module_id(&url).filter(|id| *id > 0)?;
+        Some(StatusPage { module, quiz })
     }
 
     /// Status, due-date presence and opening date for each assignment page,
     /// from memory when still fresh.
     async fn assignment_facts(
         &self,
-        modules: &[u64],
+        pages: &[StatusPage],
         context: &Context,
     ) -> AuthResult<HashMap<u64, PageFacts>> {
         let now = Instant::now();
@@ -579,22 +608,28 @@ impl Connection {
         let mut missing = Vec::new();
         {
             let memo = self.memo.lock().unwrap();
-            for module in modules {
-                match memo.statuses.get(module) {
+            for page in pages {
+                match memo.statuses.get(&page.module) {
                     Some((at, fact)) if status_fresh(fact, *at, now) => {
-                        facts.insert(*module, *fact);
+                        facts.insert(page.module, *fact);
                     }
-                    _ => missing.push(*module),
+                    _ => missing.push(*page),
                 }
             }
         }
         let mut read = stream::iter(missing)
-            .map(|module| async move {
+            .map(|target| async move {
                 let page = self
-                    .classroom_page(&format!("/mod/assign/view.php?id={module}"), context)
+                    .classroom_page(&target.path(), context)
                     .await
-                    .map(|body| PageFacts::parse(&body));
-                (module, page)
+                    .map(|body| {
+                        if target.quiz {
+                            PageFacts::parse_quiz(&body)
+                        } else {
+                            PageFacts::parse(&body)
+                        }
+                    });
+                (target.module, page)
             })
             .buffer_unordered(PAGE_CONCURRENCY);
         while let Some((module, page)) = read.next().await {
@@ -873,12 +908,40 @@ impl PageFacts {
             opened: opened_at(&html),
         }
     }
+
+    /// A quiz is done once an attempt is finished. Anything else (no attempt,
+    /// one in progress, or a page that reads differently) stays unknown.
+    fn parse_quiz(body: &str) -> Self {
+        let html = Html::parse_document(body);
+        Self {
+            submission: quiz_status(&html),
+            dated: true,
+            opened: None,
+        }
+    }
 }
 
-fn status_targets(modules: impl Iterator<Item = u64>) -> Vec<u64> {
+/// "Finished" (Indonesian "Selesai") in a row of the attempts summary.
+fn quiz_status(html: &Html) -> Submission {
+    let finished = html
+        .select(&selector("table.quizattemptsummary tbody tr"))
+        .any(|row| {
+            let text = visible_text(row).to_lowercase();
+            (text.contains("finished") || text.contains("selesai"))
+                && !text.contains("never submitted")
+                && !text.contains("tidak pernah")
+        });
+    if finished {
+        Submission::Submitted
+    } else {
+        Submission::Unknown
+    }
+}
+
+fn status_targets(pages: impl Iterator<Item = StatusPage>) -> Vec<StatusPage> {
     let mut seen = HashSet::new();
-    modules
-        .filter(|module| seen.insert(*module))
+    pages
+        .filter(|page| seen.insert(page.module))
         .take(STATUS_LIMIT)
         .collect()
 }
@@ -1223,7 +1286,7 @@ impl CalendarEvent {
                 .ok()?
                 .into(),
             kind,
-            submission: if kind == Kind::Assign {
+            submission: if matches!(kind, Kind::Assign | Kind::Quiz) {
                 Submission::Unknown
             } else {
                 Submission::NotApplicable
@@ -1243,22 +1306,12 @@ fn plain_text(text: &str) -> String {
         .to_owned()
 }
 
-/// A course name as MIA writes it: Classroom adds the class in brackets
-/// ("Kriptografi (A)", "Keamanan Web dan Aplikasi (M00)"), which MIA keeps
-/// apart. Only a short final tag goes; longer brackets are part of the name.
+/// The title as Classroom displays it, including the section when supplied.
 fn course_name(text: &str) -> String {
-    let name = plain_text(text)
+    plain_text(text)
         .split_whitespace()
         .collect::<Vec<_>>()
-        .join(" ");
-    if let Some(open) = name.rfind(" (")
-        && let Some(tag) = name[open + 2..].strip_suffix(')')
-        && (1..=4).contains(&tag.len())
-        && tag.chars().all(|c| c.is_ascii_alphanumeric())
-    {
-        return name[..open].to_owned();
-    }
-    name
+        .join(" ")
 }
 
 /// Text a sighted reader sees: skips Moodle's screen-reader-only spans and
@@ -1578,7 +1631,7 @@ mod tests {
             .deadline(&origin())
             .unwrap();
         assert_eq!(quiz.kind, Kind::Quiz);
-        assert_eq!(quiz.submission, Submission::NotApplicable);
+        assert_eq!(quiz.submission, Submission::Unknown);
         assert!(
             event("quiz", "open", "/mod/quiz/view.php?id=7")
                 .deadline(&origin())
@@ -1695,10 +1748,14 @@ mod tests {
 
     #[test]
     fn duplicate_assignment_links_do_not_use_the_status_budget() {
-        let modules = std::iter::repeat_n(1, STATUS_LIMIT).chain(2..100);
+        let modules = std::iter::repeat_n(1, STATUS_LIMIT)
+            .chain(2..100)
+            .map(StatusPage::assignment);
         assert_eq!(
             status_targets(modules),
-            (1..=STATUS_LIMIT as u64).collect::<Vec<_>>()
+            (1..=STATUS_LIMIT as u64)
+                .map(StatusPage::assignment)
+                .collect::<Vec<_>>()
         );
     }
 
@@ -1721,6 +1778,38 @@ mod tests {
             <tr><th class="cell c0">Submission status</th>{cell}</tr>
             <tr><th>Grading status</th><td>Not graded</td></tr></tbody></table></div>"#
         )
+    }
+
+    #[test]
+    fn a_quiz_is_done_once_an_attempt_is_finished() {
+        let page = |rows: &str| {
+            PageFacts::parse_quiz(&format!(
+                r#"<table class="generaltable quizattemptsummary"><thead><tr><th>Attempt</th><th>State</th></tr></thead><tbody>{rows}</tbody></table>"#
+            ))
+            .submission
+        };
+        assert_eq!(
+            page(
+                r#"<tr><td>1</td><td>Finished<span class="statedetails">Submitted Thursday, 3 December 2026, 10:12 AM</span></td></tr>"#
+            ),
+            Submission::Submitted
+        );
+        assert_eq!(
+            page("<tr><td>1</td><td>Selesai<span>Dikirim Kamis</span></td></tr>"),
+            Submission::Submitted
+        );
+        assert_eq!(
+            page("<tr><td>1</td><td>In progress</td></tr>"),
+            Submission::Unknown
+        );
+        assert_eq!(
+            page("<tr><td>1</td><td>Never submitted</td></tr>"),
+            Submission::Unknown
+        );
+        assert_eq!(
+            PageFacts::parse_quiz("<button>Attempt quiz</button>").submission,
+            Submission::Unknown
+        );
     }
 
     #[test]
@@ -1951,20 +2040,20 @@ mod tests {
         assert_eq!(courses[0].short_name.as_deref(), Some("EF234301-A"));
         assert_eq!(courses[0].id_number, None);
         assert!(courses[0].url.ends_with("/course/view.php?id=12"));
-        assert_eq!(courses[0].name, "Rekayasa Perangkat Lunak");
+        assert_eq!(courses[0].name, "Rekayasa Perangkat Lunak (A)");
         assert_eq!(courses[1].name, "Jaringan Komputer");
     }
 
     #[test]
-    fn course_names_drop_the_class_tag_only() {
-        assert_eq!(course_name("Kriptografi (A)"), "Kriptografi");
+    fn course_names_keep_the_class_section() {
+        assert_eq!(course_name("Kriptografi (A)"), "Kriptografi (A)");
         assert_eq!(
             course_name("Keamanan Web dan Aplikasi (M00)"),
-            "Keamanan Web dan Aplikasi"
+            "Keamanan Web dan Aplikasi (M00)"
         );
         assert_eq!(
             course_name("Aplikasi Teknologi &amp; Transformasi Digital  (MPB)"),
-            "Aplikasi Teknologi & Transformasi Digital"
+            "Aplikasi Teknologi & Transformasi Digital (MPB)"
         );
         assert_eq!(
             course_name("Interaksi Manusia (Lanjut)"),

@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import { prefersReducedMotion } from "svelte/motion";
   import { MediaQuery } from "svelte/reactivity";
   import { slide } from "svelte/transition";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
   import Badge from "$lib/components/ui/Badge.svelte";
+  import Button from "$lib/components/ui/Button.svelte";
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { sampleAttendance } from "$lib/workspace/data";
@@ -68,14 +70,14 @@
   }
 </script>
 
-<PageHeader title="Presensi">
-  {#snippet context()}<span>Attendance from MIA</span>{/snippet}
+<PageHeader title={t("Presensi")}>
+  {#snippet context()}<span>{t("Attendance from MIA")}</span>{/snippet}
   {#snippet actions()}
     <a class="ext schedule-link" href="/schedule"
-      ><Icon name="calendar-dots" size={14} /> Timetable in Schedule</a
+      ><Icon name="calendar-dots" size={14} /> {t("Timetable in Schedule")}</a
     >
     {#if ws.demo}
-      <Badge icon="info">Sample data</Badge>
+      <Badge icon="info">{t("Sample data")}</Badge>
     {:else}
       <a
         class="ext"
@@ -83,7 +85,8 @@
         target="_blank"
         rel="noopener noreferrer"
         onclick={(event) => ws.openExternal(event, historyUrl)}
-        >Full history in MIA <Icon name="arrow-square-out" size={14} /></a
+        >{t("Full history in MIA")}
+        <Icon name="arrow-square-out" size={14} /></a
       >
     {/if}
   {/snippet}
@@ -97,15 +100,23 @@
       <section class="courses" aria-labelledby="courses-title">
         <div class="courses-head">
           <h2 id="courses-title" class="section-title">
-            Courses{#if courses}<span class="n num">{courses.length}</span>{/if}
+            {t("Courses")}{#if courses}<span class="n num"
+                >{courses.length}</span
+              >{/if}
           </h2>
           <p class="rule">
-            Minimum {attendanceMinimum}% of planned meetings. Excused and sick
-            count as attended.
+            {t("Minimum")}
+            {attendanceMinimum}{t(
+              "% of planned meetings. Excused and sick count as attended.",
+            )}
           </p>
         </div>
         {#if loading}
-          <div class="skeletons" role="status" aria-label="Loading courses">
+          <div
+            class="skeletons"
+            role="status"
+            aria-label={t("Loading courses")}
+          >
             {#each [72, 58, 66, 50] as width (width)}
               <div class="skeleton-row">
                 <span class="skeleton" style="width: 2.25rem; height: 1.125rem"
@@ -118,20 +129,33 @@
         {:else if !courses}
           <EmptyState
             icon="user-check"
-            title="Attendance is unavailable"
+            title={t("Attendance is unavailable")}
             compact
+            level={3}
           >
             {ws.miaState === "failed"
-              ? "Reconnect MIA to load your courses."
-              : "MIA did not return your courses. Try again from the notice above."}
+              ? t("Reconnect MIA to load your courses.")
+              : t("MIA did not return your courses.")}
+            {#snippet action()}
+              {#if ws.miaState === "connected"}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="arrows-clockwise"
+                  loading={ws.attendance.loading}
+                  onclick={() => ws.loadAttendance()}>{t("Try again")}</Button
+                >
+              {/if}
+            {/snippet}
           </EmptyState>
         {:else if !courses.length}
           <EmptyState
             icon="user-check"
-            title="No courses this semester"
+            title={t("No courses this semester")}
             compact
+            level={3}
           >
-            MIA returned no classes for the current semester.
+            {t("MIA returned no classes for the current semester.")}
           </EmptyState>
         {:else}
           <ul>
@@ -143,6 +167,7 @@
                 ? attendedShare(detail.stats)
                 : undefined}
               {@const risk = risks.get(id)}
+              {@const display = ws.attendanceName(course)}
               <li class="enter" style:--i={index}>
                 <button
                   type="button"
@@ -154,23 +179,28 @@
                 >
                   <CourseTag name={course.nama_mk} />
                   <span class="names">
-                    <span class="name">{course.nama_mk}</span>
+                    <span class="name">{display.title}</span>
                     <span class="sub"
                       ><span
-                        >{course.nama_kelas
-                          ? `Class ${course.nama_kelas}`
-                          : "Class"}{course.is_wajib_presensi === false
-                          ? " · Attendance optional"
-                          : ""}</span
+                        >{[
+                          display.code,
+                          course.is_wajib_presensi === false
+                            ? t("Attendance optional")
+                            : undefined,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}</span
                       >{#if risk && risk.state !== "safe"}<Badge
                           tone={risk.state === "watch" ? "warning" : "danger"}
-                          dot>{riskLabels[risk.state]}</Badge
+                          dot>{t(riskLabels[risk.state])}</Badge
                         >{/if}</span
                     >
                   </span>
                   {#if share?.rate != null}
                     <span class="pct num"
-                      >{share.rate}%<span class="sr-only"> attended</span></span
+                      >{share.rate}%<span class="sr-only">
+                        {t("attended")}</span
+                      ></span
                     >
                   {/if}
                   <Icon
@@ -196,17 +226,18 @@
       </section>
 
       {#if wide.current && selectedCourse}
+        {@const display = ws.attendanceName(selectedCourse)}
         <section class="pane" aria-labelledby="pane-title">
           <header class="pane-head">
             <CourseTag name={selectedCourse.nama_mk} />
             <div>
-              <h2 id="pane-title">{selectedCourse.nama_mk}</h2>
+              <h2 id="pane-title">{display.title}</h2>
               <p>
-                {selectedCourse.nama_kelas
-                  ? `Class ${selectedCourse.nama_kelas}`
-                  : "Class"} · {selectedCourse.is_wajib_presensi === false
-                  ? "Attendance optional"
-                  : "Attendance required"}
+                {display.code
+                  ? `${display.code} · `
+                  : ""}{selectedCourse.is_wajib_presensi === false
+                  ? t("Attendance optional")
+                  : t("Attendance required")}
               </p>
               {#if lecturers.get(courseKey(selectedCourse.nama_mk))?.length}
                 <p class="lecturers">

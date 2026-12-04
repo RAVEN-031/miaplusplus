@@ -1,25 +1,27 @@
 <script lang="ts">
+  import { serviceMessage, t } from "$lib/i18n/locale.svelte";
   import { goto } from "$app/navigation";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
   import Badge from "$lib/components/ui/Badge.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import Sheet from "$lib/components/ui/Sheet.svelte";
-  import { eventTimestamp, formatDay, itsApps, mondayOf } from "../data";
+  import { eventTimestamp, itsApps, mondayOf } from "../data";
+  import { formatDay } from "$lib/workspace/display-format.svelte";
   import {
     courseOf,
     duration,
     endTimestamp,
     longDate,
     relativeTime,
-  } from "../format";
+  } from "$lib/workspace/display-format.svelte";
   import { classroomCourseFor } from "../classroom/match";
   import { openForCheckIn } from "../presensi/checkin";
   import { getWorkspace } from "../workspace.svelte";
 
   /** Peek at one class or deadline, with its source link. */
   const ws = getWorkspace();
-  const event = $derived(ws.selected);
+  const event = $derived(ws.selected ? ws.eventName(ws.selected) : null);
   const source = $derived(event?.kind === "class" ? itsApps[1] : itsApps[2]);
   const url = $derived(event?.url || source.url);
 
@@ -31,7 +33,10 @@
   });
   const classCourse = $derived(
     event?.kind === "class" && !ws.demo && ws.classroomCourses.data
-      ? classroomCourseFor(event, ws.classroomCourses.data)
+      ? (classroomCourseFor(
+          { ...event, title: event.sourceCourse ?? event.title },
+          ws.classroomCourses.data,
+        ) ?? classroomCourseFor(event, ws.classroomCourses.data))
       : undefined,
   );
   const classUrl = $derived(classCourse?.url ?? classroomCourses);
@@ -40,19 +45,27 @@
     const start = eventTimestamp(event);
     if (event.kind === "deadline")
       return start < ws.now
-        ? { tone: "neutral", text: `Passed ${relativeTime(start, ws.now)}` }
+        ? {
+            tone: "neutral",
+            text: t("Passed {value1}", { value1: relativeTime(start, ws.now) }),
+          }
         : {
             tone: start - ws.now < 86_400_000 ? "accent" : "neutral",
-            text: `Due ${relativeTime(start, ws.now)}`,
+            text: t("Due {value1}", { value1: relativeTime(start, ws.now) }),
           };
     const end = endTimestamp(event);
-    if (end < ws.now) return { tone: "neutral", text: "Finished" };
+    if (end < ws.now) return { tone: "neutral", text: t("Finished") };
     if (start <= ws.now)
       return {
         tone: "accent",
-        text: `In progress, ends ${relativeTime(end, ws.now)}`,
+        text: t("In progress, ends {value1}", {
+          value1: relativeTime(end, ws.now),
+        }),
       };
-    return { tone: "neutral", text: `Starts ${relativeTime(start, ws.now)}` };
+    return {
+      tone: "neutral",
+      text: t("Starts {value1}", { value1: relativeTime(start, ws.now) }),
+    };
   });
 
   function showInSchedule() {
@@ -79,7 +92,7 @@
 
 <Sheet
   bind:open={ws.sheetOpen}
-  title={event?.title ?? "Details"}
+  title={event?.title ?? t("Details")}
   onclosed={() => (ws.selected = null)}
 >
   {#snippet header()}
@@ -90,9 +103,9 @@
           name={event.kind === "class" ? "calendar-blank" : "flag"}
           size={14}
         />
-        {event.kind === "class" ? "Class" : "Deadline"}
+        {event.kind === "class" ? t("Class") : t("Deadline")}
       </span>
-      {#if ws.demo}<Badge>Sample</Badge>{/if}
+      {#if ws.demo}<Badge>{t("Sample")}</Badge>{/if}
     {/if}
   {/snippet}
 
@@ -108,7 +121,7 @@
       <div>
         <dt>
           <Icon name="clock" size={16} /><span
-            >{event.kind === "class" ? "When" : "Due"}</span
+            >{event.kind === "class" ? t("When") : t("Due")}</span
           >
         </dt>
         <dd>
@@ -121,7 +134,7 @@
       </div>
       {#if event.location}
         <div>
-          <dt><Icon name="map-pin" size={16} /><span>Room</span></dt>
+          <dt><Icon name="map-pin" size={16} /><span>{t("Room")}</span></dt>
           <dd><span class="plate">{event.location}</span></dd>
         </div>
       {/if}
@@ -129,7 +142,9 @@
         <div>
           <dt>
             <Icon name="chalkboard-teacher" size={16} /><span
-              >{event.lecturers.length === 1 ? "Lecturer" : "Lecturers"}</span
+              >{event.lecturers.length === 1
+                ? t("Lecturer")
+                : t("Lecturers")}</span
             >
           </dt>
           <dd>
@@ -140,30 +155,34 @@
         </div>
       {/if}
       <div>
-        <dt><Icon name="graduation-cap" size={16} /><span>Course</span></dt>
+        <dt>
+          <Icon name="graduation-cap" size={16} /><span>{t("Course")}</span>
+        </dt>
         <dd>
           {event.kind === "class" ? event.course : event.course || "Classroom"}
         </dd>
       </div>
       <div>
-        <dt><Icon name="info" size={16} /><span>Source</span></dt>
+        <dt><Icon name="info" size={16} /><span>{t("Source")}</span></dt>
         <dd>
           {ws.demo
-            ? "Sample data"
+            ? t("Sample data")
             : event.kind === "class"
-              ? "MIA timetable"
+              ? t("MIA timetable")
               : "Classroom"}
         </dd>
       </div>
     </dl>
-    {#if event.description}<p class="description">{event.description}</p>{/if}
+    {#if event.description}<p class="description">
+        {serviceMessage(event.description)}
+      </p>{/if}
   {/if}
 
   {#snippet footer()}
     {#if event?.kind === "class"}
       {#if canCheckIn}
         <Button variant="primary" icon="user-check" onclick={startCheckIn}
-          >Check in</Button
+          >{t("Check in")}</Button
         >
       {/if}
       <Button
@@ -173,10 +192,10 @@
         rel="noopener noreferrer"
         iconRight="arrow-square-out"
         title={classCourse
-          ? `Open ${classCourse.name} in Classroom`
-          : "Open your courses in Classroom"}
+          ? t("Open {value1} in Classroom", { value1: classCourse.name })
+          : t("Open your courses in Classroom")}
         onclick={(click: MouseEvent) => ws.openExternal(click, classUrl)}
-        >Go to class</Button
+        >{t("Go to class")}</Button
       >
       <Button
         variant={canCheckIn ? "ghost" : "secondary"}
@@ -184,11 +203,11 @@
         target="_blank"
         rel="noopener noreferrer"
         onclick={(click: MouseEvent) => ws.openExternal(click, url)}
-        >Open MIA</Button
+        >{t("Open MIA")}</Button
       >
       {#if !canCheckIn}
         <Button variant="ghost" icon="calendar-dots" onclick={showInSchedule}
-          >Show in schedule</Button
+          >{t("Show in schedule")}</Button
         >
       {/if}
     {:else if event}
@@ -200,10 +219,12 @@
         iconRight="arrow-square-out"
         onclick={(click: MouseEvent) => ws.openExternal(click, url)}
       >
-        {event.url ? "Open in Classroom" : `Open ${source.name}`}
+        {event.url
+          ? t("Open in Classroom")
+          : t("Open {value1}", { value1: source.name })}
       </Button>
       <Button variant="ghost" icon="calendar-dots" onclick={showInSchedule}
-        >Show in schedule</Button
+        >{t("Show in schedule")}</Button
       >
     {/if}
   {/snippet}

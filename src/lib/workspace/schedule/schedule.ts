@@ -44,20 +44,31 @@ export function step(
   return addDays(selected, direction * 7);
 }
 
-export function periodLabel(view: ScheduleView, selected: string): string {
+export function periodLabel(
+  view: ScheduleView,
+  selected: string,
+  locale = "en-GB",
+): string {
   if (view === "day")
-    return formatDay(selected, {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
+    return formatDay(
+      selected,
+      {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      },
+      locale,
+    );
   if (view === "month")
-    return formatDay(selected, { month: "long", year: "numeric" });
+    return formatDay(selected, { month: "long", year: "numeric" }, locale);
   const monday = mondayOf(selected);
   const sunday = addDays(monday, 6);
   const sameMonth = monday.slice(0, 7) === sunday.slice(0, 7);
-  return `${formatDay(monday, sameMonth ? { day: "numeric" } : { day: "numeric", month: "short" })} – ${formatDay(sunday, { day: "numeric", month: "short", year: "numeric" })}`;
+  const start: Intl.DateTimeFormatOptions = sameMonth
+    ? { day: "numeric" }
+    : { day: "numeric", month: "short" };
+  return `${formatDay(monday, start, locale)} – ${formatDay(sunday, { day: "numeric", month: "short", year: "numeric" }, locale)}`;
 }
 
 export const intervalName = (view: ScheduleView) =>

@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { formatDay, type Meeting } from "../data";
+  import { locale, t } from "$lib/i18n/locale.svelte";
+  import { localizedName } from "../classroom/course-names";
+  import { type Meeting } from "../data";
+  import { formatDay } from "$lib/workspace/display-format.svelte";
 
   /**
    * Every planned meeting of a class: what was recorded for the student,
@@ -11,12 +14,12 @@
     planned,
   }: { meetings: Meeting[]; today: string; planned?: number } = $props();
 
-  const labels: Record<string, { text: string; tone: string }> = {
-    H: { text: "Present", tone: "present" },
-    I: { text: "Excused", tone: "excused" },
-    S: { text: "Sick", tone: "sick" },
-    A: { text: "Absent", tone: "absent" },
-  };
+  const labels: Record<string, { text: string; tone: string }> = $derived({
+    H: { text: t("Present"), tone: "present" },
+    I: { text: t("Excused"), tone: "excused" },
+    S: { text: t("Sick"), tone: "sick" },
+    A: { text: t("Absent"), tone: "absent" },
+  });
   const recorded = $derived(meetings.filter((m) => m.jenis_hadir).length);
   let showAll = $state(false);
 
@@ -55,8 +58,12 @@
 
 <div class="list">
   <h3>
-    Meetings <span class="num"
-      >{recorded} recorded{planned ? ` of ${planned} planned` : ""}</span
+    {t("Meetings")}
+    <span class="num"
+      >{recorded}
+      {t("recorded")}{planned
+        ? t(" of {planned} planned", { planned })
+        : ""}</span
     >
   </h3>
   <ol>
@@ -69,10 +76,11 @@
             type="button"
             class="topic more"
             onclick={() => (showAll = true)}
-            >Show {count}
-            {count === 1 ? "meeting" : "meetings"}</button
+            >{t("Show")}
+            {count}
+            {count === 1 ? t("meeting") : t("meetings")}</button
           >
-          <span class="status">Present</span>
+          <span class="status">{t("Present")}</span>
         </li>
       {:else}
         {@const meeting = row.meeting}
@@ -90,10 +98,15 @@
               : ""}</span
           >
           <span class="topic"
-            >{meeting.topik_kuliah || meeting.topik_kuliah_en || ""}</span
+            >{localizedName(
+              locale.language,
+              meeting.topik_kuliah,
+              meeting.topik_kuliah_en,
+            )}</span
           >
           <span class="status"
-            >{status?.text ?? (upcoming ? "Upcoming" : "Not recorded")}</span
+            >{status?.text ??
+              (upcoming ? t("Upcoming") : t("Not recorded"))}</span
           >
         </li>
       {/if}

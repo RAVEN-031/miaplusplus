@@ -21,6 +21,9 @@ export type AgendaEvent = {
   /** MIA course code and class letter of a class, for finding it in Classroom. */
   courseCode?: string;
   classLetter?: string;
+  /** The original title and shared course identity for matching and colour. */
+  sourceCourse?: string;
+  courseIdentity?: string;
   /** Classroom gave no due date; due at the end of the week it opened. */
   undated?: boolean;
   /** Undated with no opening date either: `date` and `time` mean nothing. */
@@ -114,6 +117,7 @@ export type MiaLecturer = {
 
 export type MiaCourse = {
   nama_mk: string;
+  nama_mk_en?: string | null;
   kode_mk: string;
   kelas: string;
   jadwal_berulang: MiaSlot[];
@@ -171,8 +175,12 @@ export function mondayOf(date: string): string {
   return addDays(date, -((day + 6) % 7));
 }
 
-export function formatDay(date: string, options: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat("en-GB", {
+export function formatDay(
+  date: string,
+  options: Intl.DateTimeFormatOptions,
+  locale = "en-GB",
+) {
+  return new Intl.DateTimeFormat(locale, {
     ...options,
     timeZone: "UTC",
   }).format(new Date(`${date}T12:00:00Z`));
@@ -401,9 +409,7 @@ export function classEvents(
           id: `mia-${course.kode_mk}-${course.kelas}-${kind}-${index}`,
           kind: "class",
           title: course.nama_mk,
-          course: course.kelas
-            ? `${course.kode_mk} class ${course.kelas}`
-            : course.kode_mk,
+          course: course.kode_mk,
           date,
           time,
           endTime,

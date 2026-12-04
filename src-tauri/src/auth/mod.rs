@@ -243,7 +243,7 @@ fn local_origin(url: &tauri::Url) -> bool {
             && matches!(url.host_str(), Some("localhost" | "127.0.0.1"))
             && url.port() == Some(1420))
 }
-fn authorize(window: &tauri::WebviewWindow) -> AuthResult<()> {
+pub(crate) fn authorize(window: &tauri::WebviewWindow) -> AuthResult<()> {
     let url = window.url().map_err(|_| "Untrusted caller")?;
     if window.label() != "main" || !local_origin(&url) {
         return Err("Untrusted caller".into());

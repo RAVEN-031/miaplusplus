@@ -1,22 +1,29 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import { DropdownMenu } from "bits-ui";
   import { goto } from "$app/navigation";
   import { appNames } from "$lib/auth.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import Kbd from "$lib/components/ui/Kbd.svelte";
+  import LanguageOptions from "$lib/components/LanguageOptions.svelte";
+  import UpdateMenuItem from "$lib/updates/UpdateMenuItem.svelte";
   import { theme, themeOptions } from "$lib/styles/theme.svelte";
   import { getWorkspace } from "../workspace.svelte";
   import { notifications } from "../notify/notifications.svelte";
 
-  const notifyOptions = [
-    { name: "enabled", label: "Desktop notifications", icon: "bell" },
+  const notifyOptions = $derived([
+    { name: "enabled", label: t("Desktop notifications"), icon: "bell" },
     {
       name: "classes",
-      label: "Classes starting soon",
+      label: t("Classes starting soon"),
       icon: "chalkboard-teacher",
     },
-    { name: "deadlines", label: "Deadlines due soon", icon: "clock-countdown" },
-  ] as const;
+    {
+      name: "deadlines",
+      label: t("Deadlines due soon"),
+      icon: "clock-countdown",
+    },
+  ] as const);
 
   let {
     collapsed = false,
@@ -30,8 +37,10 @@
 
   const name = $derived(
     ws.demo
-      ? "Sample student"
-      : ws.auth.status.name?.trim() || ws.auth.status.username || "ITS account",
+      ? t("Sample student")
+      : ws.auth.status.name?.trim() ||
+          ws.auth.status.username ||
+          t("ITS account"),
   );
   const initials = $derived(
     name
@@ -40,17 +49,17 @@
       .map((part) => part[0]?.toUpperCase() ?? "")
       .join(""),
   );
-  const stateLabel = {
-    connected: "Connected",
-    checking: "Connecting",
-    failed: "Needs attention",
-  } as const;
+  const stateLabel = $derived({
+    connected: t("Connected"),
+    checking: t("Connecting"),
+    failed: t("Needs attention"),
+  } as const);
 </script>
 
 <DropdownMenu.Root>
   <DropdownMenu.Trigger
     class={["account", (collapsed || compact) && "icon-only"]}
-    aria-label={`Account and settings for ${name}`}
+    aria-label={t("Account and settings for {name}", { name })}
   >
     <span class="avatar" aria-hidden="true">{initials}</span>
     {#if !collapsed && !compact}
@@ -58,7 +67,7 @@
         <span class="name">{name}</span>
         <span class="sub"
           >{ws.demo
-            ? "Browser preview"
+            ? t("Browser preview")
             : ws.auth.status.username || "myITS"}</span
         >
       </span>
@@ -80,8 +89,8 @@
           <span class="name">{name}</span>
           <span class="sub"
             >{ws.demo
-              ? "Sample workspace in your browser"
-              : ws.auth.status.username || "Signed in with myITS"}</span
+              ? t("Sample workspace in your browser")
+              : ws.auth.status.username || t("Signed in with myITS")}</span
           >
         </span>
       </div>
@@ -90,7 +99,7 @@
         <DropdownMenu.Separator class="ui-menu-separator" />
         <DropdownMenu.Group>
           <DropdownMenu.GroupHeading class="ui-menu-label"
-            >Connections</DropdownMenu.GroupHeading
+            >{t("Connections")}</DropdownMenu.GroupHeading
           >
           {#each ws.auth.status.apps as app (app.app)}
             <div class="service" title={app.message ?? undefined}>
@@ -105,7 +114,9 @@
               disabled={ws.auth.busy || ws.connecting}
               onSelect={() => ws.reconnect()}
             >
-              <Icon name="arrows-clockwise" size={16} />Reconnect services
+              <Icon name="arrows-clockwise" size={16} />{t(
+                "Reconnect services",
+              )}
             </DropdownMenu.Item>
           {/if}
         </DropdownMenu.Group>
@@ -117,13 +128,13 @@
         onValueChange={(value) => theme.set(value as typeof theme.preference)}
       >
         <DropdownMenu.GroupHeading class="ui-menu-label"
-          >Appearance</DropdownMenu.GroupHeading
+          >{t("Appearance")}</DropdownMenu.GroupHeading
         >
         {#each themeOptions as option (option.value)}
           <DropdownMenu.RadioItem class="ui-menu-item" value={option.value}>
             {#snippet children({ checked })}
               <Icon name={option.icon} size={16} />
-              {option.label}
+              {t(option.label)}
               {#if checked}<Icon
                   name="check"
                   size={14}
@@ -135,11 +146,15 @@
         {/each}
       </DropdownMenu.RadioGroup>
 
+      <DropdownMenu.Separator class="ui-menu-separator" />
+      <LanguageOptions />
+      <UpdateMenuItem />
+
       {#if ws.auth.native && !ws.demo}
         <DropdownMenu.Separator class="ui-menu-separator" />
         <DropdownMenu.Group>
           <DropdownMenu.GroupHeading class="ui-menu-label"
-            >Notifications</DropdownMenu.GroupHeading
+            >{t("Notifications")}</DropdownMenu.GroupHeading
           >
           {#each notifyOptions as option (option.name)}
             <DropdownMenu.CheckboxItem
@@ -171,7 +186,7 @@
         class="ui-menu-item"
         onSelect={() => (ws.shortcutsOpen = true)}
       >
-        <Icon name="keyboard" size={16} />Keyboard shortcuts
+        <Icon name="keyboard" size={16} />{t("Keyboard shortcuts")}
         <span class="trail"><Kbd keys={["?"]} /></span>
       </DropdownMenu.Item>
       {#if ws.demo}
@@ -179,7 +194,7 @@
           class="ui-menu-item"
           onSelect={() => void goto("/login")}
         >
-          <Icon name="door-open" size={16} />Leave sample workspace
+          <Icon name="door-open" size={16} />{t("Leave sample workspace")}
         </DropdownMenu.Item>
       {:else}
         <DropdownMenu.Item
@@ -187,7 +202,7 @@
           disabled={ws.auth.busy}
           onSelect={() => (ws.logoutOpen = true)}
         >
-          <Icon name="sign-out" size={16} />Log out
+          <Icon name="sign-out" size={16} />{t("Log out")}
         </DropdownMenu.Item>
       {/if}
     </DropdownMenu.Content>

@@ -1,14 +1,11 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import {
-    formatDay,
-    itsApps,
-    jakartaToday,
-    sampleAnnouncements,
-  } from "../data";
-  import { relativeTime } from "../format";
+  import { itsApps, jakartaToday, sampleAnnouncements } from "../data";
+  import { formatDay } from "$lib/workspace/display-format.svelte";
+  import { relativeTime } from "$lib/workspace/display-format.svelte";
   import { getWorkspace } from "../workspace.svelte";
 
   /** The latest posts in each course's announcements forum on Classroom. */
@@ -27,7 +24,8 @@
   );
   const problem = $derived(
     ws.announcements.error && ws.announcements.updatedAt !== null
-      ? ws.announcements.error + " Showing the last successful announcements."
+      ? ws.announcements.error +
+          t(" Showing the last successful announcements.")
       : ws.announcements.error,
   );
 
@@ -44,10 +42,10 @@
 
 <section class="block" aria-labelledby="news-title">
   <header class="block-head">
-    <h2 id="news-title">Announcements</h2>
+    <h2 id="news-title">{t("Announcements")}</h2>
     {#if data && !ws.demo}<span class="count num"
         >{data.coursesChecked}
-        {data.coursesChecked === 1 ? "course" : "courses"}</span
+        {data.coursesChecked === 1 ? t("course") : t("courses")}</span
       >{/if}
   </header>
   {#if problem}
@@ -59,13 +57,14 @@
           variant="ghost"
           icon="arrows-clockwise"
           disabled={ws.classroomBusy}
-          onclick={() => ws.retryClassroom("announcements")}>Try again</Button
+          onclick={() => ws.retryClassroom("announcements")}
+          >{t("Try again")}</Button
         >
       {/if}
     </div>
   {/if}
   {#if loading}
-    <div class="rows" role="status" aria-label="Loading announcements">
+    <div class="rows" role="status" aria-label={t("Loading announcements")}>
       {#each [82, 66, 74] as width (width)}
         <span class="skeleton" style="width: {width}%; height: 0.875rem"></span>
       {/each}
@@ -73,8 +72,8 @@
   {:else if !posts.length && !problem}
     <p class="state">
       {ws.classroomState === "connected" || ws.demo
-        ? "No announcements in your current courses."
-        : "Connect Classroom to see course announcements."}
+        ? t("No announcements in your current courses.")
+        : t("Connect Classroom to see course announcements.")}
     </p>
   {:else if posts.length}
     <ul>
@@ -92,7 +91,7 @@
               <span class="title">{post.title}</span>
               <span class="meta">
                 <CourseTag name={post.course} size="sm" />
-                <span class="course">{post.course}</span>
+                <span class="course">{ws.classroomName(post.course)}</span>
                 {#if when(post.postedAt)}<span class="num"
                     >· {when(post.postedAt)}</span
                   >{/if}

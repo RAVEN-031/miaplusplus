@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, serviceMessage, t } from "$lib/i18n/locale.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
@@ -17,10 +18,20 @@
    * Every course on the MIA transcript by semester, with a count of each
    * letter grade.
    */
+  let {
+    pageIpk = null,
+  }: {
+    /** MIA's IPK already shown at the top of the page, if any. */
+    pageIpk?: number | null;
+  } = $props();
   const ws = getWorkspace();
 
   const data = $derived(ws.demo ? sampleTranscript() : ws.transcript);
-  const courses = $derived(gradedCourses(data?.transkrip ?? []));
+  /** One IPK per page: a worked-out one only stands in when MIA gave none. */
+  const showComputed = $derived(data?.ipk == null && pageIpk == null);
+  const courses = $derived(
+    gradedCourses(data?.transkrip ?? [], locale.language),
+  );
   const semesters = $derived(bySemester(courses));
   const computed = $derived(average(courses));
   const letters = $derived(distribution(courses));
@@ -31,62 +42,69 @@
   let openSemester = $state<string>();
 </script>
 
-{#if data && ws.transcriptError && ws.miaState === "connected"}
+<!-- A failed record request is already the page's notice; this one is only
+     for the transcript failing on its own. -->
+{#if data && ws.transcriptError && !ws.record.error && ws.miaState === "connected"}
   <Notice tone="warning">
-    {ws.transcriptError} Showing the last successful transcript.
+    {serviceMessage(ws.transcriptError)}
+    {t("Showing the last successful transcript.")}
     {#snippet action()}
       <Button size="sm" variant="secondary" onclick={() => ws.record.load()}
-        >Try again</Button
+        >{t("Try again")}</Button
       >
     {/snippet}
   </Notice>
 {/if}
 
 {#if loading}
-  <div class="rows" role="status" aria-label="Loading transcript">
+  <div class="rows" role="status" aria-label={t("Loading transcript")}>
     {#each [1, 2, 3] as row (row)}<span class="skeleton" style="height: 1.25rem"
       ></span>{/each}
   </div>
 {:else if !data}
   <EmptyState
     icon="graduation-cap"
-    title="The transcript is unavailable"
+    title={t("The transcript is unavailable")}
     compact
+    level={3}
   >
-    {ws.transcriptError || "Connect MIA to load your transcript."}
+    {serviceMessage(ws.transcriptError) ||
+      t("Connect MIA to load your transcript.")}
     {#snippet action()}
       {#if ws.transcriptError && ws.miaState === "connected"}
         <Button
           size="sm"
           variant="secondary"
           icon="arrows-clockwise"
-          onclick={() => ws.record.load()}>Try again</Button
+          onclick={() => ws.record.load()}>{t("Try again")}</Button
         >
       {/if}
     {/snippet}
   </EmptyState>
 {:else if !courses.length}
-  <p class="note">MIA's transcript has no graded courses yet.</p>
+  <p class="note">
+    {t("No grades yet. They appear here once lecturers publish them in MIA.")}
+  </p>
 {:else}
   <div class="top">
     <dl class="facts num">
       <div>
-        <dt>Courses</dt>
+        <dt>{t("Courses")}</dt>
         <dd>{courses.length}</dd>
       </div>
       <div>
-        <dt>SKS graded</dt>
+        <dt>{t("SKS graded")}</dt>
         <dd>{courses.reduce((sum, c) => sum + c.sks, 0)}</dd>
       </div>
-      {#if data.ipk == null}
-        <!-- MIA's own IPK leads the page; one worked out here differs, so it shows. -->
+      {#if showComputed}
+        <!-- MIA gave no IPK anywhere, so one worked out from grades stands in. -->
         <div>
-          <dt>IPK from grades</dt>
+          <dt>{t("IPK from grades")}</dt>
           <dd>{computed?.toFixed(2) ?? "—"}</dd>
         </div>
       {/if}
     </dl>
-    <ul class="letters" aria-label="Grades by letter">
+    <ul class="letters" aria-label={t("Grades by letter")}>
       {#each letters as item (item.letter)}
         <li>
           <span class="plate">{item.letter}</span>
@@ -108,17 +126,17 @@
         >
           <span>{group.label}</span>
           <span class="num meta">{group.sks} SKS</span>
-          <span class="num ips">IPS {group.ips?.toFixed(2) ?? "—"}</span>
+          <span class="num ips">{t("IPS")} {group.ips?.toFixed(2) ?? "—"}</span>
           <Icon name="caret-down" size={14} class={open ? "flip" : ""} />
         </button>
         {#if open}
           <table>
             <thead>
               <tr>
-                <th scope="col">Code</th>
-                <th scope="col">Course</th>
+                <th scope="col">{t("Code")}</th>
+                <th scope="col">{t("Course")}</th>
                 <th scope="col" class="n">SKS</th>
-                <th scope="col" class="n">Grade</th>
+                <th scope="col" class="n">{t("Grade")}</th>
               </tr>
             </thead>
             <tbody>
@@ -137,9 +155,11 @@
     {/each}
   </ul>
   <p class="note">
-    {data.ipk != null
-      ? "IPS here is worked out from each course's counted grade."
-      : "IPK and IPS here are worked out from each course's counted grade, so they can differ from MIA's."}
+    {showComputed
+      ? t(
+          "IPK and IPS here are worked out from each course's counted grade, so they can differ from MIA's.",
+        )
+      : t("IPS here is worked out from each course's counted grade.")}
   </p>
 {/if}
 

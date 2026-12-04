@@ -62,7 +62,7 @@ describe("allowanceText and byRisk", () => {
       "1 absence left",
     );
     expect(allowanceText(attendanceRisk(stats(9, 0, 0, 5), 80))).toBe(
-      "2 meetings below the minimum",
+      "2 absences over the limit",
     );
   });
 

@@ -1,4 +1,6 @@
 import { courseKey } from "../../components/course/key";
+import { translate, type Language, type Message } from "../../i18n/messages";
+import { localizedName } from "../classroom/course-names";
 import {
   addDays,
   miaDate,
@@ -20,7 +22,7 @@ export type CoursePresensi = {
 /** Lecture weeks in an ITS semester, used only when MIA gives no plan. */
 const semesterWeeks = 16;
 
-const attendanceText: Record<string, string> = {
+const attendanceText: Record<string, Message> = {
   H: "Present",
   I: "Excused",
   S: "Sick",
@@ -66,12 +68,14 @@ export function semesterClasses({
   presensi,
   today,
   teachingWeek,
+  language,
 }: {
   courses: MiaCourse[];
   current: AgendaEvent[];
   presensi: CoursePresensi[] | null;
   today: string;
   teachingWeek: number | null;
+  language?: Language;
 }): AgendaEvent[] {
   const monday = mondayOf(today);
   const nextMonday = addDays(monday, 7);
@@ -111,8 +115,12 @@ export function semesterClasses({
         const number = meeting.pertemuan_ke ?? index + 1;
         const status = meeting.jenis_hadir
           ? attendanceText[meeting.jenis_hadir]
-          : "Not recorded";
-        const topic = meeting.topik_kuliah || meeting.topik_kuliah_en;
+          : undefined;
+        const topic = localizedName(
+          language ?? "id",
+          meeting.topik_kuliah,
+          meeting.topik_kuliah_en,
+        );
         past.push({
           id: `${prefix}meeting-${number}-${index}`,
           kind: "class",
@@ -130,7 +138,11 @@ export function semesterClasses({
           url: match
             ? `https://mia.its.ac.id/presensi/detail?id_kelas=${encodeURIComponent(String(match.course.id_kelas))}&is_riwayat=1`
             : sample?.url,
-          description: `Meeting ${number}: ${status}.${topic ? ` ${topic}` : ""}`,
+          description:
+            translate(language ?? "en", "Meeting {number}: {status}.", {
+              number,
+              status: translate(language ?? "en", status ?? "Not recorded"),
+            }) + (topic ? ` ${topic}` : ""),
         });
       });
     } else if (presensi) {

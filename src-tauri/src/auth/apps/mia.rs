@@ -2,7 +2,7 @@ use super::{AuthResult, Connection, Context, decode_cookie, read_body_with_limit
 use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub(in crate::auth) const SESSION_EXPIRED: &str =
     "The MIA session expired. Reconnect MIA and try again.";
@@ -121,6 +121,8 @@ struct StudyPlanDetail {
 pub struct MiaCourse {
     #[serde(deserialize_with = "trimmed")]
     nama_mk: String,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    nama_mk_en: Option<String>,
     kode_mk: String,
     kelas: String,
     jadwal_berulang: Vec<MiaSlot>,
@@ -633,6 +635,32 @@ impl Connection {
         context: &Context,
     ) -> AuthResult<Vec<MiaCourse>> {
         let semester = self.active_semester(context).await?;
+        let (local, english) = tokio::join!(
+            self.mia_schedule_language(&semester, "id", context),
+            self.mia_schedule_language(&semester, "en", context)
+        );
+        let mut courses = local?;
+        if let Ok(english) = english {
+            let mut names: HashMap<_, _> = english
+                .into_iter()
+                .filter(|course| !course.nama_mk.is_empty())
+                .map(|course| ((course.kode_mk, course.kelas), course.nama_mk))
+                .collect();
+            for course in &mut courses {
+                if let Some(name) = names.remove(&(course.kode_mk.clone(), course.kelas.clone())) {
+                    course.nama_mk_en = Some(name);
+                }
+            }
+        }
+        Ok(courses)
+    }
+
+    async fn mia_schedule_language(
+        &self,
+        semester: &str,
+        language: &str,
+        context: &Context,
+    ) -> AuthResult<Vec<MiaCourse>> {
         let mut courses = Vec::new();
         let mut seen = HashSet::new();
         for offset in (0..500).step_by(PAGE_SIZE) {
@@ -640,11 +668,11 @@ impl Connection {
                 .mia_data::<Vec<MiaCourse>>(
                     "/api/jadwal-perkuliahan/jadwal-kuliah",
                     &[
-                        ("smt_id", &semester),
+                        ("smt_id", semester),
                         ("mhs_id", "me"),
                         ("offset", &offset.to_string()),
                         ("limit", &PAGE_SIZE.to_string()),
-                        ("language", "id"),
+                        ("language", language),
                     ],
                     context,
                 )

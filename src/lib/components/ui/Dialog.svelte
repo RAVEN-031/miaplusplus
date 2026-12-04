@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import { Dialog } from "bits-ui";
   import type { Snippet } from "svelte";
   import IconButton from "./IconButton.svelte";
@@ -58,7 +59,7 @@
           </div>
           <Dialog.Close>
             {#snippet child({ props })}
-              <IconButton {...props} icon="x" label="Close" size="sm" />
+              <IconButton {...props} icon="x" label={t("Close")} size="sm" />
             {/snippet}
           </Dialog.Close>
         </header>

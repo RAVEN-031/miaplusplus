@@ -1,7 +1,8 @@
 import type { IconName } from "$lib/components/ui/Icon.svelte";
 import type { ActivityKind, AgendaEvent, Submission } from "../data";
+import type { Message } from "../../i18n/messages";
 
-export const activityLabels: Record<ActivityKind, string> = {
+export const activityLabels: Record<ActivityKind, Message> = {
   assign: "Assignment",
   quiz: "Quiz",
   forum: "Forum",
@@ -11,7 +12,7 @@ export const activityLabels: Record<ActivityKind, string> = {
 };
 
 /** Written out, because "Quiz" does not pluralise by adding an s. */
-export const activityPlurals: Record<ActivityKind, string> = {
+export const activityPlurals: Record<ActivityKind, Message> = {
   assign: "Assignments",
   quiz: "Quizzes",
   forum: "Forums",
@@ -30,7 +31,7 @@ export const activityIcons: Record<ActivityKind, IconName> = {
 };
 
 export type StatusBadge = {
-  label: string;
+  label: Message;
   tone: "neutral" | "danger" | "warning" | "success";
 };
 
@@ -41,10 +42,15 @@ export type StatusBadge = {
 export function submissionBadge(
   submission: Submission | undefined,
   passed: boolean,
+  activity?: AgendaEvent["activity"],
 ): StatusBadge | null {
   switch (submission) {
     case "submitted":
-      return { label: "Submitted", tone: "success" };
+      // A quiz is "submitted" once Classroom shows a finished attempt.
+      return {
+        label: activity === "quiz" ? "Finished" : "Submitted",
+        tone: "success",
+      };
     case "draft":
       return { label: "Draft, not submitted", tone: "warning" };
     case "not_submitted":
@@ -54,6 +60,12 @@ export function submissionBadge(
     default:
       return null;
   }
+}
+
+/** Classroom shows the work handed in: a submitted assignment or a finished
+ *  quiz attempt. Shown struck through, as done. */
+export function isFinished(event: AgendaEvent): boolean {
+  return event.kind === "deadline" && event.submission === "submitted";
 }
 
 /** Whether the student may still have something to do for this deadline. */

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import Badge from "$lib/components/ui/Badge.svelte";
   import { signedGrade } from "./record";
 
@@ -10,6 +11,6 @@
   tone={change > 0 ? "success" : change < 0 ? "danger" : "neutral"}
   icon={change > 0 ? "trend-up" : change < 0 ? "trend-down" : "minus"}
   ><span class="num">{signedGrade(change)}</span><span class="sr-only">
-    from semester {from}</span
+    {t("from semester")} {from}</span
   ></Badge
 >

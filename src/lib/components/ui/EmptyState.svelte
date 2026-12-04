@@ -9,12 +9,15 @@
     children,
     action,
     compact = false,
+    level = 2,
   }: {
     icon: IconName;
     title: string;
     children?: Snippet;
     action?: Snippet;
     compact?: boolean;
+    /** Heading level of the title, one below the section it sits in. */
+    level?: 2 | 3 | 4;
   } = $props();
 </script>
 
@@ -22,7 +25,7 @@
   <span class="art"
     ><Icon name={icon} weight="duotone" size={compact ? 24 : 32} /></span
   >
-  <p class="title">{title}</p>
+  <svelte:element this={`h${level}`} class="title">{title}</svelte:element>
   {#if children}<p class="text">{@render children()}</p>{/if}
   {#if action}<div class="action">{@render action()}</div>{/if}
 </div>

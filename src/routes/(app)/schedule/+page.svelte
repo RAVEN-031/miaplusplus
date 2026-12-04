@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from "$lib/i18n/locale.svelte";
   import Badge from "$lib/components/ui/Badge.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
@@ -6,7 +7,8 @@
   import Notice from "$lib/components/ui/Notice.svelte";
   import Segmented from "$lib/components/ui/Segmented.svelte";
   import ToggleChip from "$lib/components/ui/ToggleChip.svelte";
-  import { formatDay, mondayOf, type AgendaEvent } from "$lib/workspace/data";
+  import { mondayOf, type AgendaEvent } from "$lib/workspace/data";
+  import { formatDay } from "$lib/workspace/display-format.svelte";
   import { isTyping } from "$lib/workspace/keys";
   import AgendaList from "$lib/workspace/schedule/AgendaList.svelte";
   import MonthGrid from "$lib/workspace/schedule/MonthGrid.svelte";
@@ -144,18 +146,20 @@
 
 <svelte:window {onkeydown} />
 
-<PageHeader title="Schedule">
+<PageHeader title={t("Schedule")}>
   {#snippet context()}
-    <span aria-live="polite">{periodLabel(prefs.view, selected)}</span>
+    <span aria-live="polite"
+      >{periodLabel(prefs.view, selected, locale.tag)}</span
+    >
   {/snippet}
   {#snippet actions()}
-    {#if ws.demo}<Badge icon="info">Sample data</Badge>{/if}
+    {#if ws.demo}<Badge icon="info">{t("Sample data")}</Badge>{/if}
   {/snippet}
   {#snippet toolbar()}
-    <div class="nav" role="group" aria-label="Period">
+    <div class="nav" role="group" aria-label={t("Period")}>
       <IconButton
         icon="caret-left"
-        label={`Previous ${intervalName(prefs.view)}`}
+        label={t("Previous {value1}", { value1: t(intervalName(prefs.view)) })}
         keys={["J"]}
         onclick={() => go(-1)}
       />
@@ -163,18 +167,18 @@
         size="sm"
         variant="secondary"
         disabled={!prefs.date || prefs.date === ws.today}
-        onclick={goToday}>Today</Button
+        onclick={goToday}>{t("Today")}</Button
       >
       <IconButton
         icon="caret-right"
-        label={`Next ${intervalName(prefs.view)}`}
+        label={t("Next {value1}", { value1: t(intervalName(prefs.view)) })}
         keys={["K"]}
         onclick={() => go(1)}
       />
     </div>
-    <div class="filters" role="group" aria-label="Show">
-      <ToggleChip bind:pressed={prefs.classes}>Classes</ToggleChip>
-      <ToggleChip bind:pressed={prefs.deadlines}>Deadlines</ToggleChip>
+    <div class="filters" role="group" aria-label={t("Show")}>
+      <ToggleChip bind:pressed={prefs.classes}>{t("Classes")}</ToggleChip>
+      <ToggleChip bind:pressed={prefs.deadlines}>{t("Deadlines")}</ToggleChip>
     </div>
     <div class="views">
       <Segmented
@@ -183,8 +187,11 @@
           travel = 0;
           stepped = false;
         }}
-        options={viewOptions}
-        label="Calendar view"
+        options={viewOptions.map((option) => ({
+          ...option,
+          label: t(option.label),
+        }))}
+        label={t("Calendar view")}
         size="sm"
       />
     </div>
@@ -194,29 +201,39 @@
 <div class="content">
   <SyncNotices services={["classroom", "mia"]} />
   {#if pastPending}
-    <Notice tone="neutral" live>Loading earlier classes from Presensi.</Notice>
+    <Notice tone="neutral" live
+      >{t("Loading earlier classes from Presensi.")}</Notice
+    >
   {:else if outsideSemester && classSpan}
     <Notice tone="neutral" icon="calendar-blank" live>
-      Classes this semester run from {formatDay(classSpan.first, {
+      {t("Classes this semester run from")}
+      {formatDay(classSpan.first, {
         day: "numeric",
         month: "short",
-      })} to {formatDay(classSpan.last, { day: "numeric", month: "short" })}.
+      })}
+      {t("to")}
+      {formatDay(classSpan.last, { day: "numeric", month: "short" })}.
       {#snippet action()}
-        <Button size="sm" variant="ghost" onclick={goToday}>This week</Button>
+        <Button size="sm" variant="ghost" onclick={goToday}
+          >{t("This week")}</Button
+        >
       {/snippet}
     </Notice>
   {/if}
   {#if outsideDeadlineRange}
     <Notice tone="neutral" icon="calendar-blank" live>
-      Classroom deadlines are loaded from {formatDay(ws.firstDate!, {
+      {t("Classroom deadlines are loaded from")}
+      {formatDay(ws.firstDate!, {
         day: "numeric",
         month: "short",
-      })} to {formatDay(ws.lastDate!, { day: "numeric", month: "short" })}.
+      })}
+      {t("to")}
+      {formatDay(ws.lastDate!, { day: "numeric", month: "short" })}.
     </Notice>
   {/if}
 
   {#if loading}
-    <div class="loading" role="status" aria-label="Loading schedule">
+    <div class="loading" role="status" aria-label={t("Loading schedule")}>
       {#each [0, 1, 2, 3, 4] as row (row)}
         <div class="loading-row">
           <span class="skeleton" style="width: 3rem; height: 1.75rem"></span>
@@ -230,15 +247,15 @@
       {/each}
     </div>
   {:else if !prefs.classes && !prefs.deadlines}
-    <EmptyState icon="calendar-blank" title="Everything is filtered out">
-      Turn on Classes or Deadlines to fill the calendar.
+    <EmptyState icon="calendar-blank" title={t("Everything is filtered out")}>
+      {t("Turn on Classes or Deadlines to fill the calendar.")}
       {#snippet action()}
         <Button
           size="sm"
           onclick={() => {
             prefs.classes = true;
             prefs.deadlines = true;
-          }}>Show everything</Button
+          }}>{t("Show everything")}</Button
         >
       {/snippet}
     </EmptyState>
@@ -259,6 +276,11 @@
             {@render nothing()}
           {/if}
         {:else if prefs.view === "week" || prefs.view === "day"}
+          <!-- Said above the grid, where it is seen before the empty hours. -->
+          {#if !visibleCount}<p class="quiet">
+              {t("Nothing scheduled")}
+              {prefs.view === "day" ? t("on this day") : t("this week")}.
+            </p>{/if}
           <WeekGrid
             {days}
             {byDay}
@@ -267,12 +289,10 @@
             onselect={(event) => ws.openEvent(event)}
             onday={openDay}
           />
-          {#if !visibleCount}<p class="quiet">
-              Nothing scheduled {prefs.view === "day"
-                ? "on this day"
-                : "this week"}.
-            </p>{/if}
         {:else if prefs.view === "month"}
+          {#if !visibleCount}<p class="quiet">
+              {t("Nothing scheduled this month.")}
+            </p>{/if}
           <MonthGrid
             {days}
             month={selected.slice(0, 7)}
@@ -297,13 +317,13 @@
 
 {#snippet nothing()}
   <div class="frame">
-    <EmptyState icon="calendar-blank" title="Nothing scheduled this week">
+    <EmptyState icon="calendar-blank" title={t("Nothing scheduled this week")}>
       {ws.classesReady && ws.deadlinesReady
-        ? "No classes or deadlines fall in this week."
-        : "Some services have not loaded, so this week may be incomplete."}
+        ? t("No classes or deadlines fall in this week.")
+        : t("Some services have not loaded, so this week may be incomplete.")}
       {#snippet action()}
         <Button size="sm" variant="secondary" onclick={goToday}
-          >Go to this week</Button
+          >{t("Go to this week")}</Button
         >
       {/snippet}
     </EmptyState>
@@ -355,7 +375,7 @@
     gap: var(--space-4);
   }
   .quiet {
-    margin: 0;
+    margin: 0 0 var(--space-3);
     color: var(--fg-muted);
     font-size: var(--text-sm);
     text-align: center;

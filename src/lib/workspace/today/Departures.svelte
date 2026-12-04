@@ -1,7 +1,12 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { stillOpen, submissionBadge } from "../assignments/status";
+  import {
+    isFinished,
+    stillOpen,
+    submissionBadge,
+  } from "../assignments/status";
   import { eventTimestamp, type AgendaEvent } from "../data";
   import {
     courseOf,
@@ -10,7 +15,7 @@
     relativeTime,
     standing,
     type Standing,
-  } from "../format";
+  } from "$lib/workspace/display-format.svelte";
 
   /**
    * The day as a departures board: time, line, room, and where each item
@@ -37,15 +42,23 @@
     const start = eventTimestamp(event);
     if (event.kind === "deadline")
       return state === "done"
-        ? (submissionBadge(event.submission, true)?.label ?? "Deadline passed")
+        ? t(
+            submissionBadge(event.submission, true, event.activity)?.label ??
+              "Deadline passed",
+          )
         : stillOpen(event)
-          ? `Due ${relativeTime(start, now)}`
-          : "Submitted";
-    if (state === "done") return "Done";
+          ? t("Due {value1}", { value1: relativeTime(start, now) })
+          : t(
+              submissionBadge(event.submission, false, event.activity)?.label ??
+                "Nothing to submit",
+            );
+    if (state === "done") return t("Done");
     if (state === "now")
-      return `Ends ${relativeTime(endTimestamp(event), now)}`;
+      return t("Ends {value1}", {
+        value1: relativeTime(endTimestamp(event), now),
+      });
     // Matches the side peek: "Starts in 18 h", like "Ends in" and "Due in".
-    return `Starts ${relativeTime(start, now)}`;
+    return t("Starts {value1}", { value1: relativeTime(start, now) });
   }
 
   function progress(event: AgendaEvent) {
@@ -58,7 +71,8 @@
 <ol class="board" class:dense aria-label={label}>
   {#if !dense}
     <li class="columns" aria-hidden="true">
-      <span>Time</span><span>Course</span><span>Room</span><span>Status</span>
+      <span>{t("Time")}</span><span>{t("Course")}</span><span>{t("Room")}</span
+      ><span>{t("Status")}</span>
     </li>
   {/if}
   {#each events as event, index (event.id)}
@@ -69,6 +83,7 @@
         type="button"
         class={["row", state]}
         class:deadline
+        class:finished={isFinished(event)}
         onclick={() => onselect(event)}
       >
         <span class="time num">
@@ -84,11 +99,11 @@
             <span class="title">{event.title}</span>
             <span class="sub"
               >{deadline
-                ? `Deadline · ${event.course}`
+                ? t("Deadline · {value1}", { value1: event.course })
                 : event.course && event.course !== event.title
                   ? event.course
                   : duration(event.time, event.endTime) ||
-                    "Class"}{#if event.location}<span class="sub-room"
+                    t("Class")}{#if event.location}<span class="sub-room"
                   ><span class="plate small">{event.location}</span></span
                 >{/if}</span
             >
@@ -108,9 +123,9 @@
             />{/if}
           <span class="status-text">
             {#if state === "now"}<span class="sr-only"
-                >In progress.
+                >{t("In progress.")}
               </span>{:else if state === "next"}<span class="next-label"
-                >Next</span
+                >{t("Next")}</span
               >
             {/if}{statusText(event, state)}
           </span>
@@ -364,5 +379,11 @@
       outline: 2px solid Highlight;
       outline-offset: -2px;
     }
+  }
+  /* Handed in: struck through, like a ticked-off list. */
+  .finished .title {
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in oklch, currentColor 60%, transparent);
+    color: var(--fg-muted);
   }
 </style>

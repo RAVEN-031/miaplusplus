@@ -1,13 +1,11 @@
 <script lang="ts">
+  import { isFinished } from "../assignments/status";
+  import { t } from "$lib/i18n/locale.svelte";
   import { lineStyle } from "$lib/components/course/courses.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import {
-    formatDay,
-    formatJakartaTime,
-    minutesOf,
-    type AgendaEvent,
-  } from "../data";
-  import { courseOf, timeRange } from "../format";
+  import { formatJakartaTime, minutesOf, type AgendaEvent } from "../data";
+  import { formatDay } from "$lib/workspace/display-format.svelte";
+  import { courseOf, timeRange } from "$lib/workspace/display-format.svelte";
   import { hourRange, lanes } from "./schedule";
 
   /**
@@ -75,7 +73,7 @@
         class="day-head"
         class:today={isToday}
         aria-current={isToday ? "date" : undefined}
-        aria-label={`${formatDay(day, { weekday: "long", day: "numeric", month: "long" })}${single ? "" : ", open in day view"}`}
+        aria-label={`${formatDay(day, { weekday: "long", day: "numeric", month: "long" })}${single ? "" : t(", open in day view")}`}
         disabled={single}
         onclick={() => onday(day)}
       >
@@ -89,16 +87,20 @@
 
   {#if hasDeadlines}
     <div class="due-strip">
-      <span class="gutter-head due-label">Due</span>
+      <span class="gutter-head due-label">{t("Due")}</span>
       {#each columns as column, columnIndex (column.day)}
         <div class="due-cell">
           {#each column.deadlines as event, index (event.id)}
             <button
               type="button"
               class="due course-tone drop-in"
+              class:finished={isFinished(event)}
               style:--i={columnIndex + index}
               style={lineStyle(courseOf(event))}
-              title={`${event.title}, due ${event.time}`}
+              title={t("{value1}, due {value2}", {
+                value1: event.title,
+                value2: event.time,
+              }) + (isFinished(event) ? ` · ${t("Done")}` : "")}
               onclick={() => onselect(event)}
             >
               <Icon name="flag" weight="fill" size={10} />
@@ -159,13 +161,16 @@
               style:--i={columnIndex + index}
               class:short
               style={lineStyle(courseOf(event))}
-              aria-label={`${event.title}, ${timeRange(event)} WIB${event.location ? `, room ${event.location}` : ""}`}
+              aria-label={`${event.title}, ${timeRange(event)} WIB${event.location ? t(", room {value1}", { value1: event.location }) : ""}`}
               onclick={() => onselect(event)}
             >
               <span class="block-time num">{timeRange(event)}</span>
               <span class="block-title">{event.title}</span>
-              {#if event.location && !short}<span class="block-room"
-                  >{event.location}</span
+              {#if !short && (event.courseCode || event.location)}<span
+                  class="block-room"
+                  >{[event.courseCode, event.location]
+                    .filter(Boolean)
+                    .join(" · ")}</span
                 >{/if}
             </button>
           </div>
@@ -432,5 +437,10 @@
     .now::before {
       background: Highlight;
     }
+  }
+  /* Handed in: struck through, like a ticked-off list. */
+  .finished .due-title {
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in oklch, currentColor 60%, transparent);
   }
 </style>

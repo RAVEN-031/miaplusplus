@@ -36,6 +36,7 @@ export const icons = /** @type {const} */ ({
   "clipboard-text": ["regular", "fill", "duotone"],
   clock: ["regular"],
   "clock-countdown": ["regular", "fill"],
+  "download-simple": ["regular"],
   "cloud-slash": ["regular", "duotone"],
   columns: ["regular"],
   command: ["regular"],

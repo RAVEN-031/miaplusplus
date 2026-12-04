@@ -1,17 +1,18 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
   import { courseKey } from "$lib/components/course/courses.svelte";
   import Badge from "$lib/components/ui/Badge.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
+  import { eventTimestamp, itsApps, mondayOf, type AgendaEvent } from "../data";
+  import { formatDay } from "$lib/workspace/display-format.svelte";
   import {
-    eventTimestamp,
-    formatDay,
-    itsApps,
-    mondayOf,
-    type AgendaEvent,
-  } from "../data";
-  import { courseOf, dayLabel, longDate, relativeTime } from "../format";
+    courseOf,
+    dayLabel,
+    longDate,
+    relativeTime,
+  } from "$lib/workspace/display-format.svelte";
   import { getWorkspace } from "../workspace.svelte";
   import { activityLabels, stillOpen, submissionBadge } from "./status";
 
@@ -28,7 +29,9 @@
   const due = $derived(eventTimestamp(event));
   const passed = $derived(!event.dateless && due < ws.now);
   const url = $derived(event.url || itsApps[2].url);
-  const badge = $derived(submissionBadge(event.submission, passed));
+  const badge = $derived(
+    submissionBadge(event.submission, passed, event.activity),
+  );
   const key = $derived(courseKey(courseOf(event)));
   const sameCourse = $derived(
     ws.upcomingDeadlines.filter(
@@ -39,7 +42,7 @@
   const meetings = $derived(
     ws.classes.filter(
       (item) =>
-        courseKey(item.title) === key &&
+        courseKey(courseOf(item)) === key &&
         mondayOf(item.date) === mondayOf(ws.today),
     ),
   );
@@ -52,7 +55,8 @@
       <span>{event.course || "Classroom"}</span>
     </span>
     <h2 id="deadline-title">{event.title}</h2>
-    {#if event.dateless}<Badge tone="neutral">No due date</Badge>{:else}<Badge
+    {#if event.dateless}<Badge tone="neutral">{t("No due date")}</Badge
+      >{:else}<Badge
         tone={passed
           ? "neutral"
           : due - ws.now < 86_400_000 && stillOpen(event)
@@ -61,46 +65,50 @@
         dot
       >
         {passed
-          ? `Passed ${relativeTime(due, ws.now)}`
-          : `Due ${relativeTime(due, ws.now)}`}
+          ? t("Passed {value1}", { value1: relativeTime(due, ws.now) })
+          : t("Due {value1}", { value1: relativeTime(due, ws.now) })}
       </Badge>{/if}
   </header>
 
   <dl>
     <div>
-      <dt><Icon name="clock" size={16} />Due</dt>
+      <dt><Icon name="clock" size={16} />{t("Due")}</dt>
       <dd>
-        {#if event.dateless}No due date{:else}{formatDay(
+        {#if event.dateless}{t("No due date")}{:else}{formatDay(
             event.date,
             longDate,
           )}{/if}
         <span class="sub num"
           >{event.dateless
-            ? "Classroom shows no due date or opening date."
+            ? t("Classroom shows no due date or opening date.")
             : event.undated
-              ? `${event.time} WIB. No due date in Classroom: due at the end of the week it opened.`
+              ? t(
+                  "{value1} WIB. No due date in Classroom: due at the end of the week it opened.",
+                  { value1: event.time },
+                )
               : `${event.time} WIB`}</span
         >
       </dd>
     </div>
     <div>
-      <dt><Icon name="clipboard-text" size={16} />Type</dt>
-      <dd>{activityLabels[event.activity ?? "assign"]}</dd>
+      <dt><Icon name="clipboard-text" size={16} />{t("Type")}</dt>
+      <dd>{t(activityLabels[event.activity ?? "assign"])}</dd>
     </div>
     {#if (event.activity ?? "assign") === "assign"}
       <div>
-        <dt><Icon name="check-circle" size={16} />Your submission</dt>
+        <dt><Icon name="check-circle" size={16} />{t("Your submission")}</dt>
         <dd>
-          {#if badge}<Badge tone={badge.tone} dot>{badge.label}</Badge
+          {#if badge}<Badge tone={badge.tone} dot>{t(badge.label)}</Badge
             >{:else if ws.checkingSubmissions}<span class="sub"
-              >Checking Classroom…</span
-            >{:else}<span class="sub">Not reported by Classroom</span>{/if}
+              >{t("Checking Classroom…")}</span
+            >{:else}<span class="sub">{t("Not reported by Classroom")}</span
+            >{/if}
         </dd>
       </div>
     {/if}
     <div>
-      <dt><Icon name="info" size={16} />Source</dt>
-      <dd>{ws.demo ? "Sample data" : "Classroom"}</dd>
+      <dt><Icon name="info" size={16} />{t("Source")}</dt>
+      <dd>{ws.demo ? t("Sample data") : "Classroom"}</dd>
     </div>
   </dl>
 
@@ -114,13 +122,13 @@
       rel="noopener noreferrer"
       iconRight="arrow-square-out"
       onclick={(click: MouseEvent) => ws.openExternal(click, url)}
-      >Open in Classroom</Button
+      >{t("Open in Classroom")}</Button
     >
   </div>
 
   {#if sameCourse.length}
     <section aria-labelledby="same-course">
-      <h3 id="same-course">Also due for this course</h3>
+      <h3 id="same-course">{t("Also due for this course")}</h3>
       <ul>
         {#each sameCourse as other (other.id)}
           <li>
@@ -138,7 +146,7 @@
 
   {#if meetings.length}
     <section aria-labelledby="meetings">
-      <h3 id="meetings">Class this week</h3>
+      <h3 id="meetings">{t("Class this week")}</h3>
       <ul>
         {#each meetings as item (item.id)}
           <li>

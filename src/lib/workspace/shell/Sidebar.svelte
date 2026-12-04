@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import { page } from "$app/state";
   import Brand from "$lib/components/Brand.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
@@ -44,15 +45,15 @@
   });
 </script>
 
-<aside class="sidebar" class:collapsed aria-label="Sidebar">
+<aside class="sidebar" class:collapsed aria-label={t("Sidebar")}>
   <div class="top">
-    <a class="brand" href="/dashboard" aria-label="MIA++, go to Today">
+    <a class="brand" href="/dashboard" aria-label={t("MIA++, go to Today")}>
       <Brand compact={collapsed} />
     </a>
     {#if !ws.railOnly}<IconButton
         class="toggle"
         icon="sidebar-simple"
-        label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
         keys={["["]}
         tooltipSide="right"
         onclick={() => ws.toggleSidebar()}
@@ -60,7 +61,7 @@
   </div>
 
   <Tooltip
-    label="Search"
+    label={t("Search")}
     keys={[modKey(), "K"]}
     side="right"
     disabled={!collapsed}
@@ -70,18 +71,18 @@
         {...props}
         type="button"
         class="search"
-        aria-label="Search"
+        aria-label={t("Search")}
         aria-keyshortcuts="Control+K Meta+K"
         onclick={() => (ws.commandOpen = true)}
       >
         <Icon name="magnifying-glass" size={16} />
-        <span class="label">Search</span>
+        <span class="label">{t("Search")}</span>
         <span class="label hint"><Kbd keys={[modKey(), "K"]} /></span>
       </button>
     {/snippet}
   </Tooltip>
 
-  <nav aria-label="Workspace" ontransitionend={measure}>
+  <nav aria-label={t("Workspace")} ontransitionend={measure}>
     <span
       class="marker"
       class:visible={marker.visible}
@@ -92,7 +93,7 @@
     {#each sections as section, index (section.id)}
       {@const active = current === section.id}
       <Tooltip
-        label={section.label}
+        label={t(section.label)}
         keys={["G", section.key]}
         side="right"
         disabled={!collapsed}
@@ -103,20 +104,22 @@
             bind:this={links[index]}
             href={section.href}
             aria-current={active ? "page" : undefined}
-            aria-label={collapsed ? section.label : undefined}
+            aria-label={collapsed ? t(section.label) : undefined}
           >
             <Icon
               name={section.icon}
               size={20}
               weight={active ? "fill" : "regular"}
             />
-            <span class="label">{section.label}</span>
+            <span class="label">{t(section.label)}</span>
             {#if section.id === "assignments" && dueThisWeek}
               <span
                 class="count num"
-                title={`${dueThisWeek} to do in the next 7 days`}
+                title={t("{dueThisWeek} to do in the next 7 days", {
+                  dueThisWeek,
+                })}
                 >{dueThisWeek}<span class="sr-only">
-                  to do this week</span
+                  {t("to do in the next 7 days")}</span
                 ></span
               >
             {/if}

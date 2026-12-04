@@ -1,8 +1,11 @@
 <script lang="ts">
+  import { isFinished } from "../assignments/status";
+  import { t } from "$lib/i18n/locale.svelte";
   import { lineStyle } from "$lib/components/course/courses.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { formatDay, type AgendaEvent } from "../data";
-  import { courseOf } from "../format";
+  import { type AgendaEvent } from "../data";
+  import { formatDay } from "$lib/workspace/display-format.svelte";
+  import { courseOf } from "$lib/workspace/display-format.svelte";
 
   /** Six weeks at a glance; any day opens in the day view. */
   let {
@@ -49,7 +52,7 @@
             type="button"
             class="date num"
             aria-current={day === today ? "date" : undefined}
-            aria-label={`${formatDay(day, { weekday: "long", day: "numeric", month: "long" })}, ${items.length} ${items.length === 1 ? "item" : "items"}`}
+            aria-label={`${formatDay(day, { weekday: "long", day: "numeric", month: "long" })}, ${items.length} ${items.length === 1 ? t("item") : t("items")}`}
             onclick={() => onday(day)}
             >{formatDay(day, { day: "numeric" })}</button
           >
@@ -59,8 +62,9 @@
                 type="button"
                 class="item course-tone"
                 class:deadline={event.kind === "deadline"}
+                class:finished={isFinished(event)}
                 style={lineStyle(courseOf(event))}
-                title={`${event.title}, ${event.time}`}
+                title={`${event.title}, ${event.time}${isFinished(event) ? ` · ${t("Done")}` : ""}`}
                 onclick={() => onselect(event)}
               >
                 {#if event.kind === "deadline"}<Icon
@@ -74,7 +78,7 @@
             {/each}
             {#if items.length > limit}
               <button type="button" class="more" onclick={() => onday(day)}
-                >{items.length - limit} more</button
+                >{items.length - limit} {t("more")}</button
               >
             {/if}
           </div>
@@ -227,5 +231,10 @@
       border-radius: var(--radius-2xs);
       rotate: 45deg;
     }
+  }
+  /* Handed in: struck through, like a ticked-off list. */
+  .finished .label {
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in oklch, currentColor 60%, transparent);
   }
 </style>

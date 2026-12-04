@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import Departures from "../today/Departures.svelte";
-  import { eventTimestamp, formatDay, type AgendaEvent } from "../data";
-  import { dayLabel } from "../format";
+  import { eventTimestamp, type AgendaEvent } from "../data";
+  import { formatDay } from "$lib/workspace/display-format.svelte";
+  import { dayLabel } from "$lib/workspace/display-format.svelte";
 
   /** The period as a list, day by day. Empty days stay visible but quiet. */
   let {
@@ -54,11 +56,17 @@
           events={items}
           {now}
           {next}
-          label={`Items on ${formatDay(day, { weekday: "long", day: "numeric", month: "long" })}`}
+          label={t("Items on {value1}", {
+            value1: formatDay(day, {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+            }),
+          })}
           {onselect}
         />
       {:else}
-        <p class="nothing">Nothing scheduled</p>
+        <p class="nothing">{t("Nothing scheduled")}</p>
       {/if}
     </section>
   {/each}

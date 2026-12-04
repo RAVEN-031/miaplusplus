@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { serviceMessage, t } from "$lib/i18n/locale.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import Notice from "$lib/components/ui/Notice.svelte";
+  import { formatJakartaTime } from "../data";
   import { getWorkspace } from "../workspace.svelte";
 
   /**
@@ -36,17 +38,28 @@
     ) {
       if (message) list.push({ id, message, busy, retry, reconnect: false });
     }
-    function stale(error: string, data: unknown) {
-      return error && data
-        ? error + " Showing the last successful refresh."
-        : error;
+    /** The error, and how old the data still on screen is. */
+    function stale(error: string, updatedAt: number | null) {
+      error = serviceMessage(error);
+      if (!error || updatedAt === null) return error;
+      const time = formatJakartaTime(new Date(updatedAt));
+      return ws.today === jakartaDay(updatedAt)
+        ? t("{error} Showing data from {time}.", { error, time })
+        : t("{error} Showing older data.", { error });
+    }
+    function oldest(times: (number | null)[]) {
+      const known = times.filter((time) => time !== null);
+      return known.length ? Math.min(...known) : null;
+    }
+    function jakartaDay(time: number) {
+      return new Date(time + 7 * 3_600_000).toISOString().slice(0, 10);
     }
 
     if (services.includes("classroom")) {
       if (ws.classroomState === "failed")
         list.push({
           id: "classroom",
-          message: "Classroom needs to reconnect before deadlines can load.",
+          message: t("Classroom needs to reconnect before deadlines can load."),
           reconnect: true,
           busy: reconnectBusy,
           retry: () => ws.reconnect(),
@@ -54,35 +67,40 @@
       else {
         addRetry(
           "classroom",
-          stale(ws.classroom.error, ws.timeline),
+          stale(ws.classroom.error, ws.classroom.updatedAt),
           ws.classroomBusy,
           () => ws.loadClassroom(),
         );
-        addRetry(
-          "submissions",
-          stale(
-            ws.classroomSubmissions.error,
-            ws.classroomSubmissions.updatedAt !== null,
-          ),
-          ws.classroomBusy,
-          () => ws.retryClassroom("submissions"),
+        // Submission statuses and finished work are one job to the student.
+        const detail = [ws.classroomSubmissions, ws.classroomFinished].filter(
+          (source) => source.error,
         );
-        addRetry(
-          "finished",
-          stale(
-            ws.classroomFinished.error,
-            ws.classroomFinished.updatedAt !== null,
-          ),
-          ws.classroomBusy,
-          () => ws.retryClassroom("finished"),
-        );
+        if (!ws.classroom.error && detail.length)
+          addRetry(
+            "submissions",
+            stale(
+              detail.length > 1
+                ? t(
+                    "Some submission statuses and finished work could not be loaded.",
+                  )
+                : detail[0].error,
+              oldest(detail.map((source) => source.updatedAt)),
+            ),
+            ws.classroomBusy,
+            () => {
+              if (ws.classroomSubmissions.error)
+                void ws.retryClassroom("submissions");
+              if (ws.classroomFinished.error)
+                void ws.retryClassroom("finished");
+            },
+          );
       }
     }
     if (services.includes("mia") || services.includes("attendance")) {
       if (ws.miaState === "failed")
         list.push({
           id: "mia",
-          message: "MIA needs to reconnect before your classes can load.",
+          message: t("MIA needs to reconnect before your classes can load."),
           reconnect: true,
           busy: reconnectBusy,
           retry: () => ws.reconnect(),
@@ -91,16 +109,16 @@
         if (services.includes("mia"))
           addRetry(
             "mia",
-            stale(ws.timetable.error, ws.courses),
+            stale(ws.timetable.error, ws.timetable.updatedAt),
             ws.timetable.loading,
             () => ws.timetable.load(),
           );
         if (services.includes("attendance"))
           addRetry(
             "attendance",
-            stale(ws.attendance.error, ws.attendance.data) ||
+            stale(ws.attendance.error, ws.attendance.updatedAt) ||
               (ws.incompleteAttendance
-                ? "Attendance totals are incomplete."
+                ? t("Attendance totals are incomplete.")
                 : ""),
             ws.attendance.loading,
             () => ws.loadAttendance(),
@@ -108,21 +126,21 @@
         if (services.includes("progress"))
           addRetry(
             "progress",
-            stale(ws.academicProgress.error, ws.progress),
+            stale(ws.academicProgress.error, ws.academicProgress.updatedAt),
             ws.academicProgress.loading,
             () => ws.academicProgress.load(),
           );
         if (services.includes("history"))
           addRetry(
             "history",
-            stale(ws.historyError, ws.history),
+            stale(ws.historyError, ws.record.updatedAt),
             ws.record.loading,
             () => ws.record.load(),
           );
         if (services.includes("week"))
           addRetry(
             "week",
-            stale(ws.week.error, ws.week.updatedAt !== null),
+            stale(ws.week.error, ws.week.updatedAt),
             ws.week.loading,
             () => ws.week.load(),
           );
@@ -132,7 +150,7 @@
       if (ws.skemState === "failed")
         list.push({
           id: "skem",
-          message: "Kemahasiswaan needs to reconnect before SKEM can load.",
+          message: t("Kemahasiswaan needs to reconnect before SKEM can load."),
           reconnect: true,
           busy: reconnectBusy,
           retry: () => ws.reconnect(),
@@ -140,7 +158,7 @@
       else
         addRetry(
           "skem",
-          stale(ws.skem.error, ws.skem.data),
+          stale(ws.skem.error, ws.skem.updatedAt),
           ws.skem.loading,
           () => ws.skem.load(),
         );
@@ -161,7 +179,7 @@
             icon="arrows-clockwise"
             loading={notice.busy}
             onclick={notice.retry}
-            >{notice.reconnect ? "Reconnect" : "Try again"}</Button
+            >{notice.reconnect ? t("Reconnect") : t("Try again")}</Button
           >
         {/snippet}
       </Notice>

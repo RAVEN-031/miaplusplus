@@ -4,8 +4,9 @@
   import { Tween, prefersReducedMotion } from "svelte/motion";
 
   /**
-   * A figure that rolls to its value when data arrives or changes. Assistive
-   * technology reads the final value only; reduced motion shows it at once.
+   * A figure shown at its value straight away, which rolls only when a
+   * refresh changes it. Assistive technology reads the final value only;
+   * reduced motion shows every change at once.
    */
   let {
     value,
@@ -15,7 +16,10 @@
     decimals?: number;
   } = $props();
 
-  const tween = new Tween(0, { duration: 700, easing: cubicOut });
+  const tween = new Tween(
+    untrack(() => value),
+    { duration: 700, easing: cubicOut },
+  );
 
   $effect(() => {
     const target = value;

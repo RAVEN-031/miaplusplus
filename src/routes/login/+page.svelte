@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { serviceMessage, t } from "$lib/i18n/locale.svelte";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import { AuthSession } from "$lib/auth.svelte";
@@ -9,45 +10,47 @@
   import Spinner from "$lib/components/ui/Spinner.svelte";
 
   const auth = new AuthSession();
+  /** theme-init.js sets the theme before first paint, so it is known here. */
+  const initialTheme =
+    document.documentElement.dataset.theme === "dark" ? "dark" : "light";
   let navigationError = $state("");
 
   onMount(() => auth.mount());
 
-  /** Both CC BY-SA: each credit must name the work, author and licence. */
-  const photos = [
+  const photos = $derived([
     {
       theme: "light",
-      src: "/images/campus-litbang.webp",
-      width: 1400,
-      height: 1754,
-      alt: "The ITS research tower in Sukolilo, Surabaya, against a pale sky",
-      title: "Gedung Litbang ITS",
+      src: "/images/campus-research-center.jpg",
+      width: 3126,
+      height: 2064,
+      alt: t("The ITS Research Center Building under a blue sky"),
+      title: "ITS Research Center Building",
       source:
-        "https://commons.wikimedia.org/wiki/File:Gedung_Litbang_ITS_(34724191986).jpg",
-      author: "Ya, saya inBaliTimur",
-      license: "CC BY-SA 2.0",
-      licenseUrl: "https://creativecommons.org/licenses/by-sa/2.0/",
+        "https://www.its.ac.id/drpm/direktorat-riset-dan-pengabdian-kepada-masyarakat-2/its-research-center-building-4/",
+      author: null,
+      license: null,
+      licenseUrl: null,
     },
     {
       theme: "dark",
       src: "/images/campus-library-night.webp",
       width: 1800,
       height: 1048,
-      alt: "The ITS library in Sukolilo, Surabaya, lit up at night",
+      alt: t("The ITS library in Sukolilo, Surabaya, lit up at night"),
       title: "ITS Library",
       source: "https://commons.wikimedia.org/wiki/File:ITS_Library.jpg",
       author: "Institut Teknologi Sepuluh Nopember",
       license: "CC BY-SA 4.0",
       licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
     },
-  ] as const;
+  ] as const);
 
   async function openDashboard() {
     navigationError = "";
     try {
       await goto("/dashboard", { replaceState: true });
     } catch {
-      navigationError = "Could not open your workspace. Try again.";
+      navigationError = t("Could not open your workspace. Try again.");
     }
   }
 
@@ -57,34 +60,37 @@
 
   const status = $derived(
     navigationError ||
-      auth.message ||
-      auth.status.message ||
+      serviceMessage(auth.message || auth.status.message || "") ||
       (auth.status.state === "checking"
-        ? "Checking for a saved sign-in…"
+        ? t("Checking for a saved sign-in…")
         : auth.status.state === "signing_in"
-          ? "Finish signing in in the myITS window."
+          ? t("Finish signing in through the myITS window.")
           : ""),
   );
   const failed = $derived(auth.status.state === "error" || !!navigationError);
   /** A spinner only while something is actually in progress. */
   const working = $derived(!failed && auth.busy);
-  const sources = [
+  const sources = $derived([
     {
       icon: "calendar-dots",
       name: "MIA",
-      text: "Timetable, rooms, IPK and SKS",
+      text: t("Timetable, rooms, IPK and SKS"),
     },
-    { icon: "clipboard-text", name: "Classroom", text: "Assignment deadlines" },
+    {
+      icon: "clipboard-text",
+      name: "Classroom",
+      text: t("Assignment deadlines"),
+    },
     {
       icon: "graduation-cap",
       name: "Kemahasiswaan",
-      text: "SKEM credits and applications",
+      text: t("SKEM credits and applications"),
     },
-  ] as const;
+  ] as const);
 </script>
 
 <svelte:head>
-  <title>Sign in · MIA++</title>
+  <title>{t("Sign in · MIA++")}</title>
   <meta
     name="description"
     content="Sign in to MIA++ with your myITS account."
@@ -100,11 +106,12 @@
 
     <div class="copy">
       <h1 class="enter" style:--i={0}>
-        Your classes, deadlines and record in one place.
+        {t("Your classes, deadlines and record in one place.")}
       </h1>
       <p class="lede enter" style:--i={1}>
-        Sign in once with myITS. MIA++ brings together what MIA, Classroom and
-        Kemahasiswaan each show on their own.
+        {t(
+          "Sign in once with myITS. MIA++ brings together what MIA, Classroom and Kemahasiswaan each show on their own.",
+        )}
       </p>
 
       <div class="actions enter" style:--i={2}>
@@ -113,18 +120,19 @@
             size="lg"
             variant="primary"
             iconRight="arrow-right"
-            onclick={openDashboard}>Open your workspace</Button
+            onclick={openDashboard}>{t("Open your workspace")}</Button
           >
         {:else if !auth.native && auth.status.state === "signed_out"}
           <Button
             size="lg"
             variant="primary"
             href="/dashboard"
-            iconRight="arrow-right">Explore the sample workspace</Button
+            iconRight="arrow-right">{t("Explore the sample workspace")}</Button
           >
           <p class="hint">
-            Signing in works in the desktop app. In a browser you can look
-            around with sample data.
+            {t(
+              "Signing in works in the desktop app. In a browser you can look around with sample data.",
+            )}
           </p>
         {:else}
           <Button
@@ -135,23 +143,24 @@
             onclick={() => auth.action("auth_start_login")}
           >
             {auth.status.state === "signing_in"
-              ? "Waiting for myITS…"
+              ? t("Waiting for myITS…")
               : auth.status.state === "checking"
-                ? "Checking sign-in…"
-                : "Sign in with myITS"}
+                ? t("Checking sign-in…")
+                : t("Sign in with myITS")}
           </Button>
           {#if auth.status.state === "signing_in"}
             <Button
               size="lg"
               variant="ghost"
-              onclick={() => auth.action("auth_cancel_login")}>Cancel</Button
+              onclick={() => auth.action("auth_cancel_login")}
+              >{t("Cancel")}</Button
             >
           {:else if auth.status.state === "error" && auth.native}
             <Button
               size="lg"
               variant="ghost"
               onclick={() => auth.action("auth_forget_session")}
-              >Clear saved sign-in</Button
+              >{t("Clear saved sign-in")}</Button
             >
           {/if}
         {/if}
@@ -174,7 +183,7 @@
       <ul
         class="sources enter"
         style:--i={3}
-        aria-label="Where your data comes from"
+        aria-label={t("Where your data comes from")}
       >
         {#each sources as source (source.name)}
           <li>
@@ -187,15 +196,16 @@
 
     <footer class="foot">
       <p>
-        An independent student project, not affiliated with ITS. Sign-in uses
-        the official myITS window, and the session stays in your system
-        keychain.
+        {t(
+          "An independent student project, not affiliated with ITS. Sign-in uses the official myITS window, and the session stays in your system keychain.",
+        )}
       </p>
     </footer>
   </main>
 
   <!-- The campus, set in the app's graphite: the research tower by day,
-       the library by night. Lazy, so only the visible theme's photo loads. -->
+       the library by night. The theme on screen loads its photo at once;
+       the other waits, hidden, until the theme changes. -->
   <figure class="campus">
     {#each photos as photo (photo.theme)}
       <img
@@ -204,21 +214,27 @@
         alt={photo.alt}
         width={photo.width}
         height={photo.height}
-        loading="lazy"
+        loading={photo.theme === initialTheme ? "eager" : "lazy"}
+        fetchpriority={photo.theme === initialTheme ? "high" : "low"}
         decoding="async"
       />
     {/each}
     <figcaption>
-      <span class="place">ITS Sukolilo, Surabaya</span>
+      <span class="place">{t("ITS Sukolilo, Surabaya")}</span>
       {#each photos as photo (photo.theme)}
         <span class="credit {photo.theme}"
           ><a href={photo.source} target="_blank" rel="noopener noreferrer"
             >{photo.title}</a
           >
-          by {photo.author},
-          <a href={photo.licenseUrl} target="_blank" rel="noopener noreferrer"
-            >{photo.license}</a
-          ></span
+          {#if photo.author}
+            {t("by")}
+            {photo.author},
+          {/if}
+          {#if photo.licenseUrl}
+            <a href={photo.licenseUrl} target="_blank" rel="noopener noreferrer"
+              >{photo.license}</a
+            >
+          {/if}</span
         >
       {/each}
     </figcaption>
@@ -349,8 +365,8 @@
     pointer-events: none;
   }
   .campus::before {
-    background: oklch(0.55 0.04 265 / 0.12);
-    mix-blend-mode: multiply;
+    background: var(--photo-wash);
+    mix-blend-mode: var(--photo-wash-blend);
   }
   .campus::after {
     background:
@@ -361,8 +377,8 @@
       ),
       linear-gradient(
         to top,
-        color-mix(in oklch, var(--bg) 85%, transparent),
-        transparent 30%
+        color-mix(in oklch, var(--bg) 92%, transparent),
+        transparent 40%
       );
   }
   .campus .dark {
@@ -380,10 +396,6 @@
     /* The library's amber floodlights, cooled into the graphite palette. */
     filter: grayscale(0.85) brightness(0.85) contrast(1.08);
   }
-  :global(:root[data-theme="dark"]) .campus::before {
-    background: oklch(0.45 0.08 265 / 0.35);
-    mix-blend-mode: color;
-  }
   figcaption {
     position: absolute;
     z-index: 1;
@@ -394,11 +406,12 @@
     font-size: var(--text-xs);
   }
   .place {
-    font-family: var(--font-display);
-    font-size: var(--text-md);
+    font-size: var(--text-sm);
+    font-weight: 500;
   }
+  /* Over a photo, muted grey can dip below 4.5:1, so the credit is ink. */
   .credit {
-    color: var(--fg-muted);
+    color: var(--fg);
   }
   .credit a {
     color: inherit;

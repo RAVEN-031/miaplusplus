@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, serviceMessage, t } from "$lib/i18n/locale.svelte";
   import { tick, untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
@@ -29,7 +30,7 @@
   const presensiUrl = "https://mia.its.ac.id/presensi";
 
   const live = $derived(ws.live);
-  const title = $derived(live ? liveTitle(live) : "");
+  const title = $derived(live ? liveTitle(live, locale.language, true) : "");
   const modes = $derived(checkInModes(live?.jenis_tm ?? null));
   const started = $derived(live ? startedAt(live) : null);
 
@@ -89,12 +90,12 @@
     try {
       await ws.checkIn(code, mode, position);
       ws.checkInOpen = false;
-      toast.success(`Checked in to ${name}`);
+      toast.success(t("Checked in to {name}", { name }));
     } catch (reason) {
       error =
         typeof reason === "string"
           ? reason
-          : "MIA could not be reached. Check your connection and try again.";
+          : t("MIA could not be reached. Check your connection and try again.");
       await tick();
       input?.select();
     } finally {
@@ -103,7 +104,7 @@
   }
 </script>
 
-<Dialog bind:open={ws.checkInOpen} title="Check in" width="26rem">
+<Dialog bind:open={ws.checkInOpen} title={t("Check in")} width="26rem">
   {#if live}
     <form id="check-in" class="form" onsubmit={submit} novalidate>
       <div class="course">
@@ -111,15 +112,19 @@
         <div class="names">
           <p class="name">{title}</p>
           <p class="meta num">
-            {live.kelas ? `Class ${live.kelas}` : "Class"}{started
-              ? ` · Started ${started}`
-              : ""}{modes.length === 1 ? ` · ${modeLabels[modes[0]]}` : ""}
+            {[
+              live.kode_mk,
+              started ? t("Started {time}", { time: started }) : "",
+              modes.length === 1 ? t(modeLabels[modes[0]]) : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
         </div>
       </div>
 
       <div class="field">
-        <label for="check-in-code">Attendance code</label>
+        <label for="check-in-code">{t("Attendance code")}</label>
         <input
           bind:this={input}
           id="check-in-code"
@@ -137,20 +142,20 @@
           disabled={sending}
         />
         <p id="check-in-hint" class="hint">
-          The 6 digits your lecturer shares in class.
+          {t("The 6 digits your lecturer shares in class.")}
         </p>
       </div>
 
       {#if modes.length > 1}
         <div class="field">
-          <span class="label" id="check-in-mode">Attending</span>
+          <span class="label" id="check-in-mode">{t("Attending")}</span>
           <Segmented
             bind:value={mode}
             options={modes.map((value) => ({
               value,
-              label: modeLabels[value],
+              label: t(modeLabels[value]),
             }))}
-            label="Attending"
+            label={t("Attending")}
             size="sm"
           />
         </div>
@@ -159,19 +164,21 @@
       <div class={["where", problem && "bad"]} aria-live="polite">
         {#if locating}
           <Spinner size={14} />
-          <span>Finding your location…</span>
+          <span>{t("Finding your location…")}</span>
         {:else if position}
           <Icon name="map-pin" size={14} />
-          <span>Your location is sent to MIA with this check-in.</span>
+          <span>{t("Your location is sent to MIA with this check-in.")}</span>
         {:else if problem}
           <Icon name="warning-circle" size={14} />
           <span>{locationMessages[problem]}</span>
-          <Button size="sm" variant="ghost" onclick={locate}>Try again</Button>
+          <Button size="sm" variant="ghost" onclick={locate}
+            >{t("Try again")}</Button
+          >
         {/if}
       </div>
 
       {#if error}
-        <Notice tone="danger" live>{error}</Notice>
+        <Notice tone="danger" live>{serviceMessage(error)}</Notice>
       {/if}
     </form>
   {/if}
@@ -183,12 +190,12 @@
         iconRight="arrow-square-out"
         href={presensiUrl}
         onclick={(event: MouseEvent) => ws.openExternal(event, presensiUrl)}
-        >Open MIA</Button
+        >{t("Open MIA")}</Button
       >
     {/if}
     <span class="spacer"></span>
     <Button variant="ghost" onclick={() => (ws.checkInOpen = false)}
-      >Cancel</Button
+      >{t("Cancel")}</Button
     >
     <Button
       variant="primary"
@@ -196,7 +203,7 @@
       form="check-in"
       icon="user-check"
       loading={sending}
-      disabled={!ready}>Check in</Button
+      disabled={!ready}>{t("Check in")}</Button
     >
   {/snippet}
 </Dialog>

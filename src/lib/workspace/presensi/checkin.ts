@@ -1,5 +1,7 @@
 import { courseKey } from "../../components/course/key";
 import type { AgendaEvent } from "../data";
+import { classTitle, localizedName } from "../classroom/course-names";
+import { translate, type Language, type Message } from "../../i18n/messages";
 
 /** The class Presensi's dashboard highlights, as `mia_get_live_class` reads it. */
 export type LiveClass = {
@@ -21,7 +23,7 @@ export type LiveClass = {
 /** How the student attends: "L" in the room, "D" online. */
 export type CheckInMode = "L" | "D";
 
-export const modeLabels: Record<CheckInMode, string> = {
+export const modeLabels: Record<CheckInMode, Message> = {
   L: "In the room",
   D: "Online",
 };
@@ -50,9 +52,18 @@ export function checkInModes(jenisTm: string | null): CheckInMode[] {
   return ["L", "D"];
 }
 
-/** The English name, as the timetable shows it, else MIA's own. */
-export function liveTitle(live: LiveClass): string {
-  return live.nama_mk?.trim() || live.nama_mk_en?.trim() || "Your class";
+export function liveTitle(
+  live: LiveClass,
+  language: Language = "id",
+  includeSection = false,
+): string {
+  const name = localizedName(
+    language,
+    live.nama_mk,
+    live.nama_mk_en,
+    translate(language, "Your class"),
+  );
+  return includeSection ? classTitle(name, live.kelas) : name;
 }
 
 /** "HH:MM" from whatever MIA sends as the start (a time or a timestamp). */

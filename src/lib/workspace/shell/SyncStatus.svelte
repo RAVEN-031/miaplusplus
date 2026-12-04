@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import { appNames } from "$lib/auth.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import Spinner from "$lib/components/ui/Spinner.svelte";
   import Tooltip from "$lib/components/ui/Tooltip.svelte";
-  import { relativeTime } from "../format";
+  import { formatJakartaTime } from "../data";
+  import { relativeTime } from "$lib/workspace/display-format.svelte";
   import { getWorkspace } from "../workspace.svelte";
 
   /** Honest data state in one line: sample, connecting, failing, or synced. */
@@ -14,37 +16,59 @@
     if (ws.demo)
       return {
         tone: "neutral",
-        text: "Sample data",
-        detail:
+        text: t("Sample data"),
+        detail: t(
           "This browser preview shows sample data. Sign in from the desktop app to see your own.",
+        ),
       } as const;
     if (ws.failedApps.length)
       return {
         tone: "warning",
         text:
           ws.failedApps.length === 1
-            ? `${appNames[ws.failedApps[0].app]} needs attention`
-            : `${ws.failedApps.length} services need attention`,
-        detail: "Reconnect to load the missing data.",
+            ? t("{value1} needs attention", {
+                value1: appNames[ws.failedApps[0].app],
+              })
+            : t("{value1} services need attention", {
+                value1: ws.failedApps.length,
+              }),
+        detail: t("Reconnect to load the missing data."),
       } as const;
     if (ws.connecting)
       return {
         tone: "busy",
-        text: "Connecting to ITS…",
-        detail: "Signing in to MIA, Classroom and Kemahasiswaan.",
+        text: t("Connecting to ITS…"),
+        detail:
+          ws.skemRequired === false
+            ? t("Signing in to MIA and Classroom.")
+            : t("Signing in to MIA, Classroom and Kemahasiswaan."),
       } as const;
     if (ws.refreshing)
       return {
         tone: "busy",
-        text: "Refreshing…",
-        detail: "Loading the latest data.",
+        text: t("Refreshing…"),
+        detail: t("Loading the latest data."),
+      } as const;
+    // One fresh source must not hide one that failed to refresh.
+    if (ws.syncFailing)
+      return {
+        tone: "warning",
+        text: ws.staleSince
+          ? t("Some data is from {value1}", {
+              value1: formatJakartaTime(new Date(ws.staleSince)),
+            })
+          : t("Some data didn't load"),
+        detail: t("A refresh failed. The page shows what to try again."),
       } as const;
     return {
       tone: "ok",
       text: ws.updatedAt
-        ? `Updated ${relativeTime(ws.updatedAt, ws.now)}`
-        : "Connected",
-      detail: "MIA, Classroom and Kemahasiswaan are connected.",
+        ? t("Updated {value1}", { value1: relativeTime(ws.updatedAt, ws.now) })
+        : t("Connected"),
+      detail:
+        ws.skemRequired === false
+          ? t("MIA and Classroom are connected.")
+          : t("MIA, Classroom and Kemahasiswaan are connected."),
     } as const;
   });
 
@@ -57,7 +81,7 @@
       (ws.failedApps.length ? !ws.auth.busy && !ws.connecting : ws.canRefresh),
   );
   const actionLabel = $derived(
-    ws.failedApps.length ? "Reconnect services" : "Refresh data",
+    ws.failedApps.length ? t("Reconnect services") : t("Refresh data"),
   );
 </script>
 

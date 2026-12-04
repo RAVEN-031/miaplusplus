@@ -5,10 +5,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "svelte-sonner";
 import { AuthSession } from "$lib/auth.svelte";
+import { locale } from "$lib/i18n/locale.svelte";
 import { registerCourses } from "$lib/components/course/courses.svelte";
 import { semesterClasses } from "./schedule/semester";
 import { skemRequiredFor } from "./record/record";
 import { DashboardSource } from "./source.svelte";
+import { CourseNames, sampleEnglishNames } from "./classroom/course-names";
 import { courseOf, endTimestamp } from "./format";
 import { notifications } from "./notify/notifications.svelte";
 import { checkInNotices, dueNotices } from "./notify/notify";
@@ -247,12 +249,43 @@ export class Workspace {
   connecting = $derived(
     this.auth.status.apps.some((app) => app.state === "checking"),
   );
+  /** Services that failed and matter to this student: S2 and S3 students
+   *  have no SKEM, so a Kemahasiswaan failure is not theirs to fix. */
   failedApps = $derived(
-    this.auth.status.apps.filter((app) => app.state === "failed"),
+    this.auth.status.apps.filter(
+      (app) =>
+        app.state === "failed" &&
+        !(app.app === "kemahasiswaan" && this.skemRequired === false),
+    ),
   );
 
   timeline = $derived(this.classroom.data);
   courses = $derived(this.timetable.data);
+  courseNames = $derived(
+    new CourseNames(
+      this.demo
+        ? Object.entries(sampleEnglishNames).map(([nama_mk, nama_mk_en]) => ({
+            nama_mk,
+            nama_mk_en,
+            kode_mk: "",
+            kelas: "",
+          }))
+        : (this.courses ?? []),
+      this.classroomCourses.data ?? [],
+    ),
+  );
+
+  eventName(event: AgendaEvent) {
+    return this.courseNames.event(locale.language, event);
+  }
+
+  attendanceName(course: AttendanceCourse) {
+    return this.courseNames.attendance(locale.language, course);
+  }
+
+  classroomName(course: string) {
+    return this.courseNames.classroomName(locale.language, course);
+  }
   progress = $derived(this.academicProgress.data);
   progressLoading = $derived(
     !this.demo &&
@@ -284,8 +317,8 @@ export class Workspace {
   );
   teachingWeek = $derived(this.demo ? 12 : this.week.data);
 
-  #allEvents = $derived.by(() =>
-    this.demo
+  #allEvents = $derived.by(() => {
+    const events = this.demo
       ? createSampleEvents(this.today)
       : [
           ...(this.timeline
@@ -296,8 +329,9 @@ export class Workspace {
               )
             : []),
           ...(this.courses ? classEvents(this.courses, this.today) : []),
-        ].sort((a, b) => eventTimestamp(a) - eventTimestamp(b)),
-  );
+        ].sort((a, b) => eventTimestamp(a) - eventTimestamp(b));
+    return events.map((event) => this.eventName(event));
+  });
   /** Everything with a real date. Dateless work is kept apart. */
   events = $derived(this.#allEvents.filter((event) => !event.dateless));
   /**
@@ -346,7 +380,8 @@ export class Workspace {
         presensi,
         today: this.today,
         teachingWeek: this.teachingWeek ?? null,
-      }),
+        language: locale.language,
+      }).map((event) => this.eventName(event)),
     ].sort((a, b) => eventTimestamp(a) - eventTimestamp(b));
   });
   currentClass = $derived(
@@ -504,6 +539,21 @@ export class Workspace {
     Math.max(0, ...this.#sources.map((source) => source.updatedAt ?? 0)) ||
       null,
   );
+  /** Sources whose last refresh failed, skipping SKEM where it doesn't apply. */
+  #failingSources = $derived(
+    this.#sources.filter(
+      (source) =>
+        source.error && !(source === this.skem && this.skemRequired === false),
+    ),
+  );
+  syncFailing = $derived(this.#failingSources.length > 0);
+  /** When the oldest data still on screen from a failed source was loaded. */
+  staleSince = $derived.by(() => {
+    const times = this.#failingSources
+      .map((source) => source.updatedAt)
+      .filter((time) => time !== null);
+    return times.length ? Math.min(...times) : null;
+  });
 
   #appState(name: string) {
     return this.auth.status.apps.find((app) => app.app === name)?.state;
@@ -560,7 +610,10 @@ export class Workspace {
     $effect.pre(() => {
       if (!this.signedIn) return;
       if (this.classroomState === "connected")
-        untrack(() => void this.loadClassroom());
+        untrack(() => {
+          void this.loadClassroom();
+          this.ensureClassroomCourses();
+        });
       else untrack(() => this.#invalidateClassroom());
     });
     $effect.pre(() => {
@@ -592,10 +645,16 @@ export class Workspace {
       }
       const { enabled, classes, deadlines } = notifications.prefs;
       if (!enabled) return;
-      const due = dueNotices(this.events, this.now, notifications.sent, {
-        classes,
-        deadlines,
-      });
+      const due = dueNotices(
+        this.events,
+        this.now,
+        notifications.sent,
+        {
+          classes,
+          deadlines,
+        },
+        locale.language,
+      );
       due.unshift(
         ...checkInNotices(
           this.liveClass.data,
@@ -603,6 +662,7 @@ export class Workspace {
           this.now,
           notifications.sent,
           { classes, deadlines },
+          locale.language,
         ),
       );
       untrack(() => void notifications.deliver(due));
@@ -765,7 +825,7 @@ export class Workspace {
 
   #loadSubmissions(timeline: ClassroomTimeline) {
     const known = timeline.deadlines
-      .filter((item) => item.kind === "assign")
+      .filter((item) => item.kind === "assign" || item.kind === "quiz")
       .map(({ id, url }) => ({ id, url }));
     return this.classroomSubmissions.load({ known });
   }

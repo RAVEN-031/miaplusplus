@@ -138,6 +138,10 @@
   --dur-2: 160ms;
   --dur-3: 240ms;
 
+  /* Sign-in photo washes: pull a campus photo into the graphite palette. */
+  --photo-wash: oklch(0.55 0.04 265 / 0.12);
+  --photo-wash-blend: multiply;
+
   /* Layout. */
   --sidebar-width: 15rem;
   --sidebar-rail: 3.25rem;
@@ -150,6 +154,8 @@
 
   --bg: oklch(0.178 0.005 265);
   --bg-sidebar: oklch(0.155 0.005 265);
+  --photo-wash: oklch(0.45 0.08 265 / 0.35);
+  --photo-wash-blend: color;
   --surface: oklch(0.212 0.006 265);
   --surface-2: oklch(0.198 0.005 265);
   --hover: oklch(0.248 0.006 265);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import Dialog from "$lib/components/ui/Dialog.svelte";
   import { getWorkspace } from "../workspace.svelte";
@@ -8,8 +9,10 @@
 
 <Dialog
   bind:open={ws.logoutOpen}
-  title="Log out of MIA++?"
-  description="This ends your myITS session and clears the saved sign-in on this device. Your ITS data stays in MIA, Classroom and Kemahasiswaan."
+  title={t("Log out of MIA++?")}
+  description={t(
+    "This ends your myITS session and clears the saved sign-in on this device. Your ITS data stays in MIA, Classroom and Kemahasiswaan.",
+  )}
   width="26rem"
 >
   {#snippet footer()}
@@ -17,7 +20,7 @@
         {ws.auth.message}
       </p>{/if}
     <Button variant="ghost" onclick={() => (ws.logoutOpen = false)}
-      >Cancel</Button
+      >{t("Cancel")}</Button
     >
     <Button
       variant="danger"
@@ -29,8 +32,8 @@
         if (!ws.auth.message) ws.logoutOpen = false;
       }}
       >{ws.auth.status.state === "signing_out"
-        ? "Logging out…"
-        : "Log out"}</Button
+        ? t("Logging out…")
+        : t("Log out")}</Button
     >
   {/snippet}
 </Dialog>

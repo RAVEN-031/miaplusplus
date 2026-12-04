@@ -1,4 +1,6 @@
 import type { TranscriptCourse } from "../data";
+import { localizedName } from "../classroom/course-names";
+import { translate, type Language } from "../../i18n/messages";
 
 /** ITS letter grades and their grade points. */
 export const gradePoints: Record<string, number> = {
@@ -23,7 +25,10 @@ export type GradedCourse = {
 };
 
 /** Courses with usable SKS and points, cleaned of MIA's padding. */
-export function gradedCourses(rows: TranscriptCourse[]): GradedCourse[] {
+export function gradedCourses(
+  rows: TranscriptCourse[],
+  language?: Language,
+): GradedCourse[] {
   const out: GradedCourse[] = [];
   for (const row of rows) {
     const letter = row.nilai_huruf?.trim().toUpperCase() ?? "";
@@ -32,11 +37,16 @@ export function gradedCourses(rows: TranscriptCourse[]): GradedCourse[] {
       continue;
     out.push({
       code: row.kode_mk?.trim() ?? "",
-      name: (row.nama?.trim() || row.nama_en || row.kode_mk || "Course").trim(),
+      name: localizedName(
+        language ?? "id",
+        row.nama,
+        row.nama_en,
+        row.kode_mk?.trim() || translate(language ?? "en", "Course"),
+      ),
       sks: row.sks,
       letter,
       points,
-      semester: row.semester?.trim() || "Semester",
+      semester: row.semester?.trim() || translate(language ?? "en", "Semester"),
       semesterId: String(row.id_smt ?? row.semester ?? ""),
     });
   }

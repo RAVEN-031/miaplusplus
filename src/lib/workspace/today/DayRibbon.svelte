@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import Tooltip from "$lib/components/ui/Tooltip.svelte";
   import { courseLine, lineStyle } from "$lib/components/course/courses.svelte";
   import { formatJakartaTime, minutesOf, type AgendaEvent } from "../data";
-  import { courseOf, timeRange } from "../format";
+  import { courseOf, timeRange } from "$lib/workspace/display-format.svelte";
   import { lanes } from "../schedule/schedule";
 
   /**
@@ -71,7 +72,7 @@
     `${event.title}, ${timeRange(event)}${event.location ? `, ${event.location}` : ""}`;
 </script>
 
-<div class="ribbon" role="group" aria-label="Today drawn to scale">
+<div class="ribbon" role="group" aria-label={t("Today drawn to scale")}>
   <div class="hours" aria-hidden="true" bind:clientWidth={hoursWidth}>
     {#each hours as hour, index (hour)}
       {#if labelled(index)}
@@ -122,7 +123,12 @@
       </Tooltip>
     {/each}
     {#each deadlines as event, index (event.id)}
-      <Tooltip label={`${event.title}, due ${event.time}`}>
+      <Tooltip
+        label={t("{value1}, due {value2}", {
+          value1: event.title,
+          value2: event.time,
+        })}
+      >
         {#snippet trigger(props)}
           <button
             {...props}
@@ -131,7 +137,10 @@
             style={lineStyle(courseOf(event))}
             style:--i={index}
             style:left={`${x(minutesOf(event.time))}%`}
-            aria-label={`${event.title}, due ${event.time}`}
+            aria-label={t("{value1}, due {value2}", {
+              value1: event.title,
+              value2: event.time,
+            })}
             onclick={() => onselect(event)}
           >
             <Icon name="flag" weight="fill" size={12} />

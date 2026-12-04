@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from "$lib/i18n/locale.svelte";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import {
@@ -21,20 +22,42 @@
       (item) => item.risk.state === "watch" || item.risk.state === "risk",
     ).length,
   );
-  const courses = (n: number) =>
-    `${n} ${n === 1 ? "course is" : "courses are"}`;
+  const courses = (n: number) => `${n} ${n === 1 ? t("course") : t("courses")}`;
+  /** The fewest absences any course still allows (two or more when safe). */
+  const fewestLeft = $derived(
+    Math.min(...ws.attendanceRisks.map((item) => item.risk.allowance)),
+  );
 
-  /** Courses already below the minimum, then those close to it. */
+  /**
+   * Courses that can no longer reach the minimum, then those with one
+   * absence or none left. The minimum is a share of planned meetings, so
+   * the summary speaks in absences left, never a bare percentage.
+   */
   const summary = $derived.by(() => {
     if (below && close)
-      return `${courses(below)} below the ${attendanceMinimum}% minimum and ${close} close to it.`;
+      return t(
+        "{below} can no longer reach the {attendanceMinimum}% minimum, and {close} have one absence or none left.",
+        { below: courses(below), close: courses(close), attendanceMinimum },
+      );
     if (below)
-      return `${courses(below)} below the ${attendanceMinimum}% minimum.`;
+      return t(
+        "{below} can no longer reach the {attendanceMinimum}% minimum.",
+        {
+          below: courses(below),
+          attendanceMinimum,
+        },
+      );
     if (close)
-      return `${courses(close)} close to the ${attendanceMinimum}% minimum.`;
-    return ws.incompleteAttendance
-      ? `The available totals are above the ${attendanceMinimum}% minimum.`
-      : `Every course is above the ${attendanceMinimum}% minimum.`;
+      return t(
+        "{close} have one absence or none left before the {attendanceMinimum}% minimum.",
+        { close: courses(close), attendanceMinimum },
+      );
+    return t(
+      ws.incompleteAttendance
+        ? "From the totals available, every course still allows at least {count} more absences."
+        : "Every course still allows at least {count} more absences.",
+      { count: fewestLeft },
+    );
   });
   const loading = $derived(
     !ws.demo &&
@@ -46,13 +69,13 @@
 
 <section class="block" aria-labelledby="attendance-title">
   <header class="block-head">
-    <h2 id="attendance-title">Attendance</h2>
+    <h2 id="attendance-title">{t("Attendance")}</h2>
     <a class="more" href="/presensi"
-      >Presensi <Icon name="arrow-right" size={12} /></a
+      >{t("Presensi")} <Icon name="arrow-right" size={12} /></a
     >
   </header>
   {#if loading}
-    <div class="rows" role="status" aria-label="Loading attendance">
+    <div class="rows" role="status" aria-label={t("Loading attendance")}>
       {#each [76, 60, 68] as width (width)}
         <span class="skeleton" style="width: {width}%; height: 0.875rem"></span>
       {/each}
@@ -60,10 +83,10 @@
   {:else if !closest.length}
     <p class="quiet">
       {ws.attendance.error || ws.miaState === "failed"
-        ? "Attendance totals are unavailable."
+        ? t("Attendance totals are unavailable.")
         : ws.incompleteAttendance
-          ? "Attendance totals are incomplete."
-          : "No attendance recorded yet this semester."}
+          ? t("Attendance totals are incomplete.")
+          : t("No attendance recorded yet this semester.")}
     </p>
   {:else}
     <p class="summary">{summary}</p>
@@ -72,8 +95,8 @@
         <li class={risk.state}>
           <CourseTag name={course.nama_mk} size="sm" />
           <span class="text">
-            <span class="name">{course.nama_mk}</span>
-            <span class="left num">{allowanceText(risk)}</span>
+            <span class="name">{ws.attendanceName(course).title}</span>
+            <span class="left num">{allowanceText(risk, locale.language)}</span>
           </span>
         </li>
       {/each}
@@ -128,7 +151,11 @@
   .watch .left {
     color: var(--warning);
   }
-  .risk .left,
+  /* No absences left is a warning; only a minimum out of reach is danger. */
+  .risk .left {
+    color: var(--warning);
+    font-weight: 600;
+  }
   .over .left {
     color: var(--danger);
     font-weight: 600;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import { DropdownMenu } from "bits-ui";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -13,12 +14,15 @@
   import {
     addDays,
     eventTimestamp,
-    formatDay,
     itsApps,
-    mondayOf,
     type AgendaEvent,
   } from "$lib/workspace/data";
-  import { courseOf, dayLabel, relativeTime } from "$lib/workspace/format";
+  import { formatDay } from "$lib/workspace/display-format.svelte";
+  import {
+    courseOf,
+    dayLabel,
+    relativeTime,
+  } from "$lib/workspace/display-format.svelte";
   import { isTyping } from "$lib/workspace/keys";
   import { MediaQuery } from "svelte/reactivity";
   import DeadlineDetail from "$lib/workspace/assignments/DeadlineDetail.svelte";
@@ -54,25 +58,40 @@
       ),
     ].sort(),
   );
-  const kindOptions = $derived([
-    { value: "all" as const, label: "All types" },
-    ...kinds.map((value) => ({
-      value,
-      label: activityPlurals[value],
-      count: [...ws.deadlines, ...ws.datelessDeadlines].filter(
-        (e) => (e.activity ?? "assign") === value,
-      ).length,
-    })),
-  ]);
-
   const words = $derived(
     query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean),
   );
+  const matchesWords = (event: AgendaEvent) =>
+    words.every((word) =>
+      `${event.title} ${event.course} ${event.sourceCourse ?? ""}`
+        .toLocaleLowerCase()
+        .includes(word),
+    );
   const matchesQuery = (event: AgendaEvent) =>
     (kind === "all" || (event.activity ?? "assign") === kind) &&
-    words.every((word) =>
-      `${event.title} ${event.course}`.toLocaleLowerCase().includes(word),
-    );
+    matchesWords(event);
+  /** What the current tab and search show, before the type filter, so each
+   *  type's count matches the list it would open. */
+  const inTab = $derived(
+    [
+      ...(filter === "past"
+        ? []
+        : [...ws.upcomingDeadlines, ...ws.datelessDeadlines]),
+      ...(filter === "upcoming" ? [] : ws.pastDeadlines),
+    ].filter(matchesWords),
+  );
+  const kindOptions = $derived([
+    { value: "all" as const, label: t("All types") },
+    ...kinds.map((value) => ({
+      value,
+      label: t(activityPlurals[value]),
+      count: inTab.filter((e) => (e.activity ?? "assign") === value).length,
+    })),
+  ]);
+  function clearFilters() {
+    query = "";
+    kind = "all";
+  }
   const upcoming = $derived(ws.upcomingDeadlines.filter(matchesQuery));
   /** Open work Classroom gives no date for; listed apart, by course. */
   const dateless = $derived(ws.datelessDeadlines.filter(matchesQuery));
@@ -83,16 +102,20 @@
     past: past.length,
   });
   const filters = $derived([
-    { value: "upcoming" as const, label: "Upcoming", count: counts.upcoming },
-    { value: "past" as const, label: "Passed", count: counts.past },
-    { value: "all" as const, label: "All", count: counts.all },
+    {
+      value: "upcoming" as const,
+      label: t("Upcoming"),
+      count: counts.upcoming,
+    },
+    { value: "past" as const, label: t("Passed"), count: counts.past },
+    { value: "all" as const, label: t("All"), count: counts.all },
   ]);
 
-  /** Upcoming deadlines bucketed by how soon they are due. */
+  /** Upcoming deadlines bucketed by how soon they are due. "Next 7 days"
+   *  is the same window as Today's rail and the sidebar count. */
   const groups = $derived.by(() => {
     const tomorrow = addDays(ws.today, 1);
-    const weekEnd = addDays(mondayOf(ws.today), 6);
-    const nextWeekEnd = addDays(weekEnd, 7);
+    const weekEnd = addDays(ws.today, 7);
     const buckets: {
       id: string;
       title: string;
@@ -100,11 +123,10 @@
       past?: boolean;
       dateless?: boolean;
     }[] = [
-      { id: "today", title: "Later today", items: [] },
-      { id: "tomorrow", title: "Tomorrow", items: [] },
-      { id: "week", title: "Later this week", items: [] },
-      { id: "next", title: "Next week", items: [] },
-      { id: "later", title: "Later", items: [] },
+      { id: "today", title: t("Later today"), items: [] },
+      { id: "tomorrow", title: t("Tomorrow"), items: [] },
+      { id: "week", title: t("In the next 7 days"), items: [] },
+      { id: "later", title: t("Later"), items: [] },
     ];
     const source = filter === "past" ? [] : upcoming;
     for (const event of source) {
@@ -113,11 +135,9 @@
           ? 0
           : event.date === tomorrow
             ? 1
-            : event.date <= weekEnd
+            : event.date < weekEnd
               ? 2
-              : event.date <= nextWeekEnd
-                ? 3
-                : 4;
+              : 3;
       buckets[bucket].items.push(event);
     }
     const passed = filter === "upcoming" ? [] : past;
@@ -125,13 +145,13 @@
       ...buckets,
       {
         id: "dateless",
-        title: "No due date",
+        title: t("No due date"),
         items: filter === "all" || filter === "upcoming" ? dateless : [],
         dateless: true,
       },
       {
         id: "past",
-        title: "Passed",
+        title: t("Passed"),
         items: passed,
         past: true,
       },
@@ -188,15 +208,17 @@
 
 <svelte:window {onkeydown} />
 
-<PageHeader title="Assignments">
+<PageHeader title={t("Assignments")}>
   {#snippet context()}
-    {#if ws.demo}<span>Sample deadlines</span
-      >{:else if ws.firstDate && ws.lastDate}
+    {#if !ws.demo && ws.firstDate && ws.lastDate}
       <span
-        >Classroom deadlines, {formatDay(ws.firstDate, {
+        >{t("Classroom deadlines,")}
+        {formatDay(ws.firstDate, {
           day: "numeric",
           month: "short",
-        })} to {formatDay(ws.lastDate, {
+        })}
+        {t("to")}
+        {formatDay(ws.lastDate, {
           day: "numeric",
           month: "short",
         })}</span
@@ -204,30 +226,30 @@
     {/if}
   {/snippet}
   {#snippet actions()}
-    {#if ws.demo}<Badge icon="info">Sample data</Badge>{/if}
+    {#if ws.demo}<Badge icon="info">{t("Sample data")}</Badge>{/if}
     <Button
       size="sm"
       variant="ghost"
       icon="chart-bar-horizontal"
-      onclick={showOnTimeline}>Timeline</Button
+      onclick={showOnTimeline}>{t("See in Schedule")}</Button
     >
   {/snippet}
   {#snippet toolbar()}
     <Segmented
       bind:value={filter}
       options={filters}
-      label="Show"
+      label={t("Show")}
       variant="tabs"
     />
     {#if kinds.length > 1}
       <!-- Wide: every type at a glance. Narrow: one menu on the tabs row. -->
       <div class="types">
-        <Segmented bind:value={kind} options={kindOptions} label="Type" />
+        <Segmented bind:value={kind} options={kindOptions} label={t("Type")} />
       </div>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger class="type-menu">
           {kindOptions.find((option) => option.value === kind)?.label ??
-            "All types"}
+            t("All types")}
           <Icon name="caret-down" size={12} />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
@@ -242,7 +264,7 @@
               onValueChange={(value) => (kind = value as typeof kind)}
             >
               <DropdownMenu.GroupHeading class="ui-menu-label"
-                >Type</DropdownMenu.GroupHeading
+                >{t("Type")}</DropdownMenu.GroupHeading
               >
               {#each kindOptions as option (option.value)}
                 <DropdownMenu.RadioItem
@@ -272,8 +294,8 @@
       <SearchField
         bind:value={query}
         bind:ref={search}
-        label="Filter assignments"
-        placeholder="Filter by title or course"
+        label={t("Filter assignments")}
+        placeholder={t("Filter by title or course")}
         shortcut="/"
       />
     </div>
@@ -284,7 +306,7 @@
   <SyncNotices services={["classroom"]} />
 
   {#if loading}
-    <div class="list" role="status" aria-label="Loading deadlines">
+    <div class="list" role="status" aria-label={t("Loading deadlines")}>
       {#each [70, 52, 64, 45] as width (width)}
         <div class="skeleton-row">
           <span class="skeleton" style="width: 2.25rem; height: 1.125rem"
@@ -299,33 +321,60 @@
     </div>
   {:else if !ws.deadlinesReady}
     <div class="list">
-      <EmptyState icon="cloud-slash" title="Deadlines are unavailable">
-        Classroom has not loaded. Reconnect from the notice above or the account
-        menu.
+      <EmptyState icon="cloud-slash" title={t("Deadlines are unavailable")}>
+        {t("Classroom has not loaded. Use the notice above to try again.")}
       </EmptyState>
     </div>
   {:else if !total && ws.classroomDetailsLoading}
     <div class="list" role="status">
-      <p class="foot">Checking Classroom for more deadlines…</p>
+      <p class="foot">{t("Checking Classroom for more deadlines…")}</p>
     </div>
   {:else if !total}
     <div class="list">
       {#if words.length}
-        <EmptyState icon="magnifying-glass" title="No assignments match">
-          Nothing in this view matches “{query.trim()}”.
+        <EmptyState icon="magnifying-glass" title={t("No assignments match")}>
+          {kind === "all"
+            ? t("Nothing in this view matches “{query}”.", {
+                query: query.trim(),
+              })
+            : t("Nothing in this view matches “{query}” among {type}.", {
+                query: query.trim(),
+                type: t(activityPlurals[kind]).toLocaleLowerCase(),
+              })}
           {#snippet action()}
-            <Button size="sm" variant="secondary" onclick={() => (query = "")}
-              >Clear filter</Button
+            <Button size="sm" variant="secondary" onclick={clearFilters}
+              >{t("Clear filters")}</Button
+            >
+          {/snippet}
+        </EmptyState>
+      {:else if kind !== "all"}
+        <EmptyState
+          icon="calendar-check"
+          title={t("No {value1} here", {
+            value1: t(activityPlurals[kind]).toLocaleLowerCase(),
+          })}
+        >
+          {filter === "past"
+            ? t("None passed this semester.")
+            : filter === "upcoming"
+              ? t("None are still to come.")
+              : t("Classroom lists none this semester.")}
+          {#snippet action()}
+            <Button size="sm" variant="secondary" onclick={() => (kind = "all")}
+              >{t("Show all types")}</Button
             >
           {/snippet}
         </EmptyState>
       {:else if filter === "past"}
-        <EmptyState icon="calendar-check" title="No deadlines passed recently">
-          Deadlines from this semester appear here.
+        <EmptyState
+          icon="calendar-check"
+          title={t("No deadlines passed recently")}
+        >
+          {t("Deadlines from this semester appear here.")}
         </EmptyState>
       {:else}
-        <EmptyState icon="calendar-check" title="Nothing due">
-          No upcoming Classroom deadlines in the next six weeks.
+        <EmptyState icon="calendar-check" title={t("Nothing due")}>
+          {t("No upcoming Classroom deadlines in the next six weeks.")}
         </EmptyState>
       {/if}
     </div>
@@ -348,6 +397,7 @@
                   {@const badge = submissionBadge(
                     item.submission,
                     !!group.past,
+                    item.activity,
                   )}
                   <li
                     class="enter"
@@ -391,13 +441,16 @@
                           <CourseTag name={courseOf(item)} size="sm" />
                           <span class="cname">{item.course}</span>
                           {#if item.activity && item.activity !== "assign"}<span
-                              class="kind">{activityLabels[item.activity]}</span
+                              class="kind"
+                              >{t(activityLabels[item.activity])}</span
                             >{/if}
                           {#if item.undated && !item.dateless}<span class="kind"
-                              >Due when the week it opened ends</span
+                              >{t(
+                                "Due by the end of its week (no date set)",
+                              )}</span
                             >{/if}
                           {#if badge}<Badge tone={badge.tone} dot
-                              >{badge.label}</Badge
+                              >{t(badge.label)}</Badge
                             >{/if}
                         </span>
                       </span>
@@ -406,7 +459,9 @@
                             >{dayLabel(item.date, ws.today)}, {item.time}</span
                           >
                           <span class="rel" class:soon={urgent}
-                            >{group.past ? "Passed " : "Due "}{relativeTime(
+                            >{group.past
+                              ? t("Passed ")
+                              : t("Due ")}{relativeTime(
                               eventTimestamp(item),
                               ws.now,
                             )}</span
@@ -418,8 +473,10 @@
                       href={item.url || itsApps[2].url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={`Open ${item.title} in Classroom`}
-                      title="Open in Classroom"
+                      aria-label={t("Open {value1} in Classroom", {
+                        value1: item.title,
+                      })}
+                      title={t("Open in Classroom")}
                       onclick={(event) => open(event, item)}
                       ><Icon name="arrow-square-out" size={16} /></a
                     >
@@ -430,15 +487,15 @@
           {/each}
         </div>
         <p class="foot">
-          {ws.demo
-            ? "Sample deadlines with sample submission statuses."
-            : ws.checkingSubmissions
-              ? "Checking submission status in Classroom…"
-              : "Submission status comes from each assignment page in Classroom. Quizzes and other activities show no status."}
+          {ws.checkingSubmissions
+            ? t("Checking submission status in Classroom…")
+            : t(
+                "Submission status comes from each assignment page in Classroom. Quizzes and other activities show no status.",
+              )}
         </p>
       </div>
       {#if wide.current && selected}
-        <aside class="pane" aria-label="Selected deadline">
+        <aside class="pane" aria-label={t("Selected deadline")}>
           {#key selected.id}
             <DeadlineDetail
               event={selected}

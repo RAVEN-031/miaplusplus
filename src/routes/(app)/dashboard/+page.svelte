@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from "$lib/i18n/locale.svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
@@ -8,17 +9,18 @@
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import { stillOpen } from "$lib/workspace/assignments/status";
-  import { addDays, eventTimestamp, formatDay } from "$lib/workspace/data";
+  import { addDays, eventTimestamp } from "$lib/workspace/data";
   import {
     classLoad,
     courseOf,
-    dayLabel,
     duration,
     endTimestamp,
+    formatDay,
     formatMinutes,
     longDate,
     relativeTime,
-  } from "$lib/workspace/format";
+    timeLeft,
+  } from "$lib/workspace/display-format.svelte";
   import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
   import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
   import DayRibbon from "$lib/workspace/today/DayRibbon.svelte";
@@ -84,21 +86,21 @@
   const doneCount = $derived(todayLoad.deadlines - dueCount);
   /** "3 classes (6 h 40 min)": how many, and how long in class. */
   function classesLabel(load: { count: number; minutes: number }) {
-    const count = `${load.count} ${load.count === 1 ? "class" : "classes"}`;
+    const count = `${load.count} ${t(load.count === 1 ? "class" : "classes")}`;
     return load.minutes ? `${count} (${formatMinutes(load.minutes)})` : count;
   }
   const todaySummary = $derived(
     `${classesLabel(todayLoad)} · ${
       !dueCount && doneCount
-        ? `${doneCount} submitted`
-        : `${dueCount} ${dueCount === 1 ? "deadline" : "deadlines"}`
+        ? t("{doneCount} submitted", { doneCount })
+        : `${dueCount} ${t(dueCount === 1 ? "deadline" : "deadlines")}`
     }`,
   );
   const tomorrowSummary = $derived(
     [
       tomorrowLoad.count ? classesLabel(tomorrowLoad) : "",
       tomorrowLoad.deadlines
-        ? `${tomorrowLoad.deadlines} ${tomorrowLoad.deadlines === 1 ? "deadline" : "deadlines"}`
+        ? `${tomorrowLoad.deadlines} ${t(tomorrowLoad.deadlines === 1 ? "deadline" : "deadlines")}`
         : "",
     ]
       .filter(Boolean)
@@ -110,35 +112,78 @@
     if (current?.date === ws.today)
       return {
         event: current,
-        status: "On now",
-        countdown: `${relativeTime(endTimestamp(current), ws.now).replace("in ", "")} left`,
+        status: t("On now"),
+        countdown: timeLeft(endTimestamp(current), ws.now),
       };
     if (nextToday)
       return {
         event: nextToday,
-        status: nextToday.kind === "class" ? "Next class" : "Next deadline",
+        status:
+          nextToday.kind === "class" ? t("Next class") : t("Next deadline"),
         countdown:
-          (nextToday.kind === "deadline" ? "Due " : "") +
+          (nextToday.kind === "deadline" ? t("Due ") : "") +
           relativeTime(eventTimestamp(nextToday), ws.now),
       };
     const next = ws.nextClass;
     if (next)
       return {
         event: next,
-        status: `${classCount ? "No more classes today" : "No classes today"}. Next class ${dayLabel(next.date, ws.today).toLowerCase()}`,
+        status: t("{value1}. Next class {value2}", {
+          value1: classCount
+            ? t("No more classes today")
+            : t("No classes today"),
+          value2:
+            next.date === tomorrow
+              ? t("Tomorrow").toLocaleLowerCase()
+              : formatDay(next.date, nextDayFormat),
+        }),
         countdown: relativeTime(eventTimestamp(next), ws.now),
+        later: true,
       };
     return { event: undefined, status: "", countdown: "" };
   });
+  const nextDayFormat = {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+  } as const;
+  /** Until MIA answers, the lead waits: a deadline is never "next" while an
+   *  earlier class may still be on its way. */
+  const loadingLead = $derived(ws.classesLoading && !ws.currentClass);
   const loadingSchedule = $derived(
-    ws.classesLoading && ws.deadlinesLoading && !ws.events.length,
+    ws.classesLoading && (ws.deadlinesLoading || !todayItems.length),
+  );
+  /** MIA failed, so "nothing today" can't be known. */
+  const classesFailed = $derived(!ws.classesReady && !ws.classesLoading);
+  /** A day with nothing on: the board shows the next class day instead. */
+  const nextDay = $derived(
+    !todayItems.length && ws.nextClass ? ws.nextClass.date : undefined,
+  );
+  const nextDayItems = $derived(
+    nextDay ? ws.calendarEvents.filter((event) => event.date === nextDay) : [],
+  );
+  const nextDaySummary = $derived.by(() => {
+    const load = classLoad(nextDayItems);
+    return [
+      load.count ? classesLabel(load) : "",
+      load.deadlines
+        ? `${load.deadlines} ${t(load.deadlines === 1 ? "deadline" : "deadlines")}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  });
+  /** Tomorrow repeats nothing: hidden when it is the next class day shown
+   *  above, or when an empty day already led to the next one. */
+  const showTomorrow = $derived(
+    !(nextDay && (nextDay === tomorrow || !tomorrowItems.length)),
   );
   const lectureWeek = $derived(
     ws.teachingWeek == null
       ? ""
       : ws.teachingWeek > 0
-        ? `Lecture week ${ws.teachingWeek}`
-        : "Outside the lecture period",
+        ? t("Lecture week {value1}", { value1: ws.teachingWeek })
+        : t("Outside the lecture period"),
   );
   const pastCount = $derived(
     ws.pastDeadlines.filter((event) => event.date >= addDays(ws.today, -14))
@@ -153,12 +198,27 @@
       }).format(new Date(ws.now)),
     );
     const first = ws.demo ? "" : ws.auth.status.name?.trim().split(/\s+/)[0];
-    const part = hour < 11 ? "morning" : hour < 15 ? "afternoon" : "evening";
-    return first ? `Good ${part}, ${first}` : "";
+    // Indonesian splits the day four ways (pagi, siang, sore, malam);
+    // English three. Both say evening from 18:00 until 04:00.
+    const night = hour < 4 || hour >= 18;
+    const part = t(
+      night
+        ? "evening"
+        : locale.language === "id"
+          ? hour < 11
+            ? "morning"
+            : hour < 15
+              ? "afternoon"
+              : "late afternoon"
+          : hour < 12
+            ? "morning"
+            : "afternoon",
+    );
+    return first ? t("Good {part}, {first}", { part, first }) : "";
   });
 </script>
 
-<PageHeader title="Today">
+<PageHeader title={t("Today")}>
   {#snippet context()}
     <time datetime={ws.today}>{formatDay(ws.today, longDate)}</time>
     {#if lectureWeek}<span class="sep" aria-hidden="true">·</span><span
@@ -170,7 +230,7 @@
   {/snippet}
   {#snippet actions()}
     {#if ws.demo}
-      <Badge icon="info">Sample data</Badge>
+      <Badge icon="info">{t("Sample data")}</Badge>
     {:else}
       <Button
         size="sm"
@@ -178,7 +238,7 @@
         icon="arrows-clockwise"
         loading={ws.refreshing}
         disabled={!ws.canRefresh}
-        onclick={() => ws.refresh()}>Refresh</Button
+        onclick={() => ws.refresh()}>{t("Refresh")}</Button
       >
     {/if}
   {/snippet}
@@ -187,20 +247,27 @@
 <div class="today-frame">
   <div class="today">
     <div class="primary">
-      <SyncNotices services={["classroom", "mia", "week", "attendance"]} />
+      <SyncNotices services={["classroom", "mia", "attendance"]} />
 
       <section
         class={["day-panel", lead.event && "course-tone glow"]}
         style={lead.event ? lineStyle(courseOf(lead.event)) : undefined}
         aria-labelledby="lead-title"
       >
-        {#if loadingSchedule}
+        {#if loadingLead}
           <div class="lead" aria-hidden="true">
             <span class="skeleton" style="width: 55%; height: 1.5rem"></span>
             <span class="skeleton" style="width: 35%; height: 0.875rem"></span>
           </div>
-          <h2 id="lead-title" class="sr-only">Loading today's schedule</h2>
+          <h2 id="lead-title" class="sr-only">
+            {t("Loading today's schedule")}
+          </h2>
         {:else if lead.event && lead.status}
+          <!-- A button can't hold a heading, so the heading is read first and
+               the button repeats it visually. -->
+          <h2 id="lead-title" class="sr-only">
+            {lead.status}: {lead.event.title}
+          </h2>
           <button
             type="button"
             class="lead"
@@ -209,13 +276,15 @@
             <span class="lead-main">
               <span class="lead-title-row">
                 <CourseTag name={courseOf(lead.event)} />
-                <h2 id="lead-title">{lead.event.title}</h2>
+                <span class="lead-title">{lead.event.title}</span>
               </span>
               <span class="lead-meta num">
-                <span class="status">{lead.status}</span>
+                <span class="status" class:later={lead.later}
+                  >{lead.status}</span
+                >
                 <span aria-hidden="true">·</span>
                 {#if lead.event.kind === "deadline"}
-                  {`Due ${lead.event.time} WIB`}
+                  {t("Due {value1} WIB", { value1: lead.event.time })}
                   <span aria-hidden="true">·</span>
                   {lead.event.course}
                 {:else}
@@ -235,14 +304,14 @@
           <div class="lead quiet">
             <span class="lead-main">
               <h2 id="lead-title">
-                {ws.classesReady
-                  ? "Nothing coming up this week"
-                  : "Your timetable is unavailable"}
+                {classesFailed
+                  ? t("Your timetable is unavailable")
+                  : t("No classes left this semester")}
               </h2>
               <span class="lead-meta">
-                {ws.classesReady
-                  ? "No classes or deadlines are left in the next few days."
-                  : "Reconnect MIA from the notice above to see your classes."}
+                {classesFailed
+                  ? t("MIA did not load. Use the notice above to try again.")
+                  : t("MIA's timetable has no more classes this semester.")}
               </span>
             </span>
           </div>
@@ -251,19 +320,25 @@
           <div class="check-in">
             <Icon name="user-check" size={20} />
             <p>
-              <strong>Check-in is open</strong>
-              <span>for {liveTitle(ws.live)} in Presensi</span>
+              <strong>{t("Check-in is open")}</strong>
+              <span
+                >{t("For {course} in Presensi", {
+                  course: liveTitle(ws.live, locale.language, true),
+                })}</span
+              >
             </p>
             <Button
               size="sm"
               variant="primary"
-              onclick={() => (ws.checkInOpen = true)}>Check in</Button
+              onclick={() => (ws.checkInOpen = true)}>{t("Check in")}</Button
             >
           </div>
         {:else if ws.live && checkedIn(ws.live)}
           <p class="checked-in">
             <Icon name="check-circle" weight="fill" size={16} />
-            Checked in to {liveTitle(ws.live)}
+            {t("Checked in to {course}", {
+              course: liveTitle(ws.live, locale.language, true),
+            })}
           </p>
         {/if}
         {#if todayItems.length}
@@ -275,18 +350,33 @@
         {/if}
       </section>
 
+      {#snippet planLink()}
+        <button type="button" class="plan-week" onclick={planWeek}>
+          {t("Plan the rest of the week in Schedule")}
+          <Icon name="arrow-right" size={12} />
+        </button>
+      {/snippet}
+
       <section class="block" aria-labelledby="board-title">
         <header class="block-head">
-          <h2 id="board-title">Today's schedule</h2>
-          {#if todayItems.length}
-            <span class="count num">{todaySummary}</span>
+          {#if nextDay && !loadingSchedule}
+            <h2 id="board-title">
+              {t("Next class day")}
+              <span class="count">{formatDay(nextDay, nextDayFormat)}</span>
+            </h2>
+            <span class="count num">{nextDaySummary}</span>
+          {:else}
+            <h2 id="board-title">{t("Today's schedule")}</h2>
+            {#if todayItems.length}
+              <span class="count num">{todaySummary}</span>
+            {/if}
           {/if}
         </header>
         {#if loadingSchedule}
           <div
             class="skeleton-rows"
             role="status"
-            aria-label="Loading schedule"
+            aria-label={t("Loading schedule")}
           >
             {#each [62, 48, 70] as width (width)}
               <div class="skeleton-row">
@@ -302,70 +392,91 @@
             events={todayItems}
             now={ws.now}
             next={nextToday}
-            label="Today's classes and deadlines"
+            label={t("Today's classes and deadlines")}
+            onselect={(event) => ws.openEvent(event)}
+          />
+          {#if ws.classesLoading}
+            <p class="quiet-line">{t("Loading today's classes from MIA…")}</p>
+          {/if}
+        {:else if nextDay}
+          <Departures
+            dense
+            events={nextDayItems}
+            now={ws.now}
+            label={t("Classes and deadlines on {value1}", {
+              value1: formatDay(nextDay, longDate),
+            })}
             onselect={(event) => ws.openEvent(event)}
           />
         {:else}
-          <EmptyState icon="calendar-check" title="Nothing scheduled today">
+          <EmptyState
+            icon="calendar-check"
+            level={3}
+            title={ws.classesReady && ws.deadlinesReady
+              ? t("Nothing scheduled today")
+              : t("Today may be incomplete")}
+          >
             {ws.classesReady && ws.deadlinesReady
-              ? "No classes or deadlines fall on today. Plan ahead in Schedule."
-              : "Some services have not loaded, so today may be incomplete."}
-            {#snippet action()}
-              <Button size="sm" href="/schedule" icon="calendar-dots"
-                >Open schedule</Button
-              >
-            {/snippet}
+              ? t("No classes or deadlines fall on today.")
+              : t(
+                  "Some services did not load, so classes or deadlines may be missing.",
+                )}
           </EmptyState>
         {/if}
+        {#if !showTomorrow}{@render planLink()}{/if}
       </section>
 
-      <section class="block" aria-labelledby="tomorrow-title">
-        <header class="block-head">
-          <h2 id="tomorrow-title">
-            Tomorrow
-            <span class="count"
-              >{formatDay(tomorrow, {
-                weekday: "long",
-                day: "numeric",
-                month: "short",
-              })}</span
-            >
-          </h2>
+      {#if showTomorrow}
+        <section class="block" aria-labelledby="tomorrow-title">
+          <header class="block-head">
+            <h2 id="tomorrow-title">
+              {t("Tomorrow")}
+              <span class="count"
+                >{formatDay(tomorrow, {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "short",
+                })}</span
+              >
+            </h2>
+            {#if tomorrowItems.length}
+              <span class="count num">{tomorrowSummary}</span>
+            {/if}
+          </header>
           {#if tomorrowItems.length}
-            <span class="count num">{tomorrowSummary}</span>
+            <Departures
+              dense
+              events={tomorrowItems}
+              now={ws.now}
+              label={t("Classes and deadlines on {value1}", {
+                value1: formatDay(tomorrow, longDate),
+              })}
+              onselect={(event) => ws.openEvent(event)}
+            />
+          {:else if !ws.classesLoading}
+            <p class="quiet-line">{t("Nothing scheduled tomorrow.")}</p>
           {/if}
-        </header>
-        {#if tomorrowItems.length}
-          <Departures
-            dense
-            events={tomorrowItems}
-            now={ws.now}
-            label={`Classes and deadlines on ${formatDay(tomorrow, longDate)}`}
-            onselect={(event) => ws.openEvent(event)}
-          />
-        {:else if !loadingSchedule}
-          <p class="quiet-line">Nothing scheduled tomorrow.</p>
-        {/if}
-        <button type="button" class="plan-week" onclick={planWeek}>
-          Plan the rest of the week in Schedule
-          <Icon name="arrow-right" size={12} />
-        </button>
-      </section>
+          {@render planLink()}
+        </section>
+      {/if}
     </div>
 
-    <aside class="rail" aria-label="Deadlines, announcements and attendance">
+    <aside
+      class="rail"
+      aria-label={t("Deadlines, announcements and attendance")}
+    >
       <section class="block" aria-labelledby="due-title">
         <header class="block-head">
-          <h2 id="due-title">Due this week</h2>
+          <h2 id="due-title">{t("Due in the next 7 days")}</h2>
           <a class="more" href="/assignments"
-            >All <Icon name="arrow-right" size={12} /></a
+            >{t("All")} <Icon name="arrow-right" size={12} /></a
           >
         </header>
         {#if ws.deadlinesLoading && !ws.deadlines.length}
           <div
             class="skeleton-rows"
             role="status"
-            aria-label="Loading deadlines"
+            aria-label={t("Loading deadlines")}
           >
             {#each [80, 64, 72] as width (width)}
               <span class="skeleton" style="width: {width}%; height: 0.875rem"
@@ -373,7 +484,7 @@
             {/each}
           </div>
         {:else if !ws.deadlinesReady}
-          <p class="quiet-line">Classroom deadlines are unavailable.</p>
+          <p class="quiet-line">{t("Classroom deadlines are unavailable.")}</p>
         {:else}
           <DueSoon
             upcoming={ws.upcomingDeadlines}
@@ -384,25 +495,33 @@
           {#if !ws.upcomingDeadlines.some((event) => event.date < addDays(ws.today, 7))}
             <p class="quiet-line">
               {#if ws.classroomDetailsLoading}
-                Checking Classroom for more deadlines…
+                {t("Checking Classroom for more deadlines…")}
               {:else}
-                <Icon name="check-circle" size={14} /> No deadlines in the next 7
-                days.
+                <Icon name="check-circle" size={14} />
+                {t("No deadlines in the next 7 days.")}
               {/if}
             </p>
           {/if}
           {#if pastCount}
             <a class="past-link" href="/assignments?filter=past">
-              {pastCount}
-              {pastCount === 1 ? "deadline" : "deadlines"} passed in the last 14 days
+              {t(
+                pastCount === 1
+                  ? "{count} deadline passed in the last 14 days"
+                  : "{count} deadlines passed in the last 14 days",
+                { count: pastCount },
+              )}
               <Icon name="arrow-right" size={12} />
             </a>
           {/if}
           {#if ws.datelessDeadlines.length}
             {@const n = ws.datelessDeadlines.length}
             <a class="past-link" href="/assignments">
-              {n}
-              {n === 1 ? "assignment has" : "assignments have"} no due date in Classroom
+              {t(
+                n === 1
+                  ? "{count} assignment has no due date in Classroom"
+                  : "{count} assignments have no due date in Classroom",
+                { count: n },
+              )}
               <Icon name="arrow-right" size={12} />
             </a>
           {/if}
@@ -510,7 +629,7 @@
   }
   /* A dark surface needs more of the line colour to read as the same tint. */
   :global(:root[data-theme="dark"]) .day-panel.glow {
-    --glow: 22%;
+    --glow: 16%;
   }
   .lead {
     display: flex;
@@ -545,7 +664,10 @@
     gap: var(--space-2-5, 0.625rem);
     min-width: 0;
   }
-  .lead h2 {
+  .lead h2,
+  .lead-title {
+    display: block;
+    min-width: 0;
     margin: 0;
     overflow: hidden;
     font-family: var(--font-display);
@@ -571,6 +693,10 @@
     color: var(--accent-ink);
     font-weight: 500;
   }
+  /* Blue is for now and next today; a later day reads in plain ink. */
+  .status.later {
+    color: var(--fg);
+  }
   .plate {
     padding: 0 0.3125rem;
     border: 1px solid var(--line-strong);
@@ -585,7 +711,6 @@
     align-items: center;
     gap: var(--space-3);
     padding: var(--space-2-5) var(--space-3);
-    border: 1px solid color-mix(in oklch, var(--accent) 35%, transparent);
     border-radius: var(--radius-md);
     background: var(--accent-soft);
     color: var(--accent-ink);
@@ -690,7 +815,8 @@
       align-items: flex-start;
       gap: var(--space-2);
     }
-    .lead h2 {
+    .lead h2,
+    .lead-title {
       white-space: normal;
     }
     .countdown {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/locale.svelte";
   import { Dialog } from "bits-ui";
   import type { Snippet } from "svelte";
   import IconButton from "./IconButton.svelte";
@@ -46,7 +47,7 @@
         <div class="sheet-header">{@render header?.()}</div>
         <Dialog.Close>
           {#snippet child({ props })}
-            <IconButton {...props} icon="x" label="Close" keys={["Esc"]} />
+            <IconButton {...props} icon="x" label={t("Close")} keys={["Esc"]} />
           {/snippet}
         </Dialog.Close>
       </div>

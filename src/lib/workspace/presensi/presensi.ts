@@ -1,4 +1,5 @@
 import type { AttendanceStats } from "../data";
+import { translate, type Language } from "../../i18n/messages";
 
 /** The attendance minimum, as a share of planned meetings. */
 export const attendanceMinimum = 80;
@@ -78,21 +79,34 @@ export function attendanceRisk(
   };
 }
 
-export const riskLabels: Record<RiskState, string> = {
+export const riskLabels = {
   safe: "On track",
   watch: "Watch",
   risk: "No absences left",
   over: "Below minimum",
-};
+} as const satisfies Record<RiskState, string>;
 
 /** "2 absences left", "1 absence left", "No absences left" or
- *  "1 meeting below the minimum". */
-export function allowanceText(risk: AttendanceRisk): string {
+ *  "1 absence over the limit" once the minimum is out of reach. */
+export function allowanceText(
+  risk: AttendanceRisk,
+  language: Language = "en",
+): string {
   if (risk.allowance > 0)
-    return `${risk.allowance} ${risk.allowance === 1 ? "absence" : "absences"} left`;
-  if (risk.allowance === 0) return "No absences left";
-  const short = -risk.allowance;
-  return `${short} ${short === 1 ? "meeting" : "meetings"} below the minimum`;
+    return translate(
+      language,
+      risk.allowance === 1 ? "{count} absence left" : "{count} absences left",
+      { count: risk.allowance },
+    );
+  if (risk.allowance === 0) return translate(language, "No absences left");
+  const count = -risk.allowance;
+  return translate(
+    language,
+    count === 1
+      ? "{count} absence over the limit"
+      : "{count} absences over the limit",
+    { count },
+  );
 }
 
 /** Courses ordered from the smallest allowance, for "closest to the limit". */

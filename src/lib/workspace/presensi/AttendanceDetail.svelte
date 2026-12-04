@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { locale, serviceMessage, t } from "$lib/i18n/locale.svelte";
   import { untrack } from "svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import { courseKey } from "$lib/components/course/key";
   import CountUp from "$lib/components/ui/CountUp.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
-  import { formatDay, type AttendanceCourse } from "../data";
+  import { type AttendanceCourse } from "../data";
+  import { formatDay } from "$lib/workspace/display-format.svelte";
   import { getWorkspace } from "../workspace.svelte";
   import MeetingList from "./MeetingList.svelte";
   import {
@@ -33,18 +35,23 @@
     return [
       {
         key: "hadir",
-        label: "Present",
+        label: t("Present"),
         value: stats.hadir ?? 0,
         tone: "present",
       },
       {
         key: "izin",
-        label: "Excused",
+        label: t("Excused"),
         value: stats.izin ?? 0,
         tone: "excused",
       },
-      { key: "sakit", label: "Sick", value: stats.sakit ?? 0, tone: "sick" },
-      { key: "alpa", label: "Absent", value: stats.alpa ?? 0, tone: "absent" },
+      { key: "sakit", label: t("Sick"), value: stats.sakit ?? 0, tone: "sick" },
+      {
+        key: "alpa",
+        label: t("Absent"),
+        value: stats.alpa ?? 0,
+        tone: "absent",
+      },
     ];
   });
   const total = $derived(parts.reduce((sum, part) => sum + part.value, 0));
@@ -62,7 +69,11 @@
   );
   const meetings = $derived(
     ws.classes
-      .filter((event) => courseKey(event.title) === courseKey(course.nama_mk))
+      .filter(
+        (event) =>
+          courseKey(event.sourceCourse ?? event.title) ===
+          courseKey(course.nama_mk),
+      )
       .filter(
         (event, index, list) =>
           list.findIndex(
@@ -83,20 +94,31 @@
     <div class="summary">
       <p class="rate">
         {#if share?.rate != null}
-          <strong class="num"><CountUp value={share.rate} />% attended</strong>
-          <span class="of num"
-            >{share.attended} of {share.recorded} recorded {share.recorded === 1
-              ? "meeting"
-              : "meetings"}</span
+          <strong class="num"
+            ><CountUp value={share.rate} />{t("% attended")}</strong
           >
-        {:else}<span class="of">No meetings recorded yet.</span>{/if}
+          <span class="of num"
+            >{t(
+              share.recorded === 1
+                ? "{attended} of {recorded} recorded meeting"
+                : "{attended} of {recorded} recorded meetings",
+              { attended: share.attended, recorded: share.recorded },
+            )}</span
+          >
+        {:else}<span class="of">{t("No meetings recorded yet.")}</span>{/if}
       </p>
       {#if risk}
         <p class={["allowance", risk.state]}>
-          <strong class="num">{allowanceText(risk)}</strong>
+          <strong class="num">{allowanceText(risk, locale.language)}</strong>
           <span class="of num"
-            >at a {attendanceMinimum}% minimum: attend {risk.required}
-            of {Math.max(plan ?? plannedMeetings, risk.recorded)} planned meetings</span
+            >{t(
+              "To reach the {minimum}% minimum, attend {required} of {planned} planned meetings.",
+              {
+                minimum: attendanceMinimum,
+                required: risk.required,
+                planned: Math.max(plan ?? plannedMeetings, risk.recorded),
+              },
+            )}</span
           >
         </p>
       {/if}
@@ -123,25 +145,30 @@
       </dl>
     </div>
   {:else if !detail?.error && !ws.demo && ws.miaState === "connected"}
-    <div class="summary" role="status" aria-label="Loading attendance totals">
+    <div
+      class="summary"
+      role="status"
+      aria-label={t("Loading attendance totals")}
+    >
       <span class="skeleton" style="width: 6rem; height: 1.75rem"></span>
       <span class="skeleton" style="width: 100%; height: 0.5rem"></span>
       <span class="skeleton" style="width: 80%; height: 1rem"></span>
     </div>
   {:else if !detail?.error}
-    <p class="state">Connect MIA to load attendance totals.</p>
+    <p class="state">{t("Connect MIA to load attendance totals.")}</p>
   {/if}
   {#if detail?.error}
     <div class="state">
-      <p>{detail.error}</p>
-      {#if stats}<p>Showing the last successful totals.</p>{/if}
+      <p>{serviceMessage(detail.error)}</p>
+      {#if stats}<p>{t("Showing the last successful totals.")}</p>{/if}
       {#if ws.miaState === "connected"}
         <Button
           size="sm"
           variant="secondary"
           icon="arrows-clockwise"
           disabled={ws.attendance.loading}
-          onclick={() => ws.loadAttendanceDetail(id, true)}>Try again</Button
+          onclick={() => ws.loadAttendanceDetail(id, true)}
+          >{t("Try again")}</Button
         >
       {/if}
     </div>
@@ -153,7 +180,7 @@
 
   {#if meetings.length}
     <div class="meetings">
-      <h3>Meets</h3>
+      <h3>{t("Meets")}</h3>
       <ul>
         {#each meetings as event (event.id)}
           <li class="num">
@@ -173,7 +200,7 @@
         target="_blank"
         rel="noopener noreferrer"
         onclick={(event) => ws.openExternal(event, classUrl)}
-        >Open class in MIA <Icon name="arrow-square-out" size={14} /></a
+        >{t("Open class in MIA")} <Icon name="arrow-square-out" size={14} /></a
       >
     </div>
   {/if}
