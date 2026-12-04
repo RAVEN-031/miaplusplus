@@ -42,7 +42,7 @@ It is an independent student project, not an official ITS product. It signs in o
 
 ## Brand Commitments
 
-- Name: MIA++. The app icon is in `src-tauri/icons/` and `static/favicon.png`.
+- MIA++ pairs the myITS Academics mark with Geist `++` lettering. The app icon is in `src-tauri/icons/` and `static/favicon.png`. [Original Academics mark](https://portal.its.ac.id/images/icon-app/myITS-Academics.png)
 - The app must never present itself as an official ITS product.
 
 ## Evidence on Hand

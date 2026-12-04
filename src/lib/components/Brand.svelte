@@ -1,13 +1,11 @@
 <script lang="ts">
-  /** The app icon and wordmark. The icon is the shipped app icon. */
+  /** Hide the wordmark visually when the sidebar collapses. */
   let { compact = false }: { compact?: boolean } = $props();
 </script>
 
 <span class="brand" class:compact>
-  <img src="/favicon.png" width="22" height="22" alt="" />
-  <span class="name" class:sr-only={compact}
-    >MIA<span class="plus">++</span></span
-  >
+  <img src="/favicon.png?v=2" width="24" height="24" alt="" />
+  <span class="name" class:sr-only={compact}>MIA++</span>
 </span>
 
 <style>
@@ -19,16 +17,12 @@
     white-space: nowrap;
   }
   img {
-    width: 1.375rem;
-    height: 1.375rem;
-    border-radius: 0.3125rem;
-    box-shadow: 0 0 0 1px var(--line);
+    width: 1.5rem;
+    height: 1.5rem;
+    flex: none;
   }
   .name {
     font: 650 0.9375rem / 1 var(--font-sans);
     letter-spacing: -0.02em;
-  }
-  .plus {
-    color: var(--fg-muted);
   }
 </style>
