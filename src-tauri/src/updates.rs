@@ -1,0 +1,228 @@
+use semver::Version;
+use std::{path::Path, sync::Mutex, time::Duration};
+use tauri::{AppHandle, Manager, State, Url, WebviewWindow, ipc::Channel};
+use tauri_plugin_updater::{Update, UpdaterExt};
+
+// The public Atom feed lists published releases (drafts never appear) and,
+// unlike the REST API, is not limited to 60 requests an hour per IP, which a
+// campus network shared by many students would exhaust.
+const RELEASE_FEED: &str = "https://github.com/miraicantsleep/miaplusplus/releases.atom";
+const RELEASE_TAG: &str = "https://github.com/miraicantsleep/miaplusplus/releases/tag/";
+const RELEASE_DOWNLOAD: &str = "https://github.com/miraicantsleep/miaplusplus/releases/download/";
+const CHECK_ERROR: &str = "Could not check for updates.";
+const DOWNLOAD_ERROR: &str = "Could not download the update.";
+const INSTALL_ERROR: &str = "Could not install the update.";
+
+#[derive(Default)]
+pub struct UpdateState {
+    checking: tokio::sync::Mutex<()>,
+    ready: Mutex<Option<PreparedUpdate>>,
+}
+
+struct PreparedUpdate {
+    update: Update,
+    bytes: Vec<u8>,
+}
+
+/// Release tags in the feed, newer than `current` and on its channel
+/// (pre-release builds take pre-releases; stable builds only stable), newest first.
+fn newer_releases(feed: &str, current: &Version) -> Vec<(Version, String)> {
+    let mut releases: Vec<(Version, String)> = feed
+        .split(RELEASE_TAG)
+        .skip(1)
+        .filter_map(|rest| {
+            let tag = &rest[..rest.find('"')?];
+            let version = Version::parse(tag.strip_prefix('v')?).ok()?;
+            let allowed = version.cmp_precedence(current).is_gt()
+                && (version.pre.is_empty() || !current.pre.is_empty());
+            allowed.then(|| (version, tag.to_owned()))
+        })
+        .collect();
+    releases.sort_by(|(left, _), (right, _)| right.cmp_precedence(left));
+    releases.dedup_by(|a, b| a.1 == b.1);
+    releases
+}
+
+async fn check_release(app: &AppHandle, version: &Version, tag: &str) -> Option<Update> {
+    // SemVer tags can contain '+' in their build metadata, which GitHub encodes.
+    let release_root = format!("{RELEASE_DOWNLOAD}{}/", tag.replace('+', "%2B"));
+    let manifest = Url::parse(&format!("{release_root}latest.json")).ok()?;
+    let update = app
+        .updater_builder()
+        .endpoints(vec![manifest])
+        .ok()?
+        .timeout(Duration::from_secs(20))
+        .build()
+        .ok()?
+        .check()
+        .await
+        .ok()??;
+    (update.version == version.to_string()
+        && update.download_url.as_str().starts_with(&release_root))
+    .then_some(update)
+}
+
+fn installed_at(executable: &Path) -> bool {
+    executable
+        .parent()
+        .is_some_and(|directory| directory.join("uninstall.exe").is_file())
+}
+
+pub fn configured(config: &tauri::utils::config::Config) -> bool {
+    config
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|plugin| plugin.get("pubkey"))
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|key| !key.trim().is_empty())
+}
+
+fn supported(app: &AppHandle) -> bool {
+    cfg!(all(target_os = "windows", target_arch = "x86_64"))
+        && configured(app.config())
+        && std::env::current_exe().is_ok_and(|path| installed_at(&path))
+}
+
+#[tauri::command]
+pub fn desktop_update_supported(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
+    crate::auth::authorize(&window)?;
+    Ok(supported(&app))
+}
+
+#[tauri::command]
+pub async fn desktop_update_check(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, UpdateState>,
+    progress: Channel<()>,
+) -> Result<Option<String>, String> {
+    crate::auth::authorize(&window)?;
+    if !supported(&app) {
+        return Ok(None);
+    }
+    let _checking = state.checking.lock().await;
+    if let Some(ready) = state.ready.lock().map_err(|_| CHECK_ERROR)?.as_ref() {
+        return Ok(Some(ready.update.version.clone()));
+    }
+    let current = &app.package_info().version;
+    let feed = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .user_agent(concat!("MIA++/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|_| CHECK_ERROR)?
+        .get(RELEASE_FEED)
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|_| CHECK_ERROR)?
+        .text()
+        .await
+        .map_err(|_| CHECK_ERROR)?;
+    let releases = newer_releases(&feed, current);
+    if releases.is_empty() {
+        return Ok(None);
+    }
+    // A release built before updates were signed has no latest.json: fall back
+    // to the next newest rather than stall on it.
+    let mut found = None;
+    for (version, tag) in releases.iter().take(3) {
+        if let Some(update) = check_release(&app, version, tag).await {
+            found = Some(update);
+            break;
+        }
+    }
+    let Some(mut update) = found else {
+        return Err(CHECK_ERROR.into());
+    };
+    let _ = progress.send(());
+    update.timeout = Some(Duration::from_secs(300));
+    let bytes = update
+        .download(|_, _| {}, || {})
+        .await
+        .map_err(|_| DOWNLOAD_ERROR)?;
+    let version = update.version.clone();
+    *state.ready.lock().map_err(|_| DOWNLOAD_ERROR)? = Some(PreparedUpdate { update, bytes });
+    Ok(Some(version))
+}
+
+fn install(state: &UpdateState, restart: bool) -> Result<(), String> {
+    let mut ready = state.ready.lock().map_err(|_| INSTALL_ERROR)?;
+    let prepared = ready.as_ref().ok_or(INSTALL_ERROR)?;
+    // Take the prepared update only once. Reuse the validated download after a
+    // launch failure, without running the installer twice from competing events.
+    prepared
+        .update
+        .clone()
+        .restart_after_install(restart)
+        .install(&prepared.bytes)
+        .map_err(|_| INSTALL_ERROR)?;
+    *ready = None;
+    Ok(())
+}
+
+pub fn install_on_exit(app: &AppHandle) {
+    if supported(app) {
+        // Ignore an incomplete download or launch failure and let the app exit.
+        let _ = install(&app.state::<UpdateState>(), false);
+    }
+}
+
+#[tauri::command]
+pub fn desktop_update_restart(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, UpdateState>,
+) -> Result<(), String> {
+    crate::auth::authorize(&window)?;
+    if !supported(&app) {
+        return Err(INSTALL_ERROR.into());
+    }
+    install(&state, true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn feed(tags: &[&str]) -> String {
+        tags.iter()
+            .map(|tag| {
+                format!("<link rel=\"alternate\" type=\"text/html\" href=\"{RELEASE_TAG}{tag}\"/>")
+            })
+            .collect()
+    }
+
+    fn tags(feed: &str, current: &str) -> Vec<String> {
+        newer_releases(feed, &Version::parse(current).unwrap())
+            .into_iter()
+            .map(|(_, tag)| tag)
+            .collect()
+    }
+
+    #[test]
+    fn lists_newer_releases_on_the_current_channel_newest_first() {
+        let feed = feed(&[
+            "v0.1.0-alpha.9",
+            "v0.1.0-alpha.10",
+            "v0.0.9",
+            "vbackup",
+            "v0.2.0",
+        ]);
+        assert_eq!(
+            tags(&feed, "0.1.0-alpha.8"),
+            ["v0.2.0", "v0.1.0-alpha.10", "v0.1.0-alpha.9"]
+        );
+        assert_eq!(tags(&feed, "0.0.8"), ["v0.2.0", "v0.0.9"]);
+        assert!(tags(&feed, "0.2.0").is_empty());
+    }
+
+    #[test]
+    fn installed_executable_has_the_nsis_uninstaller() {
+        let directory = tempfile::tempdir().unwrap();
+        let executable = directory.path().join("miaplusplus.exe");
+        assert!(!installed_at(&executable));
+        std::fs::write(directory.path().join("uninstall.exe"), []).unwrap();
+        assert!(installed_at(&executable));
+    }
+}

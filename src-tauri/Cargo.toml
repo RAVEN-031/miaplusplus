@@ -46,3 +46,5 @@ windows-sys = { version = "0.61", features = ["Win32_Security_Credentials", "Win
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
+semver = "1"

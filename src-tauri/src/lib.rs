@@ -1,5 +1,7 @@
 mod auth;
 #[cfg(desktop)]
+mod updates;
+#[cfg(desktop)]
 use tauri::Manager;
 #[tauri::command]
 fn greet(name: &str) -> String {
@@ -8,6 +10,7 @@ fn greet(name: &str) -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -17,7 +20,16 @@ pub fn run() {
             let _ = window.set_focus();
         }
     }));
-    builder
+    #[cfg(desktop)]
+    let builder = {
+        let builder = builder.manage(updates::UpdateState::default());
+        if updates::configured(context.config()) {
+            builder.plugin(tauri_plugin_updater::Builder::new().build())
+        } else {
+            builder
+        }
+    };
+    let app = builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .manage(auth::AuthState::default())
@@ -42,8 +54,20 @@ pub fn run() {
             auth::mia_get_live_class,
             auth::mia_check_in,
             auth::mia_get_record,
-            auth::skem_get_progress
+            auth::skem_get_progress,
+            #[cfg(desktop)]
+            updates::desktop_update_supported,
+            #[cfg(desktop)]
+            updates::desktop_update_check,
+            #[cfg(desktop)]
+            updates::desktop_update_restart,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(context)
+        .expect("error while building tauri application");
+    app.run(|_app, _event| {
+        #[cfg(desktop)]
+        if matches!(_event, tauri::RunEvent::ExitRequested { code: None, .. }) {
+            updates::install_on_exit(_app);
+        }
+    });
 }

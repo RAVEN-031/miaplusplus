@@ -1,0 +1,14 @@
+<script lang="ts">
+  import { DropdownMenu } from "bits-ui";
+  import Icon from "$lib/components/ui/Icon.svelte";
+  import { t } from "$lib/i18n/locale.svelte";
+  import { updates } from "./updates.svelte";
+</script>
+
+{#if updates.supported}
+  <DropdownMenu.Separator class="ui-menu-separator" />
+  <DropdownMenu.Item class="ui-menu-item" onSelect={() => updates.show()}>
+    <Icon name="download-simple" size={16} />
+    {updates.ready ? t("Restart to update") : t("Check for updates")}
+  </DropdownMenu.Item>
+{/if}

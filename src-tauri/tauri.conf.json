@@ -56,6 +56,15 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk2MUZGRkM3QUI4Mzc3QUYKUldTdmQ0T3J4LzhmbGg5ZjVPZCtnelQwRkw2Y1o2UWlvcmFwbXcvbjBiQ3NRdFB1RXZYLzE5WlEK",
+      "windows": {
+        "installMode": "quiet"
+      }
+    }
   }
 }
