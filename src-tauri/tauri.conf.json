@@ -50,6 +50,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "category": "Education",
+    "shortDescription": "Your ITS classes, deadlines and record in one place",
+    "longDescription": "MIA++ brings the MIA timetable, Classroom deadlines and Kemahasiswaan SKEM together behind one myITS sign-in. An independent student project, not affiliated with ITS.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
