@@ -1,8 +1,8 @@
 [package]
 name = "miaplusplus"
 version = "0.1.0-alpha.4"
-description = "An ITS student's classes, deadlines and record in one place"
-authors = ["MIA++ contributors"]
+description = "A Tauri App"
+authors = ["you"]
 edition = "2024"
 
 [lib]
