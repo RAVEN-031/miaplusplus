@@ -1,12 +1,20 @@
+import type { Message } from "$lib/i18n/messages";
+
 export type Position = { latitude: number; longitude: number };
 export type LocationProblem =
   "denied" | "unavailable" | "timeout" | "unsupported";
 
-export const locationMessages: Record<LocationProblem, string> = {
-  denied:
-    "MIA++ is not allowed to use your location. Allow it, and turn on location in Windows Settings › Privacy & security › Location.",
-  unavailable:
-    "Your location could not be found. Check that location is on in Windows Settings › Privacy & security › Location.",
+/** Windows gets the exact settings page; other systems a general hint. */
+const windows =
+  typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
+
+export const locationMessages: Record<LocationProblem, Message> = {
+  denied: windows
+    ? "MIA++ is not allowed to use your location. Allow it, and turn on location in Windows Settings › Privacy & security › Location."
+    : "MIA++ is not allowed to use your location. Allow it in your system settings, and turn on location.",
+  unavailable: windows
+    ? "Your location could not be found. Check that location is on in Windows Settings › Privacy & security › Location."
+    : "Your location could not be found. Check that location is on in your system settings.",
   timeout: "Finding your location took too long. Try again.",
   unsupported: "This device cannot share its location.",
 };

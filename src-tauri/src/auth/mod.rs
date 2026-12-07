@@ -248,8 +248,12 @@ pub(crate) fn authorize(window: &tauri::WebviewWindow) -> AuthResult<()> {
     if window.label() != "main" || !local_origin(&url) {
         return Err("Untrusted caller".into());
     }
-    if !cfg!(any(target_os = "windows", target_os = "macos")) {
-        return Err("Sign-in is currently supported on Windows and macOS.".into());
+    if !cfg!(any(
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "linux"
+    )) {
+        return Err("Sign-in is currently supported on Windows, macOS and Linux.".into());
     }
     Ok(())
 }

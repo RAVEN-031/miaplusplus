@@ -1,5 +1,5 @@
 use semver::Version;
-use std::{path::Path, sync::Mutex, time::Duration};
+use std::{sync::Mutex, time::Duration};
 use tauri::{AppHandle, Manager, State, Url, WebviewWindow, ipc::Channel};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -62,7 +62,9 @@ async fn check_release(app: &AppHandle, version: &Version, tag: &str) -> Option<
     .then_some(update)
 }
 
-fn installed_at(executable: &Path) -> bool {
+/// The NSIS install can replace its own executable; a portable copy cannot.
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+fn installed_at(executable: &std::path::Path) -> bool {
     executable
         .parent()
         .is_some_and(|directory| directory.join("uninstall.exe").is_file())
@@ -78,10 +80,29 @@ pub fn configured(config: &tauri::utils::config::Config) -> bool {
         .is_some_and(|key| !key.trim().is_empty())
 }
 
+/// Whether this copy can replace itself. Windows asks for the NSIS
+/// uninstaller; on Linux the updater plugin rewrites the AppImage named by
+/// `$APPIMAGE`, so that file is the installation.
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+fn installed() -> bool {
+    std::env::current_exe().is_ok_and(|path| installed_at(&path))
+}
+
+#[cfg(target_os = "linux")]
+fn installed() -> bool {
+    std::env::var_os("APPIMAGE").is_some_and(|path| !path.is_empty())
+}
+
+#[cfg(not(any(
+    all(target_os = "windows", target_arch = "x86_64"),
+    target_os = "linux"
+)))]
+fn installed() -> bool {
+    false
+}
+
 fn supported(app: &AppHandle) -> bool {
-    cfg!(all(target_os = "windows", target_arch = "x86_64"))
-        && configured(app.config())
-        && std::env::current_exe().is_ok_and(|path| installed_at(&path))
+    configured(app.config()) && installed()
 }
 
 #[tauri::command]
@@ -217,6 +238,7 @@ mod tests {
         assert!(tags(&feed, "0.2.0").is_empty());
     }
 
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
     #[test]
     fn installed_executable_has_the_nsis_uninstaller() {
         let directory = tempfile::tempdir().unwrap();

@@ -269,8 +269,6 @@ export const indonesian = {
   "Design system": "Sistem desain",
   "Design system · MIA++": "Sistem desain · MIA++",
   "Desktop notifications": "Notifikasi desktop",
-  "Desktop updates are available in the installed Windows app.":
-    "Pembaruan otomatis hanya tersedia di aplikasi Windows yang terpasang.",
   Details: "Detail",
   Disabled: "Nonaktif",
   Divider: "Pemisah",
@@ -297,6 +295,8 @@ export const indonesian = {
   Filter: "Filter",
   "Filter assignments": "Filter tugas",
   "Filter by title or course": "Filter berdasarkan judul atau mata kuliah",
+  "Finding your location took too long. Try again.":
+    "Mencari lokasi terlalu lama. Coba lagi.",
   "Finding your location…": "Mencari lokasi Anda…",
   "Finish signing in through the myITS window.":
     "Selesaikan proses masuk lewat jendela myITS.",
@@ -407,6 +407,10 @@ export const indonesian = {
     "MIA, Classroom, dan Kemahasiswaan terhubung.",
   "MIA's timetable has no more classes this semester.":
     "Tidak ada jadwal kelas lagi di MIA untuk semester ini.",
+  "MIA++ is not allowed to use your location. Allow it in your system settings, and turn on location.":
+    "MIA++ tidak diizinkan memakai lokasi Anda. Izinkan di pengaturan sistem, lalu aktifkan lokasi.",
+  "MIA++ is not allowed to use your location. Allow it, and turn on location in Windows Settings › Privacy & security › Location.":
+    "MIA++ tidak diizinkan memakai lokasi Anda. Izinkan, lalu aktifkan lokasi di Pengaturan Windows › Privasi & keamanan › Lokasi.",
   "MIA++ {version} installs when you close the app.":
     "MIA++ {version} akan terpasang saat aplikasi ditutup.",
   "MIA++ {version} is ready. Restart now, or it installs when you close the app.":
@@ -621,6 +625,8 @@ export const indonesian = {
   "The transcript is unavailable": "Transkrip tidak tersedia",
   "This browser preview shows sample data. Sign in from the desktop app to see your own.":
     "Pratinjau ini menampilkan data contoh. Masuk dari aplikasi desktop untuk melihat data Anda.",
+  "This device cannot share its location.":
+    "Perangkat ini tidak dapat membagikan lokasinya.",
   "This ends your myITS session and clears the saved sign-in on this device. Your ITS data stays in MIA, Classroom and Kemahasiswaan.":
     "Tindakan ini mengakhiri sesi myITS dan menghapus sesi yang tersimpan di perangkat ini. Data Anda tetap tersimpan di MIA, Classroom, dan Kemahasiswaan.",
   "This ends your myITS session on this device.":
@@ -674,6 +680,10 @@ export const indonesian = {
   "Your class": "Kelas Anda",
   "Your classes, deadlines and record in one place.":
     "Kelas, deadline, dan catatan akademik Anda dalam satu aplikasi.",
+  "Your location could not be found. Check that location is on in Windows Settings › Privacy & security › Location.":
+    "Lokasi Anda tidak ditemukan. Pastikan lokasi aktif di Pengaturan Windows › Privasi & keamanan › Lokasi.",
+  "Your location could not be found. Check that location is on in your system settings.":
+    "Lokasi Anda tidak ditemukan. Pastikan lokasi aktif di pengaturan sistem.",
   "Your location is sent to MIA with this check-in.":
     "Lokasi Anda dikirim ke MIA saat mengisi presensi.",
   "Your regular MIA timetable is placed on the current week only.":

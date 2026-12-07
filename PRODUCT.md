@@ -6,7 +6,7 @@
 
 web
 
-(Desktop app built with Tauri 2: a SvelteKit SPA in a system webview. Windows is the primary CI target. The same frontend also runs in a plain browser as a sample-data preview.)
+(Desktop app built with Tauri 2: a SvelteKit SPA in a system webview. Releases ship a Windows installer, and for Linux an AppImage and a deb; macOS is allowed by the sign-in code but is not released. The same frontend also runs in a plain browser as a sample-data preview.)
 
 ## Users
 
@@ -25,7 +25,7 @@ It is an independent student project, not an official ITS product. It signs in o
 
 ## Operating Context
 
-- Sign-in uses the official myITS SSO window (Microsoft-backed). The app keeps only the central session cookie, stored in the OS keychain.
+- Sign-in uses the official myITS SSO window (Microsoft-backed). The app keeps only the central session cookie, stored in the system credential store.
 - Data comes from three services:
   - MIA: recurring and dated class slots with room codes and lecturers, IPK and earned/taken SKS, the transcript (each course's counted grade), and each class's meetings and planned meeting count. MIA offers students no exam schedule or announcements.
   - Classroom: deadlines for assignments, quizzes and other activities for the past 14 days and the next 6 weeks, each assignment's submission status (assignments without a due date count as due at the end of the week), and course announcements.

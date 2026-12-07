@@ -170,7 +170,7 @@
           <span>{t("Your location is sent to MIA with this check-in.")}</span>
         {:else if problem}
           <Icon name="warning-circle" size={14} />
-          <span>{locationMessages[problem]}</span>
+          <span>{t(locationMessages[problem])}</span>
           <Button size="sm" variant="ghost" onclick={locate}
             >{t("Try again")}</Button
           >
