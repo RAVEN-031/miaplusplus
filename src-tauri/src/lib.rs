@@ -31,7 +31,19 @@ pub fn run() {
     };
     let app = builder
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_notification::init());
+    // Check-in reads the device's position. WebView2 asks Windows itself, but
+    // WebKitGTK hands the request to the app and denies it when nothing
+    // answers, so the workspace window says yes there. Windows keeps its own
+    // handling.
+    #[cfg(target_os = "linux")]
+    let app = app.on_permission_request(|webview, kind| match kind {
+        tauri::webview::PermissionKind::Geolocation if webview.label() == "main" => {
+            tauri::webview::PermissionResponse::Allow
+        }
+        _ => tauri::webview::PermissionResponse::Default,
+    });
+    let app = app
         .manage(auth::AuthState::default())
         .invoke_handler(tauri::generate_handler![
             greet,
