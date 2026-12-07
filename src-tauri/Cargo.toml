@@ -22,7 +22,17 @@ tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 # preserve_order keeps Kemahasiswaan's order for SKEM requirements.
 serde_json = { version = "1", features = ["preserve_order"] }
-keyring = { version = "3.6", features = ["windows-native", "apple-native"] }
+# One real store per platform: Credential Manager, the Apple keychain, and the
+# Secret Service on Linux. Without a Linux backend keyring falls back to its
+# in-memory mock, which reports a successful save and drops the session on the
+# next launch, so the Secret Service is not optional here.
+keyring = { version = "3.6", features = [
+  "windows-native",
+  "apple-native",
+  "async-secret-service",
+  "async-io",
+  "crypto-rust",
+] }
 getrandom = "0.3"
 zeroize = "1"
 tempfile = "3"
