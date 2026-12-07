@@ -13,7 +13,8 @@ fn entry(account: &str) -> Result<keyring::Entry, String> {
     if !cfg!(any(
         target_os = "windows",
         target_os = "macos",
-        target_os = "ios"
+        target_os = "ios",
+        target_os = "linux"
     )) {
         return Err("Secure session storage is unavailable on this platform.".into());
     }
