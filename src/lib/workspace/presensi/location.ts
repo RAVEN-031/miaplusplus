@@ -1,12 +1,14 @@
+import type { Message } from "$lib/i18n/messages";
+
 export type Position = { latitude: number; longitude: number };
 export type LocationProblem =
   "denied" | "unavailable" | "timeout" | "unsupported";
 
-/** Windows names the exact page; other systems keep it general. */
+/** Windows gets the exact settings page; other systems a general hint. */
 const windows =
   typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
 
-export const locationMessages: Record<LocationProblem, string> = {
+export const locationMessages: Record<LocationProblem, Message> = {
   denied: windows
     ? "MIA++ is not allowed to use your location. Allow it, and turn on location in Windows Settings › Privacy & security › Location."
     : "MIA++ is not allowed to use your location. Allow it in your system settings, and turn on location.",

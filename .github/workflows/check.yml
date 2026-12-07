@@ -46,7 +46,7 @@ jobs:
         with:
           toolchain: "1.99.1"
           components: rustfmt, clippy
-      # The Secret Service backend is pure Rust, so libdbus is not needed.
+      # The WebKitGTK headers pull in libdbus, which tao also links.
       - name: Install WebKitGTK and GTK
         run: |
           sudo apt-get update

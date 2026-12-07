@@ -75,7 +75,7 @@ jobs:
 
             ### Install (Linux)
             1. Download `MIA++_*_amd64.AppImage`, make it executable (`chmod +x`) and run it. It updates itself, like the Windows installer.
-            2. The AppImage needs `libfuse2`. Ubuntu 22.04 and older include it; newer releases ship it as `libfuse2t64`. Without it, run the file with `--appimage-extract-and-run`.
+            2. The AppImage needs FUSE 2. On Ubuntu, install `libfuse2` (`libfuse2t64` on 24.04 and later). Without it, run the file with `--appimage-extract-and-run`.
             3. On Ubuntu and Debian, `MIA++_*_amd64.deb` installs it into the menu instead. The deb does not update itself: download the new one when a release appears.
             4. Linux runs on WebKitGTK 4.1, which current Ubuntu, Fedora and Arch releases ship.
 
@@ -83,8 +83,10 @@ jobs:
             MIA++ signs in through the official myITS SSO window and keeps only the session cookie in your system's credential store: Windows Credential Manager, the macOS keychain, or the Secret Service on Linux. Signing out removes it. The installed app also contacts GitHub to download updates.
       # A draft release gives tauri-action only API asset links, which the
       # app rejects. Point the updater at the release's public download URL,
-      # which works once the draft is published. Only this platform's entry:
-      # the Linux job owns linux-x86_64 and patches it in its own step.
+      # which works once the draft is published. An installed copy reads
+      # windows-x86_64-nsis first, so that entry is the one that counts; the
+      # plain key gets the same entry as a fallback. Linux entries belong to
+      # the Linux job.
       - name: Fix updater download link
         shell: pwsh
         env:
@@ -95,9 +97,10 @@ jobs:
           $manifest = Get-Content updater/latest.json -Raw | ConvertFrom-Json
           $name = "MIA++_$($env:TAG.TrimStart('v'))_x64-setup.exe"
           $url = "https://github.com/${{ github.repository }}/releases/download/$env:TAG/$([uri]::EscapeDataString($name))"
-          $platform = $manifest.platforms.'windows-x86_64'
-          if (-not $platform) { throw "latest.json has no windows-x86_64 entry." }
-          $platform.url = $url
+          $nsis = $manifest.platforms.'windows-x86_64-nsis'
+          if (-not $nsis) { throw "latest.json has no windows-x86_64-nsis entry." }
+          $nsis.url = $url
+          $manifest.platforms | Add-Member -Force -NotePropertyName 'windows-x86_64' -NotePropertyValue $nsis
           $manifest | ConvertTo-Json -Depth 10 | Set-Content updater/latest.json -Encoding utf8NoBOM
           gh release upload $env:TAG updater/latest.json --clobber
       # Portable build: the same optimized exe the installer ships, zipped,
@@ -166,8 +169,9 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           uploadUpdaterJson: true
           uploadUpdaterSignatures: true
-      # Same reason as Windows: a draft release serves API asset links, which
-      # the app rejects. Patch only this platform's entry.
+      # Same reason as Windows. An AppImage reads linux-x86_64-appimage first;
+      # the plain key copies that entry, signature included, so it can never
+      # pair the AppImage link with the deb's signature.
       - name: Fix updater download link
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -178,13 +182,20 @@ jobs:
           python3 - <<'PY'
           import json, os, urllib.parse
           tag, repo = os.environ["TAG"], os.environ["REPO"]
-          name = f"MIA++_{tag.lstrip('v')}_amd64.AppImage"
+          version = tag.removeprefix("v")
+          def link(name):
+              return f"https://github.com/{repo}/releases/download/{tag}/{urllib.parse.quote(name)}"
           with open("updater/latest.json") as f:
               manifest = json.load(f)
-          entry = manifest["platforms"].get("linux-x86_64")
-          if entry is None:
-              raise SystemExit("latest.json has no linux-x86_64 entry.")
-          entry["url"] = f"https://github.com/{repo}/releases/download/{tag}/{urllib.parse.quote(name)}"
+          platforms = manifest["platforms"]
+          appimage = platforms.get("linux-x86_64-appimage")
+          if appimage is None:
+              raise SystemExit("latest.json has no linux-x86_64-appimage entry.")
+          appimage["url"] = link(f"MIA++_{version}_amd64.AppImage")
+          platforms["linux-x86_64"] = dict(appimage)
+          # A deb copy never updates itself, but keep its entry truthful.
+          if "linux-x86_64-deb" in platforms:
+              platforms["linux-x86_64-deb"]["url"] = link(f"MIA++_{version}_amd64.deb")
           with open("updater/latest.json", "w") as f:
               json.dump(manifest, f, indent=2)
           PY
