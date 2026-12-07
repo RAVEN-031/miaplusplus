@@ -269,8 +269,6 @@ export const indonesian = {
   "Design system": "Sistem desain",
   "Design system · MIA++": "Sistem desain · MIA++",
   "Desktop notifications": "Notifikasi desktop",
-  "Desktop updates are available in the installed Windows app.":
-    "Pembaruan otomatis hanya tersedia di aplikasi Windows yang terpasang.",
   Details: "Detail",
   Disabled: "Nonaktif",
   Divider: "Pemisah",
