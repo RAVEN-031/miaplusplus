@@ -2,11 +2,17 @@ export type Position = { latitude: number; longitude: number };
 export type LocationProblem =
   "denied" | "unavailable" | "timeout" | "unsupported";
 
+/** Windows names the exact page; other systems keep it general. */
+const windows =
+  typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
+
 export const locationMessages: Record<LocationProblem, string> = {
-  denied:
-    "MIA++ is not allowed to use your location. Allow it, and turn on location in Windows Settings › Privacy & security › Location.",
-  unavailable:
-    "Your location could not be found. Check that location is on in Windows Settings › Privacy & security › Location.",
+  denied: windows
+    ? "MIA++ is not allowed to use your location. Allow it, and turn on location in Windows Settings › Privacy & security › Location."
+    : "MIA++ is not allowed to use your location. Allow it in your system settings, and turn on location.",
+  unavailable: windows
+    ? "Your location could not be found. Check that location is on in Windows Settings › Privacy & security › Location."
+    : "Your location could not be found. Check that location is on in your system settings.",
   timeout: "Finding your location took too long. Try again.",
   unsupported: "This device cannot share its location.",
 };
