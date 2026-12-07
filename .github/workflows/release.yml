@@ -73,11 +73,18 @@ jobs:
             ### Portable (no install)
             Download `MIA++_*_x64-portable.zip`, extract it anywhere and run `MIA++.exe`. It needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 normally include; if the window stays blank, install the runtime from Microsoft or use the installer above. Your session and settings are still kept in your Windows profile, not next to the exe.
 
+            ### Install (Linux)
+            1. Download `MIA++_*_amd64.AppImage`, make it executable (`chmod +x`) and run it. It updates itself, like the Windows installer.
+            2. The AppImage needs `libfuse2`. Ubuntu 22.04 and older include it; newer releases ship it as `libfuse2t64`. Without it, run the file with `--appimage-extract-and-run`.
+            3. On Ubuntu and Debian, `MIA++_*_amd64.deb` installs it into the menu instead. The deb does not update itself: download the new one when a release appears.
+            4. Linux runs on WebKitGTK 4.1, which current Ubuntu, Fedora and Arch releases ship.
+
             ### Your data
-            MIA++ signs in through the official myITS SSO window and keeps only the session cookie in the Windows credential store. Signing out removes it. The installed app also contacts GitHub to download updates.
+            MIA++ signs in through the official myITS SSO window and keeps only the session cookie in your system's credential store: Windows Credential Manager, the macOS keychain, or the Secret Service on Linux. Signing out removes it. The installed app also contacts GitHub to download updates.
       # A draft release gives tauri-action only API asset links, which the
       # app rejects. Point the updater at the release's public download URL,
-      # which works once the draft is published.
+      # which works once the draft is published. Only this platform's entry:
+      # the Linux job owns linux-x86_64 and patches it in its own step.
       - name: Fix updater download link
         shell: pwsh
         env:
@@ -88,7 +95,9 @@ jobs:
           $manifest = Get-Content updater/latest.json -Raw | ConvertFrom-Json
           $name = "MIA++_$($env:TAG.TrimStart('v'))_x64-setup.exe"
           $url = "https://github.com/${{ github.repository }}/releases/download/$env:TAG/$([uri]::EscapeDataString($name))"
-          foreach ($platform in $manifest.platforms.PSObject.Properties) { $platform.Value.url = $url }
+          $platform = $manifest.platforms.'windows-x86_64'
+          if (-not $platform) { throw "latest.json has no windows-x86_64 entry." }
+          $platform.url = $url
           $manifest | ConvertTo-Json -Depth 10 | Set-Content updater/latest.json -Encoding utf8NoBOM
           gh release upload $env:TAG updater/latest.json --clobber
       # Portable build: the same optimized exe the installer ships, zipped,
@@ -104,3 +113,79 @@ jobs:
           Copy-Item src-tauri/target/release/miaplusplus.exe "$name/MIA++.exe"
           Compress-Archive -Path $name -DestinationPath "$name.zip"
           gh release upload $env:TAG "$name.zip" --clobber
+
+  # Runs after Windows so the draft release and its latest.json exist: the
+  # action merges this platform into that manifest rather than replacing it.
+  linux:
+    needs: windows
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.3.14"
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: "1.99.1"
+          components: rustfmt, clippy
+      # libfuse2 lets linuxdeploy build and test the AppImage on the runner.
+      - name: Install WebKitGTK, GTK and AppImage tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libfuse2 patchelf
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: src-tauri -> target
+          shared-key: release-linux
+      - run: bun install --frozen-lockfile
+      # The Windows job runs the full gate; this one runs the part that
+      # depends on the platform.
+      - run: bun run check:rust
+      - name: Verify release version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          test "$RELEASE_TAG" = "v$version"
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tauriScript: bun run tauri
+          # The AppImage updates itself; the deb is installed by the package
+          # manager and reports no update support.
+          args: --bundles appimage,deb
+          tagName: ${{ github.ref_name }}
+          releaseName: MIA++ ${{ github.ref_name }}
+          releaseDraft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          uploadUpdaterJson: true
+          uploadUpdaterSignatures: true
+      # Same reason as Windows: a draft release serves API asset links, which
+      # the app rejects. Patch only this platform's entry.
+      - name: Fix updater download link
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release download "$TAG" -p latest.json -D updater --clobber
+          python3 - <<'PY'
+          import json, os, urllib.parse
+          tag, repo = os.environ["TAG"], os.environ["REPO"]
+          name = f"MIA++_{tag.lstrip('v')}_amd64.AppImage"
+          with open("updater/latest.json") as f:
+              manifest = json.load(f)
+          entry = manifest["platforms"].get("linux-x86_64")
+          if entry is None:
+              raise SystemExit("latest.json has no linux-x86_64 entry.")
+          entry["url"] = f"https://github.com/{repo}/releases/download/{tag}/{urllib.parse.quote(name)}"
+          with open("updater/latest.json", "w") as f:
+              json.dump(manifest, f, indent=2)
+          PY
+          gh release upload "$TAG" updater/latest.json --clobber
