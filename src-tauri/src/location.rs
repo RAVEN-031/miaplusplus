@@ -124,7 +124,8 @@ mod scan {
         };
         // SAFETY: clock_gettime writes one timespec through a valid pointer.
         unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut now) };
-        i64::from(now.tv_sec) * 1_000 + i64::from(now.tv_nsec) / 1_000_000
+        // Both fields are i64 on the 64-bit Linux targets MIA++ ships for.
+        now.tv_sec * 1_000 + now.tv_nsec / 1_000_000
     }
 
     /// Uses the last scan if it is recent; otherwise asks for a new one and
