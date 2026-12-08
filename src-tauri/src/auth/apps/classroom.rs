@@ -1,5 +1,5 @@
 use super::selector;
-use super::{AuthResult, Connection, Context, fresh, read_body_with_limit};
+use super::{AuthResult, Connection, Context, fresh, read_body_with_limit, read_bytes_with_limit};
 use futures_util::{StreamExt, stream};
 use scraper::{ElementRef, Html, Node};
 use serde::{Deserialize, Serialize};
@@ -16,13 +16,15 @@ pub(in crate::auth) const SESSION_EXPIRED: &str =
     "The Classroom session expired. Reconnect Classroom and try again.";
 const TIMELINE: &str = "core_calendar_get_action_events_by_timesort";
 const MONTH: &str = "core_calendar_get_calendar_monthly_view";
-const COURSES: &str = "core_course_get_enrolled_courses_by_timeline_classification";
-const PAGE_SIZE: usize = 20;
+pub(super) const COURSES: &str = "core_course_get_enrolled_courses_by_timeline_classification";
+/// Moodle's `CALENDAR_MAX_LIMIT` for `get_action_events_by_timesort` is 50.
+const PAGE_SIZE: usize = 50;
 const DAY: u64 = 86_400;
 const WIB_OFFSET: u64 = 7 * 3_600;
-/// Classroom pages in flight at once. Moodle serves one request per session
-/// at a time, so more would only queue on the server.
-const PAGE_CONCURRENCY: usize = 2;
+/// Classroom HTML pages in flight at once across overlapping stages.
+pub(super) const PAGE_CONCURRENCY: usize = 4;
+/// Upper bound on Moodle AJAX calls packed into one `service.php` POST.
+const MAX_AJAX_BATCH: usize = 24;
 /// How long course pages and the course list are reused.
 const PAGE_TTL: Duration = Duration::from_secs(10 * 60);
 /// Ids for undated assignments start here, clear of calendar event ids.
@@ -115,8 +117,8 @@ struct CalendarPage {
     events: Vec<CalendarEvent>,
 }
 
-#[derive(Deserialize)]
-struct CalendarEvent {
+#[derive(Clone, Deserialize)]
+pub(super) struct CalendarEvent {
     id: u64,
     name: String,
     activityname: Option<String>,
@@ -127,7 +129,7 @@ struct CalendarEvent {
     url: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Course {
     fullname: String,
 }
@@ -205,6 +207,17 @@ pub(super) struct ForumCopy {
     /// Unix time Moodle last confirmed it unchanged (or it was read).
     checked: u64,
     posts: Vec<Announcement>,
+}
+
+#[cfg(test)]
+impl ForumCopy {
+    pub(super) fn empty_for_test(read: Instant) -> Self {
+        Self {
+            read,
+            checked: 0,
+            posts: Vec::new(),
+        }
+    }
 }
 
 /// Whether a forum's cached copy still holds: read recently, and Moodle
@@ -357,6 +370,15 @@ pub(super) struct Announcement {
     posted_at: Option<String>,
 }
 
+pub(super) fn courses_args() -> Value {
+    json!({ "classification": "inprogress", "limit": 0, "offset": 0, "sort": "fullname" })
+}
+
+pub(super) fn parse_courses_reply(reply: &Value, origin: &Url) -> Option<Vec<ClassroomCourse>> {
+    let data = ajax_result(reply.clone()).ok()?;
+    Some(enrolled_courses(&data, origin))
+}
+
 impl Connection {
     pub(super) async fn classroom_ajax(
         &self,
@@ -365,8 +387,10 @@ impl Connection {
         args: Value,
         context: &Context,
     ) -> AuthResult<Value> {
-        self.classroom_ajax_calls(key, method, vec![args], context)
-            .await
+        let replies = self
+            .classroom_ajax_batch(key, &[(method, args)], context)
+            .await?;
+        Ok(Value::Array(replies))
     }
 
     async fn classroom_ajax_calls(
@@ -376,39 +400,75 @@ impl Connection {
         args: Vec<Value>,
         context: &Context,
     ) -> AuthResult<Value> {
-        let mut url = self.url("/lib/ajax/service.php");
-        url.query_pairs_mut()
-            .append_pair("info", method)
-            .append_pair("nosessionupdate", "true")
-            .append_pair("sesskey", key);
-        let body_limit = AJAX_LIMIT * args.len();
-        let calls: Vec<Value> = args
-            .into_iter()
-            .enumerate()
-            .map(|(index, args)| json!({ "index": index, "methodname": method, "args": args }))
-            .collect();
-        let response = self
-            .read_request(
-                self.client
-                    .post(url)
-                    .header("Referer", self.url("/my/").as_str())
-                    .header("Accept", "application/json")
-                    .json(&calls),
-                context,
-            )
-            .await?;
-        if response.status().is_redirection() || matches!(response.status().as_u16(), 401 | 403) {
-            return Err(SESSION_EXPIRED.into());
+        let calls: Vec<(&str, Value)> = args.into_iter().map(|arg| (method, arg)).collect();
+        let replies = self.classroom_ajax_batch(key, &calls, context).await?;
+        Ok(Value::Array(replies))
+    }
+
+    /// Sends heterogeneous Moodle AJAX calls in one or more batched `service.php`
+    /// POSTs (chunked at `MAX_AJAX_BATCH`), eliminating extra round-trips and PHP
+    /// bootstraps.
+    pub(super) async fn classroom_ajax_batch(
+        &self,
+        key: &str,
+        calls: &[(&str, Value)],
+        context: &Context,
+    ) -> AuthResult<Vec<Value>> {
+        if calls.is_empty() {
+            return Ok(Vec::new());
         }
-        if !response.status().is_success() {
-            return Err("Classroom is unavailable. Please try again.".into());
+        let mut all_replies = Vec::with_capacity(calls.len());
+        for chunk in calls.chunks(MAX_AJAX_BATCH) {
+            let mut url = self.url("/lib/ajax/service.php");
+            url.query_pairs_mut()
+                .append_pair("info", chunk[0].0)
+                .append_pair("nosessionupdate", "true")
+                .append_pair("sesskey", key);
+            let body_limit = AJAX_LIMIT * chunk.len();
+            let payload: Vec<Value> = chunk
+                .iter()
+                .enumerate()
+                .map(|(index, (method, args))| {
+                    json!({ "index": index, "methodname": method, "args": args })
+                })
+                .collect();
+            let response = self
+                .read_request(
+                    self.client
+                        .post(url)
+                        .header("Referer", self.url("/my/").as_str())
+                        .header("Accept", "application/json")
+                        .json(&payload),
+                    context,
+                )
+                .await?;
+            if response.status().is_redirection() || matches!(response.status().as_u16(), 401 | 403)
+            {
+                return Err(SESSION_EXPIRED.into());
+            }
+            if !response.status().is_success() {
+                return Err("Classroom is unavailable. Please try again.".into());
+            }
+            let bytes = read_bytes_with_limit(response, context, body_limit).await?;
+            let Value::Array(replies) = serde_json::from_slice(&bytes)
+                .map_err(|_| "Classroom returned an invalid response.")?
+            else {
+                return Err("Classroom returned an invalid response.".into());
+            };
+            all_replies.extend(replies);
         }
-        serde_json::from_str(&read_body_with_limit(response, context, body_limit).await?)
-            .map_err(|_| "Classroom returned an invalid response.".into())
+        Ok(all_replies)
     }
 
     /// One Classroom page as HTML. A redirect means Moodle sent us to sign in.
     async fn classroom_page(&self, path: &str, context: &Context) -> AuthResult<String> {
+        let _permit = match self.page_slots.try_acquire() {
+            Ok(permit) => permit,
+            Err(_) => context
+                .race(self.page_slots.acquire())
+                .await?
+                .map_err(|_| "Connection cancelled.")?,
+        };
         let response = self
             .request(
                 self.client
@@ -435,7 +495,7 @@ impl Connection {
         context: &Context,
     ) -> AuthResult<ClassroomTimeline> {
         if force {
-            *self.memo.lock().unwrap() = Default::default();
+            self.memo.lock().unwrap().clear_classroom_refresh();
         }
         let key = self.classroom_key.as_deref().ok_or(SESSION_EXPIRED)?;
         let (from, through) = self.semester(context).await?;
@@ -502,8 +562,9 @@ impl Connection {
             .collect();
         let known_modules: HashSet<u64> = dated.iter().map(|(_, page)| page.module).collect();
 
-        // Course pages list every assignment with its dates, so the ones with
-        // a due date outside the calendar window are skipped without opening.
+        // Overlap course-page discovery with already-known dated assignment
+        // checks under the shared `page_slots` budget, then read any newly
+        // discovered undated assignments.
         let mut candidates: Vec<(CourseAssignment, String)> = Vec::new();
         let courses: Vec<(u64, String)> = self
             .classroom_courses(context)
@@ -511,7 +572,13 @@ impl Connection {
             .into_iter()
             .take(ANNOUNCEMENT_COURSES)
             .collect();
-        let pages = self.course_pages(&courses, context).await?;
+        let dated_targets = status_targets(dated.iter().map(|(_, page)| *page));
+        let (pages, dated_facts) = tokio::join!(
+            self.course_pages(&courses, context),
+            self.assignment_facts(&dated_targets, context),
+        );
+        let pages = pages?;
+        let mut facts = dated_facts?;
         let courses_read = pages.len() == courses.len();
         let mut seen = known_modules.clone();
         for (_, course, page) in pages {
@@ -522,7 +589,7 @@ impl Connection {
             }
         }
 
-        // Read each assignment page once (remembered between calls).
+        // Read newly discovered undated assignments within the remaining budget.
         let targets = status_targets(
             dated.iter().map(|(_, page)| *page).chain(
                 candidates
@@ -530,7 +597,14 @@ impl Connection {
                     .map(|(item, _)| StatusPage::assignment(item.module)),
             ),
         );
-        let facts = self.assignment_facts(&targets, context).await?;
+        let extra_targets: Vec<StatusPage> = targets
+            .iter()
+            .copied()
+            .filter(|page| !facts.contains_key(&page.module))
+            .collect();
+        if !extra_targets.is_empty() {
+            facts.extend(self.assignment_facts(&extra_targets, context).await?);
+        }
         let complete = courses_read && facts.len() == targets.len();
 
         let statuses = dated
@@ -603,11 +677,31 @@ impl Connection {
         let (recent_from, _) = window(now);
 
         // Month calendars also list work already submitted, which the action
-        // timeline hides. Optional: without them the list is still correct.
-        let months = month_calendars(months_between(from, through), context, |args| {
-            self.classroom_ajax_calls(key, MONTH, args, context)
-        })
-        .await?;
+        // timeline hides. Cached per semester window so the `older` pass
+        // does not re-download the exact same months.
+        let cached_months = {
+            let memo = self.memo.lock().unwrap();
+            memo.months
+                .as_ref()
+                .filter(|(at, range, _)| {
+                    *range == (from, through) && fresh(*at, Instant::now(), PAGE_TTL)
+                })
+                .map(|(_, _, months)| months.clone())
+        };
+        let months = match cached_months {
+            Some(months) => months,
+            None => {
+                let fetched = month_calendars(months_between(from, through), context, |args| {
+                    self.classroom_ajax_calls(key, MONTH, args, context)
+                })
+                .await?;
+                if fetched.iter().all(Option::is_some) {
+                    self.memo.lock().unwrap().months =
+                        Some((Instant::now(), (from, through), fetched.clone()));
+                }
+                fetched
+            }
+        };
         let months_read = months.iter().all(Option::is_some);
         let mut finished = Vec::new();
         let mut seen_events: HashSet<u64> = known.iter().copied().collect();
@@ -773,6 +867,16 @@ impl Connection {
         {
             return Ok(Arc::clone(page));
         }
+        let lock = {
+            let mut inflight = self.inflight_pages.lock().unwrap();
+            Arc::clone(inflight.entry(id).or_default())
+        };
+        let _guard = context.race(lock.lock()).await?;
+        if let Some((at, page)) = self.memo.lock().unwrap().pages.get(&id)
+            && fresh(*at, Instant::now(), PAGE_TTL)
+        {
+            return Ok(Arc::clone(page));
+        }
         let body = self
             .classroom_page(&format!("/course/view.php?id={id}"), context)
             .await?;
@@ -795,14 +899,15 @@ impl Connection {
         {
             return Ok(courses.clone());
         }
+        let _guard = context.race(self.inflight_courses.lock()).await?;
+        if let Some((at, courses)) = &self.memo.lock().unwrap().courses
+            && fresh(*at, Instant::now(), PAGE_TTL)
+        {
+            return Ok(courses.clone());
+        }
         let key = self.classroom_key.as_deref().ok_or(SESSION_EXPIRED)?;
         let reply = self
-            .classroom_ajax(
-                key,
-                COURSES,
-                json!({ "classification": "inprogress", "limit": 0, "offset": 0, "sort": "fullname" }),
-                context,
-            )
+            .classroom_ajax(key, COURSES, courses_args(), context)
             .await?;
         let courses = enrolled_courses(&ajax_result(reply)?, &self.origin);
         self.memo.lock().unwrap().courses = Some((Instant::now(), courses.clone()));
@@ -875,19 +980,32 @@ impl Connection {
             });
         }
         let key = self.classroom_key.as_deref().ok_or(SESSION_EXPIRED)?;
-        let args = courses
-            .iter()
-            .map(|course| json!({ "courseid": course.id }))
-            .collect();
-        let Value::Array(replies) = self
-            .classroom_ajax_calls(key, COURSE_STATE, args, context)
-            .await?
-        else {
-            return Err("Classroom returned an invalid response.".into());
-        };
-        let mut complete = replies.len() == courses.len();
+        // Pack format-state and last-modified update queries into one batched
+        // `service.php` round-trip instead of two sequential POSTs.
+        let mut calls: Vec<(&str, Value)> = Vec::with_capacity(courses.len() * 2);
+        for course in &courses {
+            calls.push((COURSE_STATE, json!({ "courseid": course.id })));
+        }
+        for course in &courses {
+            calls.push((
+                UPDATES,
+                json!({
+                    "courseid": course.id,
+                    "since": course.start.unwrap_or(0),
+                    "filter": ["configuration"],
+                }),
+            ));
+        }
+        let replies = self.classroom_ajax_batch(key, &calls, context).await?;
+        let state_count = courses.len().min(replies.len());
+        let mut replies_iter = replies.into_iter();
+        let state_replies: Vec<Value> = replies_iter.by_ref().take(state_count).collect();
+        let update_replies: Vec<Value> = replies_iter.collect();
+
+        let mut complete = state_replies.len() == courses.len();
         let mut found = Vec::new();
-        for (course, reply) in courses.iter().zip(replies) {
+        let mut found_indices = Vec::new();
+        for (course_idx, (course, reply)) in courses.iter().zip(state_replies).enumerate() {
             let state = match ajax_result(reply) {
                 Ok(Value::String(state)) => serde_json::from_str::<Value>(&state).ok(),
                 Err(error) if error == SESSION_EXPIRED => return Err(error),
@@ -897,6 +1015,7 @@ impl Connection {
                 complete = false;
                 continue;
             };
+            found_indices.push(course_idx);
             found.push(CourseMaterials {
                 start: course.start.unwrap_or(0),
                 dated: false,
@@ -905,6 +1024,34 @@ impl Connection {
                 url: course.url.clone(),
                 sections: course_materials(&state, &self.origin),
             });
+        }
+
+        // Apply last-changed timestamps from the same batched reply.
+        let mut dated = true;
+        for (course_idx, course) in found_indices.into_iter().zip(found.iter_mut()) {
+            if course.sections.is_empty() {
+                continue;
+            }
+            let Some(reply) = update_replies.get(course_idx).cloned() else {
+                dated = false;
+                continue;
+            };
+            let times = match ajax_result(reply) {
+                Ok(data) => module_times(&data),
+                Err(error) if error == SESSION_EXPIRED => return Err(error),
+                Err(_) => {
+                    dated = false;
+                    continue;
+                }
+            };
+            course.dated = true;
+            for material in course
+                .sections
+                .iter_mut()
+                .flat_map(|section| &mut section.materials)
+            {
+                material.updated_at = times.get(&material.id).copied();
+            }
         }
 
         let with_files: Vec<(u64, String)> = found
@@ -935,49 +1082,6 @@ impl Connection {
             {
                 if material.kind == MaterialKind::File {
                     material.file_type = page.files.get(&material.id).cloned();
-                }
-            }
-        }
-
-        // When each material last changed, from one batched call. Without
-        // it the list still shows, undated, and is not kept.
-        let mut dated = true;
-        let posted: Vec<usize> = (0..found.len())
-            .filter(|&index| !found[index].sections.is_empty())
-            .collect();
-        if !posted.is_empty() {
-            let args = posted
-                .iter()
-                .map(|&index| {
-                    json!({
-                        "courseid": found[index].id,
-                        "since": found[index].start,
-                        "filter": ["configuration"],
-                    })
-                })
-                .collect();
-            let replies = match self.classroom_ajax_calls(key, UPDATES, args, context).await {
-                Ok(Value::Array(replies)) => replies,
-                Err(error) if error == SESSION_EXPIRED => return Err(error),
-                _ => Vec::new(),
-            };
-            dated &= replies.len() == posted.len();
-            for (&index, reply) in posted.iter().zip(replies) {
-                let times = match ajax_result(reply) {
-                    Ok(data) => module_times(&data),
-                    Err(error) if error == SESSION_EXPIRED => return Err(error),
-                    Err(_) => {
-                        dated = false;
-                        continue;
-                    }
-                };
-                found[index].dated = true;
-                for material in found[index]
-                    .sections
-                    .iter_mut()
-                    .flat_map(|section| &mut section.materials)
-                {
-                    material.updated_at = times.get(&material.id).copied();
                 }
             }
         }
@@ -1155,7 +1259,7 @@ impl PageFacts {
 /// "Finished" (Indonesian "Selesai") in a row of the attempts summary.
 fn quiz_status(html: &Html) -> Submission {
     let finished = html
-        .select(&selector("table.quizattemptsummary tbody tr"))
+        .select(selector("table.quizattemptsummary tbody tr"))
         .any(|row| {
             let text = visible_text(row).to_lowercase();
             (text.contains("finished") || text.contains("selesai"))
@@ -1215,7 +1319,7 @@ impl CoursePage {
 /// `…/f/pdf`, which is the only place a course page says what a file is.
 fn file_types(html: &Html) -> HashMap<u64, String> {
     let mut types = HashMap::new();
-    for activity in html.select(&selector("li.activity.modtype_resource[data-id]")) {
+    for activity in html.select(selector("li.activity.modtype_resource[data-id]")) {
         let Some(id) = activity
             .value()
             .attr("data-id")
@@ -1224,7 +1328,7 @@ fn file_types(html: &Html) -> HashMap<u64, String> {
             continue;
         };
         let kind = activity
-            .select(&selector("img.activityicon"))
+            .select(selector("img.activityicon"))
             .filter_map(|icon| icon.value().attr("src"))
             .find_map(|src| {
                 let kind = src.split("/f/").nth(1)?.split(['?', '/']).next()?;
@@ -1319,9 +1423,9 @@ fn id_text(value: &Value) -> Option<String> {
 fn course_assignment_facts(html: &Html, origin: &Url) -> Vec<CourseAssignment> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
-    for activity in html.select(&selector("li.activity.modtype_assign")) {
+    for activity in html.select(selector("li.activity.modtype_assign")) {
         let Some(link) = activity
-            .select(&selector("a[href*='/mod/assign/view.php']"))
+            .select(selector("a[href*='/mod/assign/view.php']"))
             .next()
         else {
             continue;
@@ -1335,7 +1439,7 @@ fn course_assignment_facts(html: &Html, origin: &Url) -> Vec<CourseAssignment> {
         let mut opened = None;
         let mut dated = false;
         for line in activity
-            .select(&selector(
+            .select(selector(
                 "[data-region='activity-dates'] div, .activity-dates div",
             ))
             .map(visible_text)
@@ -1435,7 +1539,7 @@ fn module_id(url: &Url) -> Option<u64> {
 /// Assignment links on a course page: (module id, visible name), once each.
 fn course_assignments(html: &Html, origin: &Url) -> Vec<(u64, String)> {
     let mut seen = HashSet::new();
-    html.select(&selector("a[href*='/mod/assign/view.php']"))
+    html.select(selector("a[href*='/mod/assign/view.php']"))
         .filter_map(|link| course_assignment_link(link, origin))
         .filter(|(id, _)| seen.insert(*id))
         .collect()
@@ -1679,7 +1783,7 @@ fn visible_text(element: ElementRef) -> String {
 /// ("Due:" / "Tenggat:") or a "Time remaining" row in the status table.
 fn has_due_date(html: &Html) -> bool {
     let dates = html
-        .select(&selector("[data-region='activity-dates'], .activity-dates"))
+        .select(selector("[data-region='activity-dates'], .activity-dates"))
         .map(|el| visible_text(el).to_lowercase())
         .any(|text| {
             ["due:", "tenggat", "batas waktu", "jatuh tempo"]
@@ -1688,7 +1792,7 @@ fn has_due_date(html: &Html) -> bool {
         });
     dates
         || html
-            .select(&selector(".submissionstatustable th"))
+            .select(selector(".submissionstatustable th"))
             .map(|th| visible_text(th).to_lowercase())
             .any(|text| text.contains("time remaining") || text.contains("sisa waktu"))
 }
@@ -1697,7 +1801,7 @@ fn has_due_date(html: &Html) -> bool {
 /// ("Opened: Wednesday, 18 November 2026, 12:00 AM", or Indonesian
 /// "Dibuka:"), as a Unix timestamp in Jakarta time.
 fn opened_at(html: &Html) -> Option<u64> {
-    html.select(&selector(
+    html.select(selector(
         "[data-region='activity-dates'] div, .activity-dates div",
     ))
     .map(visible_text)
@@ -1774,8 +1878,8 @@ fn parse_moodle_date(text: &str) -> Option<u64> {
 
 /// The submission status row, in English or Indonesian.
 fn submission_status(html: &Html) -> Submission {
-    for row in html.select(&selector(".submissionstatustable tr")) {
-        let Some(th) = row.select(&selector("th")).next() else {
+    for row in html.select(selector(".submissionstatustable tr")) {
+        let Some(th) = row.select(selector("th")).next() else {
             continue;
         };
         let heading = visible_text(th).to_lowercase();
@@ -1785,7 +1889,7 @@ fn submission_status(html: &Html) -> Submission {
         {
             continue;
         }
-        let Some(td) = row.select(&selector("td")).next() else {
+        let Some(td) = row.select(selector("td")).next() else {
             return Submission::Unknown;
         };
         let class = td.value().attr("class").unwrap_or("");
@@ -1823,7 +1927,7 @@ fn submission_status(html: &Html) -> Submission {
 /// first forum on the page (Moodle puts the news forum first).
 fn news_forum(html: &Html, origin: &Url) -> Option<String> {
     let mut first = None;
-    for link in html.select(&selector("a[href*='/mod/forum/view.php']")) {
+    for link in html.select(selector("a[href*='/mod/forum/view.php']")) {
         let Some(url) = link.value().attr("href").and_then(|h| origin.join(h).ok()) else {
             continue;
         };
@@ -1856,7 +1960,7 @@ fn forum_posts(body: &str, origin: &Url, course: &str) -> Vec<Announcement> {
     let html = Html::parse_document(body);
     let mut seen = HashSet::new();
     let mut posts = Vec::new();
-    for link in html.select(&selector("a[href*='/mod/forum/discuss.php']")) {
+    for link in html.select(selector("a[href*='/mod/forum/discuss.php']")) {
         let Some(url) = link.value().attr("href").and_then(|h| origin.join(h).ok()) else {
             continue;
         };
@@ -1886,7 +1990,7 @@ fn forum_posts(body: &str, origin: &Url, course: &str) -> Vec<Announcement> {
             .ancestors()
             .filter_map(ElementRef::wrap)
             .find(|el| el.value().name() == "tr" || el.value().attr("data-discussionid").is_some())
-            .and_then(|row| row.select(&selector("time[datetime]")).next())
+            .and_then(|row| row.select(selector("time[datetime]")).next())
             .and_then(|time| time.value().attr("datetime"))
             .map(str::to_owned);
         posts.push(Announcement {
@@ -2558,5 +2662,24 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    #[test]
+    fn parse_courses_reply_extracts_enrolled_courses_from_batch_element() {
+        let ok_reply = json!({
+            "error": false,
+            "data": {
+                "courses": [
+                    { "id": 101, "fullname": "Digital Forensic (T)", "shortname": "FD", "startdate": 1700000000 }
+                ]
+            }
+        });
+        let courses = parse_courses_reply(&ok_reply, &origin()).unwrap();
+        assert_eq!(courses.len(), 1);
+        assert_eq!(courses[0].id, 101);
+        assert_eq!(courses[0].name, "Digital Forensic (T)");
+
+        let err_reply = json!({ "error": true, "exception": { "errorcode": "unknown" } });
+        assert!(parse_courses_reply(&err_reply, &origin()).is_none());
     }
 }

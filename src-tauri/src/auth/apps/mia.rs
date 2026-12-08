@@ -1,14 +1,25 @@
-use super::{AuthResult, Connection, Context, decode_cookie, read_body_with_limit};
-use futures_util::{StreamExt, stream};
+use super::{
+    AuthResult, Connection, Context, decode_cookie, fresh, read_body_with_limit,
+    read_bytes_with_limit,
+};
+use futures_util::{StreamExt, future::join_all, stream};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    time::{Duration, Instant},
+};
 
 pub(in crate::auth) const SESSION_EXPIRED: &str =
     "The MIA session expired. Reconnect MIA and try again.";
 const PAGE_SIZE: usize = 100;
 /// How many per-class attendance requests may be in flight at once.
 const STATS_CONCURRENCY: usize = 6;
+/// Short coalescing window for `/api/presensi/dashboard` shared by concurrent
+/// teaching-week and live-class reads.
+const PRESENSI_DASHBOARD_TTL: Duration = Duration::from_secs(5);
+/// Reuse the semester's Presensi course list when retrying a single class.
+const PRESENSI_COURSES_TTL: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Serialize)]
 pub struct MiaRecord {
@@ -231,7 +242,7 @@ struct Semester {
     is_aktif: bool,
 }
 
-#[derive(Deserialize, Serialize, Debug, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, Debug, PartialEq)]
 #[serde(untagged)]
 enum SemesterId {
     Number(u64),
@@ -393,7 +404,7 @@ struct PresensiWeek {
     minggu_ke: Option<f64>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct AttendanceCourse {
     id_kelas: SemesterId,
     #[serde(deserialize_with = "trimmed")]
@@ -484,15 +495,39 @@ impl Connection {
         if !response.status().is_success() {
             return Err("MIA could not load your data. Check access in MIA and try again.".into());
         }
-        serde_json::from_str::<ApiResponse<T>>(
-            &read_body_with_limit(response, context, 1024 * 1024).await?,
+        serde_json::from_slice::<ApiResponse<T>>(
+            &read_bytes_with_limit(response, context, 1024 * 1024).await?,
         )
         .map(|response| response.data)
         .map_err(|_| "MIA returned an unexpected response.".into())
     }
 
+    /// Reads `/api/presensi/dashboard` with singleflight coalescing and a short
+    /// TTL so concurrent teaching-week and live-class calls share one request.
+    /// Check-in passes `fresh_only = true` to always read live state.
+    async fn presensi_dashboard(&self, fresh_only: bool, context: &Context) -> AuthResult<Value> {
+        if !fresh_only
+            && let Some((at, value)) = &self.memo.lock().unwrap().presensi_dashboard
+            && fresh(*at, Instant::now(), PRESENSI_DASHBOARD_TTL)
+        {
+            return Ok(value.clone());
+        }
+        let _guard = context.race(self.inflight_dashboard.lock()).await?;
+        if !fresh_only
+            && let Some((at, value)) = &self.memo.lock().unwrap().presensi_dashboard
+            && fresh(*at, Instant::now(), PRESENSI_DASHBOARD_TTL)
+        {
+            return Ok(value.clone());
+        }
+        let value: Value = self
+            .mia_data("/api/presensi/dashboard", &[], context)
+            .await?;
+        self.memo.lock().unwrap().presensi_dashboard = Some((Instant::now(), value.clone()));
+        Ok(value)
+    }
+
     /// MIA's active semester id, read once per connection.
-    async fn active_semester(&self, context: &Context) -> AuthResult<String> {
+    pub(super) async fn active_semester(&self, context: &Context) -> AuthResult<String> {
         self.semester
             .get_or_try_init(|| async {
                 let semesters = self
@@ -515,15 +550,34 @@ impl Connection {
         context: &Context,
     ) -> AuthResult<Attendance> {
         let semester = self.active_semester(context).await?;
-        let courses = self
-            .mia_data::<AttendanceDashboard>(
-                "/api/presensi/dashboard",
-                &[("id_smt", &semester)],
-                context,
-            )
-            .await?
-            .kuliah
-            .unwrap_or_default();
+        let cached_courses = (class_id.is_some() && !all_stats)
+            .then(|| {
+                let memo = self.memo.lock().unwrap();
+                memo.presensi_courses
+                    .as_ref()
+                    .filter(|(at, sem, _)| {
+                        *sem == semester && fresh(*at, Instant::now(), PRESENSI_COURSES_TTL)
+                    })
+                    .map(|(_, _, list)| list.clone())
+            })
+            .flatten();
+        let courses = match cached_courses {
+            Some(courses) => courses,
+            None => {
+                let courses = self
+                    .mia_data::<AttendanceDashboard>(
+                        "/api/presensi/dashboard",
+                        &[("id_smt", &semester)],
+                        context,
+                    )
+                    .await?
+                    .kuliah
+                    .unwrap_or_default();
+                self.memo.lock().unwrap().presensi_courses =
+                    Some((Instant::now(), semester.clone(), courses.clone()));
+                courses
+            }
+        };
         let stats = if let Some(id) = class_id {
             if !valid_class_id(id)
                 || !courses
@@ -546,8 +600,8 @@ impl Connection {
                 .map(|course| course.id_kelas.query_value())
                 .filter(|id| valid_class_id(id) && seen.insert(id.clone()))
                 .collect();
-            let all = stream::iter(ids)
-                .map(|id| async move {
+            let mut ordered: Vec<(usize, ClassStats)> = stream::iter(ids.into_iter().enumerate())
+                .map(|(index, id)| async move {
                     let stats_path = format!("/api/presensi/{id}/stats");
                     let detail_path = format!("/api/presensi/{id}");
                     let (stats, meetings, detail) = tokio::join!(
@@ -555,16 +609,21 @@ impl Connection {
                         self.mia_meetings(&id, context),
                         self.mia_data::<ClassDetail>(&detail_path, &[], context),
                     );
-                    ClassStats {
-                        id_kelas: id,
-                        stats,
-                        meetings,
-                        planned: detail.ok().and_then(|detail| detail.planned()),
-                    }
+                    (
+                        index,
+                        ClassStats {
+                            id_kelas: id,
+                            stats,
+                            meetings,
+                            planned: detail.ok().and_then(|detail| detail.planned()),
+                        },
+                    )
                 })
-                .buffered(STATS_CONCURRENCY)
+                .buffer_unordered(STATS_CONCURRENCY)
                 .collect::<Vec<_>>()
                 .await;
+            ordered.sort_by_key(|(index, _)| *index);
+            let all: Vec<ClassStats> = ordered.into_iter().map(|(_, item)| item).collect();
             if all.iter().any(|item| {
                 item.stats.as_ref().is_err_and(|e| e == SESSION_EXPIRED)
                     || item.meetings.as_ref().is_err_and(|e| e == SESSION_EXPIRED)
@@ -704,25 +763,36 @@ impl Connection {
                 .total_cmp(&b.semester_tempuh.unwrap_or_default())
         });
 
-        // The detail for term N+1 reports the IPS for term N.
-        let mut remaining_details = 3;
+        // The detail for term N+1 reports the IPS for term N. Fetch them
+        // concurrently instead of serially.
+        let mut detail_targets: Vec<(usize, String)> = Vec::new();
         for index in (1..terms.len()).rev() {
-            if remaining_details == 0 {
+            if detail_targets.len() == 3 {
                 break;
             }
             let Some(id) = terms[index].detail_for_previous(&terms[index - 1]) else {
                 continue;
             };
-            remaining_details -= 1;
-            let detail = self
-                .mia_data::<StudyPlanDetail>(
-                    "/api/frs/mahasiswa/me/rencana-studi/detail",
-                    &[("smt_id", &id.query_value())],
-                    context,
-                )
-                .await;
+            detail_targets.push((index - 1, id.query_value()));
+        }
+        let details = join_all(
+            detail_targets
+                .iter()
+                .map(|(target_idx, smt_id)| async move {
+                    let detail = self
+                        .mia_data::<StudyPlanDetail>(
+                            "/api/frs/mahasiswa/me/rencana-studi/detail",
+                            &[("smt_id", smt_id.as_str())],
+                            context,
+                        )
+                        .await;
+                    (*target_idx, detail)
+                }),
+        )
+        .await;
+        for (target_idx, detail) in details {
             match detail {
-                Ok(detail) => terms[index - 1].ips = detail.ips_lalu.filter(|ips| *ips <= 4.0),
+                Ok(detail) => terms[target_idx].ips = detail.ips_lalu.filter(|ips| *ips <= 4.0),
                 Err(error) if error == SESSION_EXPIRED => return Err(error),
                 Err(_) => {}
             }
@@ -743,9 +813,17 @@ impl Connection {
         &self,
         context: &Context,
     ) -> AuthResult<Option<LiveClass>> {
-        let dashboard: LiveDashboard = self
-            .mia_data("/api/presensi/dashboard", &[], context)
-            .await?;
+        self.mia_live_class_with(false, context).await
+    }
+
+    async fn mia_live_class_with(
+        &self,
+        fresh_only: bool,
+        context: &Context,
+    ) -> AuthResult<Option<LiveClass>> {
+        let value = self.presensi_dashboard(fresh_only, context).await?;
+        let dashboard: LiveDashboard =
+            serde_json::from_value(value).map_err(|_| "MIA returned an unexpected response.")?;
         Ok(live_class(dashboard))
     }
 
@@ -760,8 +838,8 @@ impl Connection {
         context: &Context,
     ) -> AuthResult<()> {
         let body = check_in_body(meeting_id, mode, code, latitude, longitude)?;
-        // Only the meeting MIA has open for this student right now.
-        let live = self.mia_live_class(context).await?;
+        // Only the meeting MIA has open for this student right now (never cached).
+        let live = self.mia_live_class_with(true, context).await?;
         if !live.as_ref().is_some_and(|live| {
             live.open_for_check_in() && live.meeting_id().as_deref() == Some(meeting_id)
         }) {
@@ -783,6 +861,7 @@ impl Connection {
             return Err(SESSION_EXPIRED.into());
         }
         if status.is_success() {
+            self.memo.lock().unwrap().presensi_dashboard = None;
             return Ok(());
         }
         let body = read_body_with_limit(response, context, 64 * 1024)
@@ -795,9 +874,9 @@ impl Connection {
         &self,
         context: &Context,
     ) -> AuthResult<Option<f64>> {
-        let week: PresensiWeek = self
-            .mia_data("/api/presensi/dashboard", &[], context)
-            .await?;
+        let value = self.presensi_dashboard(false, context).await?;
+        let week: PresensiWeek =
+            serde_json::from_value(value).map_err(|_| "MIA returned an unexpected response.")?;
         Ok(week.minggu_ke)
     }
 }
