@@ -581,7 +581,27 @@ fn launch_apps(app: tauri::AppHandle, id: Ticket<Live>) {
         let username = username.clone();
         let cancel = cancel.clone();
         tauri::async_runtime::spawn(async move {
-            let result = Connection::connect(target, &session, &username, cancel).await;
+            // Classroom gets a second session for its slow calendars, signed
+            // in at the same time.
+            let calendar = (target == App::Classroom).then(|| {
+                let (session, username, cancel) =
+                    (session.clone(), username.clone(), cancel.clone());
+                let calendar: apps::CalendarSession =
+                    futures_util::FutureExt::shared(Box::pin(async move {
+                        Connection::connect(App::Classroom, &session, &username, cancel)
+                            .await
+                            .ok()
+                            .map(Arc::new)
+                    }));
+                tauri::async_runtime::spawn(calendar.clone());
+                calendar
+            });
+            let result = Connection::connect(target, &session, &username, cancel)
+                .await
+                .map(|mut connection| {
+                    connection.calendar = calendar;
+                    connection
+                });
             let mut inner = auth(&app);
             if !inner.connecting(id) {
                 return;

@@ -284,8 +284,19 @@ pub struct Connection {
     /// Singleflight locks so concurrent callers never duplicate the same fetch.
     inflight_courses: tokio::sync::Mutex<()>,
     inflight_pages: std::sync::Mutex<HashMap<u64, Arc<tokio::sync::Mutex<()>>>>,
+    inflight_states: tokio::sync::Mutex<()>,
+    inflight_months: tokio::sync::Mutex<()>,
     inflight_dashboard: tokio::sync::Mutex<()>,
+    /// A second Classroom session for the month calendars. Moodle serves
+    /// one request per session at a time, and the calendars take seconds,
+    /// so on their own session they no longer hold up page reads.
+    pub(super) calendar: Option<CalendarSession>,
 }
+
+/// The calendar session, signing in alongside the main one; `None` when
+/// that failed.
+pub(super) type CalendarSession =
+    futures_util::future::Shared<futures_util::future::BoxFuture<'static, Option<Arc<Connection>>>>;
 
 type CachedMonths = (
     std::time::Instant,
@@ -298,8 +309,10 @@ type CachedMonths = (
 pub(super) struct Memo {
     /// Classroom's in-progress courses.
     courses: Option<(std::time::Instant, Vec<classroom::ClassroomCourse>)>,
-    /// Assignment links and announcement forums from Classroom course pages.
+    /// File types from Classroom course pages.
     pages: HashMap<u64, (std::time::Instant, Arc<classroom::CoursePage>)>,
+    /// Each course's format state: its sections and activities.
+    states: HashMap<u64, (std::time::Instant, Arc<serde_json::Value>)>,
     /// What each assignment page said, by module id.
     statuses: HashMap<u64, (std::time::Instant, classroom::PageFacts)>,
     /// Announcement forum pages as last read, by forum link.
@@ -322,6 +335,7 @@ impl Memo {
     pub(super) fn clear_classroom_refresh(&mut self) {
         self.courses = None;
         self.pages.clear();
+        self.states.clear();
         self.statuses.clear();
         self.materials = None;
         self.months = None;
@@ -361,7 +375,10 @@ impl Connection {
             page_slots: Arc::new(tokio::sync::Semaphore::new(classroom::PAGE_CONCURRENCY)),
             inflight_courses: tokio::sync::Mutex::new(()),
             inflight_pages: Default::default(),
+            inflight_states: tokio::sync::Mutex::new(()),
+            inflight_months: tokio::sync::Mutex::new(()),
             inflight_dashboard: tokio::sync::Mutex::new(()),
+            calendar: None,
         })
     }
     fn url(&self, path: &str) -> Url {

@@ -815,15 +815,16 @@ export class Workspace {
     return this.#runClassroom(async (current) => {
       const timeline = await this.classroom.load({ force });
       if (!current()) return;
-      // A refresh reloads materials once Materials has been opened.
-      if (force && this.#wantMaterials) await this.materials.load();
-      if (!current()) return;
-      if (timeline) await this.#loadSubmissions(timeline);
-      if (!current()) return;
+      // The stages share one read of each course's outline and the month
+      // calendars, so they run together. A refresh reloads materials once
+      // Materials has been opened.
       const announcements = force || this.#wantAnnouncements;
-      if (announcements) await this.announcements.load();
-      if (!current()) return;
-      if (timeline) await this.#loadFinished(timeline);
+      await Promise.all([
+        force && this.#wantMaterials ? this.materials.load() : undefined,
+        timeline ? this.#loadSubmissions(timeline) : undefined,
+        announcements ? this.announcements.load() : undefined,
+        timeline ? this.#loadFinished(timeline) : undefined,
+      ]);
       if (current() && this.#wantAnnouncements && !announcements)
         await this.announcements.ensure();
     });
