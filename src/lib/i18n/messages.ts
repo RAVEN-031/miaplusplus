@@ -151,8 +151,8 @@ export const indonesian = {
   All: "Semua",
   "All types": "Semua tipe",
   "Also due for this course": "Tugas lain untuk mata kuliah ini",
-  "An independent student project, not affiliated with ITS. Sign-in uses the official myITS window, and the session stays in your system keychain.":
-    "Proyek mahasiswa independen tanpa afiliasi dengan ITS. Masuk melalui jendela resmi myITS. Sesi disimpan di penyimpanan kredensial perangkat.",
+  "An independent student project, not affiliated with ITS. You sign in through the official myITS window.":
+    "Proyek mahasiswa independen tanpa afiliasi dengan ITS. Anda masuk melalui jendela resmi myITS.",
   Announcements: "Pengumuman",
   "Announcements from some courses could not be loaded.":
     "Pengumuman dari beberapa mata kuliah gagal dimuat.",
@@ -521,7 +521,6 @@ export const indonesian = {
     "Jadwal rutin dari MIA. Periksa MIA untuk perubahan.",
   "Rencana SKEM / Konversi:": "Rencana SKEM / Konversi:",
   "Requirement complete": "Syarat terpenuhi",
-  "Requirement in progress": "Syarat belum terpenuhi",
   "Requirement reached": "Syarat terpenuhi",
   Room: "Ruang",
   Sample: "Contoh",
@@ -561,8 +560,6 @@ export const indonesian = {
   Sick: "Sakit",
   Sidebar: "Bilah samping",
   "Sign in · MIA++": "Masuk · MIA++",
-  "Sign in once with myITS. MIA++ brings together what MIA, Classroom and Kemahasiswaan each show on their own.":
-    "Masuk sekali dengan myITS untuk mengakses MIA, Classroom, dan Kemahasiswaan dalam satu aplikasi.",
   "Sign in with myITS": "Masuk dengan myITS",
   "Sign-in screen": "Layar masuk",
   "Signed in with myITS": "Masuk melalui myITS",

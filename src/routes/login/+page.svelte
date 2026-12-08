@@ -108,13 +108,8 @@
       <h1 class="enter" style:--i={0}>
         {t("Your classes, deadlines and record in one place.")}
       </h1>
-      <p class="lede enter" style:--i={1}>
-        {t(
-          "Sign in once with myITS. MIA++ brings together what MIA, Classroom and Kemahasiswaan each show on their own.",
-        )}
-      </p>
 
-      <div class="actions enter" style:--i={2}>
+      <div class="actions enter" style:--i={1}>
         {#if auth.status.state === "signed_in"}
           <Button
             size="lg"
@@ -182,7 +177,7 @@
 
       <ul
         class="sources enter"
-        style:--i={3}
+        style:--i={2}
         aria-label={t("Where your data comes from")}
       >
         {#each sources as source (source.name)}
@@ -197,7 +192,7 @@
     <footer class="foot">
       <p>
         {t(
-          "An independent student project, not affiliated with ITS. Sign-in uses the official myITS window, and the session stays in your system keychain.",
+          "An independent student project, not affiliated with ITS. You sign in through the official myITS window.",
         )}
       </p>
     </footer>
@@ -272,12 +267,6 @@
     font-weight: 400;
     line-height: 1.1;
     letter-spacing: -0.02em;
-  }
-  .lede {
-    margin: 0;
-    color: var(--fg-muted);
-    font-size: var(--text-md);
-    line-height: 1.55;
   }
   .actions {
     display: flex;
@@ -368,18 +357,13 @@
     background: var(--photo-wash);
     mix-blend-mode: var(--photo-wash-blend);
   }
+  /* Only what the caption needs to stay legible over the photo. */
   .campus::after {
-    background:
-      linear-gradient(
-        to right,
-        color-mix(in oklch, var(--bg) 55%, transparent),
-        transparent 28%
-      ),
-      linear-gradient(
-        to top,
-        color-mix(in oklch, var(--bg) 92%, transparent),
-        transparent 40%
-      );
+    background: linear-gradient(
+      to top,
+      color-mix(in oklch, var(--bg) 92%, transparent),
+      transparent 40%
+    );
   }
   .campus .dark {
     display: none;

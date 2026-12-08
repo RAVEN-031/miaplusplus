@@ -250,7 +250,7 @@
       <SyncNotices services={["classroom", "mia", "attendance"]} />
 
       <section
-        class={["day-panel", lead.event && "course-tone glow"]}
+        class={["day-panel", lead.event && "course-tone"]}
         style={lead.event ? lineStyle(courseOf(lead.event)) : undefined}
         aria-labelledby="lead-title"
       >
@@ -614,22 +614,6 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     background: var(--surface);
-  }
-  /* The lead course tints the panel in its line colour, faint, from the
-     corner its countdown sits in. */
-  .day-panel.glow {
-    --glow: 13%;
-    background:
-      radial-gradient(
-        90% 140% at 100% 0%,
-        color-mix(in oklch, var(--course-solid) var(--glow), transparent),
-        transparent 72%
-      ),
-      var(--surface);
-  }
-  /* A dark surface needs more of the line colour to read as the same tint. */
-  :global(:root[data-theme="dark"]) .day-panel.glow {
-    --glow: 16%;
   }
   .lead {
     display: flex;

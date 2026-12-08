@@ -299,13 +299,9 @@
       <header class="panel-head">
         <h2 id="skem-title">SKEM</h2>
         <span class="source">Kemahasiswaan</span>
-        {#if skem && skem.complete != null}
-          {#if skem.complete}<Badge tone="success" icon="seal-check"
-              >{t("Requirement complete")}</Badge
-            >{:else}<Badge tone="neutral" dot
-              >{t("Requirement in progress")}</Badge
-            >{/if}
-        {/if}
+        {#if skem?.complete}<Badge tone="success" icon="seal-check"
+            >{t("Requirement complete")}</Badge
+          >{/if}
         {#if !ws.demo}
           <a
             class="ext"

@@ -95,7 +95,9 @@
         </span>
       </div>
 
-      {#if !ws.demo && ws.auth.status.apps.length}
+      <!-- Connections show only when one is not connected: all-well is the
+           normal state and needs no list of green dots. -->
+      {#if !ws.demo && ws.auth.status.apps.some((app) => app.state !== "connected")}
         <DropdownMenu.Separator class="ui-menu-separator" />
         <DropdownMenu.Group>
           <DropdownMenu.GroupHeading class="ui-menu-label"
