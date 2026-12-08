@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { errorMessage } from "$lib/errors";
 
 type SourceOptions<T> = {
   receive?: (data: T, previous: T | null) => void;
@@ -60,10 +61,10 @@ export class DashboardSource<T> {
       return data;
     } catch (error) {
       if (revision === this.#revision) {
-        this.error =
-          typeof error === "string"
-            ? error
-            : `Could not refresh ${this.service}. Please try again.`;
+        this.error = errorMessage(
+          error,
+          `Could not refresh ${this.service}. Please try again.`,
+        );
       }
     }
   }

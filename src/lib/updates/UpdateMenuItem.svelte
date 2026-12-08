@@ -5,10 +5,12 @@
   import { updates } from "./updates.svelte";
 </script>
 
-{#if updates.supported}
+{#if updates.phase.kind !== "unsupported"}
   <DropdownMenu.Separator class="ui-menu-separator" />
   <DropdownMenu.Item class="ui-menu-item" onSelect={() => updates.show()}>
     <Icon name="download-simple" size={16} />
-    {updates.ready ? t("Restart to update") : t("Check for updates")}
+    {updates.phase.kind === "ready"
+      ? t("Restart to update")
+      : t("Check for updates")}
   </DropdownMenu.Item>
 {/if}

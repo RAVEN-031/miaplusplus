@@ -8,6 +8,7 @@ use self::apps::{classroom, mia, student_connect};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
+    marker::PhantomData,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -18,6 +19,37 @@ use zeroize::Zeroize;
 const PORTAL_AUTH: &str = "https://portal.its.ac.id/api/auth";
 const POLL: Duration = Duration::from_millis(400);
 pub(super) type AuthResult<T> = Result<T, String>;
+
+/// Typestate for one generation of auth work. Every `begin` starts a new
+/// generation, so a ticket from an older one stops matching; the marker says
+/// what the ticket proves, so an operation in flight and a live sign-in can't
+/// be passed for each other.
+struct Ticket<S> {
+    generation: u64,
+    proof: PhantomData<fn() -> S>,
+}
+/// Checking, signing in or signing out, started by `Inner::begin`.
+enum Busy {}
+/// A finished sign-in whose ITS apps may connect, from `Inner::live`.
+enum Live {}
+impl<S> Ticket<S> {
+    fn new(generation: u64) -> Self {
+        Self {
+            generation,
+            proof: PhantomData,
+        }
+    }
+    /// The label of this generation's sign-in window.
+    fn window(self) -> String {
+        label(self.generation)
+    }
+}
+impl<S> Clone for Ticket<S> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<S> Copy for Ticket<S> {}
 
 #[derive(Clone, Copy, Default, PartialEq, Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -80,8 +112,14 @@ impl Inner {
         self.generation += 1;
         self.clear_clients();
     }
-    fn current(&self, id: u64) -> bool {
-        self.generation == id && self.status.as_ref().is_some_and(|s| s.state.busy())
+    fn phase(&self) -> Option<Phase> {
+        self.status.as_ref().map(|status| status.state)
+    }
+    fn busy(&self) -> bool {
+        self.phase().is_some_and(Phase::busy)
+    }
+    fn current(&self, ticket: Ticket<Busy>) -> bool {
+        self.generation == ticket.generation && self.busy()
     }
     fn update(&mut self, mut status: Status) -> Status {
         self.revision += 1;
@@ -89,29 +127,30 @@ impl Inner {
         self.status = Some(status.clone());
         status
     }
-    fn begin(&mut self, phase: Phase) -> Option<(u64, Status)> {
-        if self.status.as_ref().is_some_and(|s| s.state.busy()) {
+    fn begin(&mut self, phase: Phase) -> Option<(Ticket<Busy>, Status)> {
+        if self.busy() {
             return None;
         }
         self.cancel_work();
         let status = self.update(Status::new(phase));
-        Some((self.generation, status))
+        Some((Ticket::new(self.generation), status))
     }
-    fn finish(&mut self, id: u64, status: Status) -> Option<Status> {
-        if !self.current(id) {
+    fn finish(&mut self, ticket: Ticket<Busy>, status: Status) -> Option<Status> {
+        if !self.current(ticket) {
             return None;
         }
         Some(self.update(status))
     }
-    fn connecting(&self, id: u64) -> bool {
-        self.generation == id
-            && self
-                .status
-                .as_ref()
-                .is_some_and(|status| status.state == Phase::SignedIn)
+    /// The live sign-in, when there is one.
+    fn live(&self) -> Option<Ticket<Live>> {
+        (self.phase() == Some(Phase::SignedIn)).then(|| Ticket::new(self.generation))
     }
-    fn remember(&mut self, id: u64, session: &Session) -> bool {
-        if !self.current(id) {
+    fn connecting(&self, ticket: Ticket<Live>) -> bool {
+        self.live()
+            .is_some_and(|live| live.generation == ticket.generation)
+    }
+    fn remember(&mut self, ticket: Ticket<Busy>, session: &Session) -> bool {
+        if !self.current(ticket) {
             return false;
         }
         self.session = Some(Arc::new(session.clone()));
@@ -120,6 +159,9 @@ impl Inner {
 }
 #[derive(Default)]
 pub struct AuthState(Mutex<Inner>);
+fn auth(app: &tauri::AppHandle) -> std::sync::MutexGuard<'_, Inner> {
+    app.state::<AuthState>().inner().lock()
+}
 impl AuthState {
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.0.lock().unwrap_or_else(|poisoned| {
@@ -206,8 +248,8 @@ enum Mode {
     Restore,
     Interactive,
 }
-fn label(id: u64) -> String {
-    format!("its-auth-{id}")
+fn label(generation: u64) -> String {
+    format!("its-auth-{generation}")
 }
 fn on_portal(url: &tauri::Url) -> bool {
     url.scheme() == "https"
@@ -260,8 +302,8 @@ pub(crate) fn authorize(window: &tauri::WebviewWindow) -> AuthResult<()> {
 fn publish(app: &tauri::AppHandle, status: Status) {
     let _ = app.emit_to("main", "auth:changed", status);
 }
-fn active(app: &tauri::AppHandle, id: u64) -> bool {
-    app.state::<AuthState>().lock().current(id)
+fn active(app: &tauri::AppHandle, id: Ticket<Busy>) -> bool {
+    auth(app).current(id)
 }
 fn identity(body: &serde_json::Value) -> AuthResult<Status> {
     let username = body
@@ -289,10 +331,10 @@ fn decode_reply(body: &serde_json::Value) -> AuthResult<Option<Status>> {
     }
 }
 // Return account identity, never cookies, through the webview.
-pub(super) fn verify(
+fn verify(
     app: &tauri::AppHandle,
     window: &tauri::WebviewWindow,
-    id: u64,
+    id: Ticket<Busy>,
     deadline: Instant,
 ) -> AuthResult<Status> {
     let mut nonce = [0u8; 16];
@@ -363,8 +405,8 @@ fn capture(window: &tauri::WebviewWindow) -> AuthResult<Session> {
 fn probe_delay(failures: u32) -> Duration {
     Duration::from_secs(2u64.saturating_pow(failures).min(30))
 }
-fn run(app: &tauri::AppHandle, id: u64) -> AuthResult<()> {
-    let saved = app.state::<AuthState>().lock().session.clone();
+fn run(app: &tauri::AppHandle, id: Ticket<Busy>) -> AuthResult<()> {
+    let saved = auth(app).session.clone();
     if !active(app, id) {
         return Err("Sign-in cancelled".into());
     }
@@ -375,7 +417,7 @@ fn run(app: &tauri::AppHandle, id: u64) -> AuthResult<()> {
         .map_err(|_| "Could not create a private sign-in profile.")?;
     let builder = tauri::WebviewWindowBuilder::new(
         app,
-        label(id),
+        id.window(),
         tauri::WebviewUrl::External("about:blank".parse().unwrap()),
     )
     .title("ITS account sign-in")
@@ -391,8 +433,7 @@ fn run(app: &tauri::AppHandle, id: u64) -> AuthResult<()> {
         if matches!(event, tauri::WindowEvent::Destroyed) {
             let app = close_app.clone();
             tauri::async_runtime::spawn_blocking(move || {
-                let state = app.state::<AuthState>();
-                let mut inner = state.lock();
+                let mut inner = auth(&app);
                 if let Some(status) = inner.finish(id, Status::new(Phase::SignedOut)) {
                     inner.cancel.cancel();
                     drop(inner);
@@ -429,8 +470,7 @@ fn run(app: &tauri::AppHandle, id: u64) -> AuthResult<()> {
                         return Ok((status, Some(capture(&window)?)));
                     }
                     Err(error) => {
-                        let state = app.state::<AuthState>();
-                        let mut inner = state.lock();
+                        let mut inner = auth(app);
                         if inner.current(id) {
                             let mut status = inner.status.clone().unwrap();
                             status.message = Some(error);
@@ -457,7 +497,7 @@ fn run(app: &tauri::AppHandle, id: u64) -> AuthResult<()> {
 }
 fn finish(
     app: &tauri::AppHandle,
-    id: u64,
+    id: Ticket<Busy>,
     result: AuthResult<(Status, Option<Session>)>,
     persist: bool,
 ) {
@@ -472,8 +512,7 @@ fn finish(
     } else {
         None
     };
-    let state = app.state::<AuthState>();
-    let mut inner = state.lock();
+    let mut inner = auth(app);
     if !inner.current(id) {
         return;
     }
@@ -502,20 +541,20 @@ fn finish(
         status.apps = apps::checking();
     }
     let status = inner.finish(id, status).unwrap();
+    let live = inner.live();
     drop(inner);
     publish(app, status);
-    if signed_in {
-        launch_apps(app.clone(), id);
+    if let Some(live) = live {
+        launch_apps(app.clone(), live);
         if let Some(main) = app.get_webview_window("main") {
             let _ = main.set_focus();
         }
     }
 }
 
-fn launch_apps(app: tauri::AppHandle, id: u64) {
+fn launch_apps(app: tauri::AppHandle, id: Ticket<Live>) {
     let (session, username, cancel, targets) = {
-        let state = app.state::<AuthState>();
-        let inner = state.lock();
+        let inner = auth(&app);
         if !inner.connecting(id) {
             return;
         }
@@ -543,8 +582,7 @@ fn launch_apps(app: tauri::AppHandle, id: u64) {
         let cancel = cancel.clone();
         tauri::async_runtime::spawn(async move {
             let result = Connection::connect(target, &session, &username, cancel).await;
-            let state = app.state::<AuthState>();
-            let mut inner = state.lock();
+            let mut inner = auth(&app);
             if !inner.connecting(id) {
                 return;
             }
@@ -600,8 +638,7 @@ where
     Fut: std::future::Future<Output = AuthResult<T>>,
 {
     authorize(window)?;
-    let state = app.state::<AuthState>();
-    let (id, connection, context) = app_connection(&state, target)?;
+    let (id, connection, context) = app_connection(app, target)?;
     let result = run(Arc::clone(&connection), context).await;
     let expiry = match target {
         App::Classroom => classroom::SESSION_EXPIRED,
@@ -801,19 +838,17 @@ pub async fn skem_get_progress(
 }
 
 fn app_connection(
-    state: &AuthState,
+    app: &tauri::AppHandle,
     target: App,
-) -> AuthResult<(u64, Arc<Connection>, apps::Context)> {
-    let inner = state.lock();
-    if !inner.connecting(inner.generation) {
-        return Err("Sign in to load your dashboard.".into());
-    }
+) -> AuthResult<(Ticket<Live>, Arc<Connection>, apps::Context)> {
+    let inner = auth(app);
+    let live = inner.live().ok_or("Sign in to load your dashboard.")?;
     let connection = inner
         .clients
         .get(&target)
         .ok_or("Connect the ITS service and retry.")?;
     Ok((
-        inner.generation,
+        live,
         Arc::clone(connection),
         apps::Context::new(inner.cancel.clone()),
     ))
@@ -822,12 +857,11 @@ fn app_connection(
 fn finish_app_request(
     app: &tauri::AppHandle,
     target: App,
-    id: u64,
+    id: Ticket<Live>,
     connection: &Arc<Connection>,
     expired: Option<&str>,
 ) -> AuthResult<()> {
-    let state = app.state::<AuthState>();
-    let mut inner = state.lock();
+    let mut inner = auth(app);
     if !inner.connecting(id)
         || !inner
             .clients
@@ -856,23 +890,19 @@ pub async fn auth_connect_apps(
     window: tauri::WebviewWindow,
 ) -> AuthResult<Status> {
     authorize(&window)?;
-    let state = app.state::<AuthState>();
-    let mut inner = state.lock();
+    let mut inner = auth(&app);
+    let live = inner.live().ok_or("Please sign in first.")?;
     let mut status = inner.status.clone().ok_or("Please sign in first.")?;
-    if status.state != Phase::SignedIn {
-        return Err("Please sign in first.".into());
-    }
     if !retry_failed(&mut status) {
         return Ok(status);
     }
-    let id = inner.generation;
     let status = inner.update(status);
     drop(inner);
     publish(&app, status.clone());
-    launch_apps(app, id);
+    launch_apps(app, live);
     Ok(status)
 }
-fn launch(app: tauri::AppHandle, id: u64, mode: Mode) {
+fn launch(app: tauri::AppHandle, id: Ticket<Busy>, mode: Mode) {
     if mode == Mode::Interactive {
         tauri::async_runtime::spawn_blocking(move || {
             if let Err(error) = run(&app, id) {
@@ -880,12 +910,12 @@ fn launch(app: tauri::AppHandle, id: u64, mode: Mode) {
             }
         });
     } else {
-        let cancel = app.state::<AuthState>().lock().cancel.clone();
+        let cancel = auth(&app).cancel.clone();
         tauri::async_runtime::spawn(async move {
             let result = match tauri::async_runtime::spawn_blocking(storage::load).await {
                 Ok(Ok(Some(session))) => {
                     // Keep the seed on network failure without treating it as authenticated.
-                    if !app.state::<AuthState>().lock().remember(id, &session) {
+                    if !auth(&app).remember(id, &session) {
                         return;
                     }
                     match apps::portal_identity(&session, cancel).await {
@@ -921,8 +951,7 @@ pub async fn auth_get_status(
     window: tauri::WebviewWindow,
 ) -> AuthResult<Status> {
     authorize(&window)?;
-    let state = app.state::<AuthState>();
-    let mut inner = state.lock();
+    let mut inner = auth(&app);
     if let Some(status) = &inner.status {
         return Ok(status.clone());
     }
@@ -938,14 +967,13 @@ pub async fn auth_start_login(
     window: tauri::WebviewWindow,
 ) -> AuthResult<Status> {
     authorize(&window)?;
-    let state = app.state::<AuthState>();
-    let mut inner = state.lock();
+    let mut inner = auth(&app);
     let Some((id, status)) = inner.begin(Phase::SigningIn) else {
         let status = inner.status.clone().unwrap();
-        let id = inner.generation;
+        let window = label(inner.generation);
         drop(inner);
         if status.state == Phase::SigningIn
-            && let Some(w) = app.get_webview_window(&label(id))
+            && let Some(w) = app.get_webview_window(&window)
         {
             let _ = w.set_focus();
         }
@@ -958,16 +986,11 @@ pub async fn auth_start_login(
 }
 async fn reset(app: tauri::AppHandle, forget: bool) -> AuthResult<Status> {
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AuthState>();
-        let mut inner = state.lock();
-        if inner
-            .status
-            .as_ref()
-            .is_some_and(|s| s.state == Phase::SigningOut)
-        {
+        let mut inner = auth(&app);
+        if inner.phase() == Some(Phase::SigningOut) {
             return Err("ITS sign-out is in progress. Please wait.".into());
         }
-        if !forget && !inner.status.as_ref().is_some_and(|s| s.state.busy()) {
+        if !forget && !inner.busy() {
             return Ok(inner
                 .status
                 .clone()
@@ -1029,8 +1052,7 @@ pub async fn auth_logout(
     window: tauri::WebviewWindow,
 ) -> AuthResult<Status> {
     authorize(&window)?;
-    let state = app.state::<AuthState>();
-    let mut inner = state.lock();
+    let mut inner = auth(&app);
     let mut previous = inner
         .status
         .clone()
@@ -1046,18 +1068,17 @@ pub async fn auth_logout(
     status.name = previous.name.clone();
     status.username = previous.username.clone();
     status.apps = previous.apps.clone();
-    inner.status = Some(status.clone());
+    let status = inner.update(status);
     drop(inner);
     publish(&app, status.clone());
-    let cancel = state.lock().cancel.clone();
+    let cancel = auth(&app).cancel.clone();
     tauri::async_runtime::spawn(async move {
         let result=match session {
             Some(session)=>logout::invalidate(session,cancel).await,
             None=>Err("No saved session is available to invalidate. Reset saved sign-in to remove local data.".into()),
         };
         tauri::async_runtime::spawn_blocking(move || {
-            let state = app.state::<AuthState>();
-            let mut inner = state.lock();
+            let mut inner = auth(&app);
             if !inner.current(id) {
                 return;
             }
@@ -1088,7 +1109,7 @@ mod tests {
         let mut inner = Inner::default();
         let (id, _) = inner.begin(Phase::Checking).unwrap();
         assert!(inner.remember(id, &session));
-        assert!(!inner.connecting(id));
+        assert!(inner.live().is_none());
         inner.finish(id, Status::error("Temporary network error".into()));
         assert!(inner.session.is_some());
         let (next, _) = inner.begin(Phase::SigningIn).unwrap();
@@ -1179,12 +1200,27 @@ mod tests {
         let mut inner = Inner::default();
         let (id, _) = inner.begin(Phase::SigningIn).unwrap();
         inner.finish(id, Status::new(Phase::SignedIn));
-        assert!(inner.connecting(id));
+        let live = inner.live().unwrap();
+        assert!(inner.connecting(live));
         let (logout, _) = inner.begin(Phase::SigningOut).unwrap();
-        assert!(!inner.connecting(id));
-        assert!(!inner.connecting(logout));
+        assert!(!inner.connecting(live));
+        assert!(inner.live().is_none());
         inner.finish(logout, Status::new(Phase::SignedOut));
-        assert!(!inner.connecting(id));
+        assert!(!inner.connecting(live));
+    }
+    #[test]
+    fn a_live_ticket_belongs_to_one_sign_in() {
+        let mut inner = Inner::default();
+        let (first, _) = inner.begin(Phase::SigningIn).unwrap();
+        inner.finish(first, Status::new(Phase::SignedIn));
+        let old = inner.live().unwrap();
+        let (again, _) = inner.begin(Phase::SigningIn).unwrap();
+        // A finished operation's ticket no longer finishes anything.
+        assert!(inner.finish(first, Status::new(Phase::SignedOut)).is_none());
+        inner.finish(again, Status::new(Phase::SignedIn));
+        let new = inner.live().unwrap();
+        assert!(inner.connecting(new));
+        assert!(!inner.connecting(old));
     }
     #[test]
     fn verification_retries_back_off_and_are_bounded() {

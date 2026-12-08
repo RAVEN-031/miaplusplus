@@ -1,5 +1,9 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import {
+  courseChroma,
+  courseHues,
+} from "../src/lib/components/course/palette.ts";
 
 /*
   Verifies WCAG 2.2 AA contrast for the MIA++ token pairs in light, dark and
@@ -9,9 +13,8 @@ const css = readFileSync(
   new URL("../src/lib/styles/tokens.css", import.meta.url),
   "utf8",
 );
-// Mirrors courseHues and courseChroma in src/lib/components/course/courses.svelte.ts.
-const hues = [210, 150, 340, 290, 190, 0, 130, 315, 170, 235, 110, 85];
-const chromaScale = [1, 1, 1, 1, 1, 1, 1, 1, 1, 0.6, 0.85, 0.7];
+const hues = courseHues;
+const chromaScale = courseChroma;
 
 const block = (source, selector) => {
   const match = source.match(

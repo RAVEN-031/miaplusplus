@@ -1,6 +1,7 @@
+use super::selector;
 use super::{AuthResult, Connection, Context, fresh, read_body_with_limit};
 use futures_util::{StreamExt, stream};
-use scraper::{ElementRef, Html, Node, Selector};
+use scraper::{ElementRef, Html, Node};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -1336,10 +1337,6 @@ fn visible_text(element: ElementRef) -> String {
     let mut out = String::new();
     walk(element, &mut out);
     out.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-fn selector(css: &str) -> Selector {
-    Selector::parse(css).unwrap()
 }
 
 /// Whether an assignment page shows a due date: Moodle's activity dates

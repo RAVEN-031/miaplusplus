@@ -1,0 +1,13 @@
+id: auth-lock
+language: rust
+severity: error
+message: Lock the auth state with `auth(app)`.
+files: ["src-tauri/src/**/*.rs"]
+rule:
+  kind: call_expression
+  regex: '\.state::<([\w:]+::)?AuthState>\(\)$'
+  not:
+    inside:
+      kind: function_item
+      has: { field: name, regex: "^auth$" }
+      stopBy: end

@@ -5,38 +5,40 @@
   import Spinner from "$lib/components/ui/Spinner.svelte";
   import { t } from "$lib/i18n/locale.svelte";
   import { updates } from "./updates.svelte";
+
+  const phase = $derived(updates.phase);
 </script>
 
 <Dialog bind:open={updates.open} title={t("Updates")} width="24rem">
-  {#if updates.ready}
+  {#if phase.kind === "ready"}
     <p>
       {t(
         "MIA++ {version} is ready. Restart now, or it installs when you close the app.",
-        { version: updates.ready },
+        { version: phase.version },
       )}
     </p>
-  {:else if updates.checking}
+  {:else if phase.kind === "checking"}
     <div class="working" role="status">
       <Spinner size={16} />
-      {updates.downloading
+      {phase.downloading
         ? t("Downloading the update…")
         : t("Checking for an update…")}
     </div>
-  {:else if updates.error}
+  {:else if phase.kind === "failed"}
     <Notice tone="danger" live>
       {t("Couldn't check for updates. Try again.")}
     </Notice>
-  {:else if updates.checked}
+  {:else if phase.kind === "latest"}
     <p>{t("You're on the latest version.")}</p>
   {/if}
   {#snippet footer()}
     <Button variant="ghost" onclick={() => (updates.open = false)}>
-      {t(updates.ready ? "Later" : "Close")}
+      {t(phase.kind === "ready" ? "Later" : "Close")}
     </Button>
-    {#if updates.ready}
+    {#if phase.kind === "ready"}
       <Button
         variant="primary"
-        loading={updates.restarting}
+        loading={phase.restarting}
         onclick={() => updates.restart()}
       >
         {t("Restart now")}
@@ -44,7 +46,7 @@
     {:else}
       <Button
         variant="primary"
-        loading={updates.checking}
+        loading={phase.kind === "checking"}
         onclick={() => updates.check()}
       >
         {t("Check for updates")}

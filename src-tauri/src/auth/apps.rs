@@ -19,6 +19,12 @@ use std::{
 use tauri::Url;
 use tokio_util::sync::CancellationToken;
 
+/// A CSS selector written in this crate; a typo fails the tests that parse
+/// fixture pages, not a user's refresh.
+pub(super) fn selector(css: &str) -> Selector {
+    Selector::parse(css).unwrap()
+}
+
 const SSO: &str = "https://my.its.ac.id/";
 const PORTAL: &str = "https://portal.its.ac.id/";
 const NETWORK_ERROR: &str = "Check your connection and retry.";
@@ -635,7 +641,7 @@ fn authenticated_probe(status: u16, redirected: bool) -> bool {
 }
 fn moodle_sesskey(body: &str) -> Option<String> {
     let document = Html::parse_document(body);
-    let scripts = Selector::parse("script").unwrap();
+    let scripts = selector("script");
     document.select(&scripts).find_map(|script| {
         let text = script.text().collect::<String>();
         let (_, assignment) = text.split_once("M.cfg")?;
@@ -730,8 +736,8 @@ fn decode_cookie(raw: &str) -> AuthResult<String> {
 }
 fn oidc_form(body: &str, source: &Url, origin: &Url) -> AuthResult<(Url, Vec<(String, String)>)> {
     let document = Html::parse_document(body);
-    let forms = Selector::parse("form").unwrap();
-    let inputs = Selector::parse("input").unwrap();
+    let forms = selector("form");
+    let inputs = selector("input");
     let form = document
         .select(&forms)
         .next()

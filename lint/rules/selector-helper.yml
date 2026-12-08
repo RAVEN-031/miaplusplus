@@ -1,0 +1,15 @@
+id: selector-helper
+language: rust
+severity: error
+message: Parse CSS selectors with `apps::selector`, the one place that unwraps them.
+files: ["src-tauri/src/**/*.rs"]
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: "(^|::)Selector::parse$"
+  not:
+    inside:
+      kind: function_item
+      has: { field: name, regex: "^selector$" }
+      stopBy: end

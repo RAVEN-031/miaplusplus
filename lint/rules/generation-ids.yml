@@ -1,0 +1,9 @@
+id: generation-ids
+language: rust
+severity: error
+message: Pass a `Ticket<Busy>` or `Ticket<Live>`, not a raw generation number.
+files: ["src-tauri/src/auth/**/*.rs"]
+ignores: ["src-tauri/src/auth/apps/**"]
+rule:
+  kind: parameter
+  pattern: "id: u64"

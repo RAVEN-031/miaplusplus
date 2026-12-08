@@ -1,4 +1,5 @@
 import { getContext, setContext, untrack } from "svelte";
+import { errorMessage } from "$lib/errors";
 import { SvelteMap } from "svelte/reactivity";
 import { goto } from "$app/navigation";
 import { invoke } from "@tauri-apps/api/core";
@@ -992,10 +993,10 @@ export class Workspace {
       if (!current()) return;
       this.#attendanceDetails.set(id, {
         loading: false,
-        error:
-          typeof error === "string"
-            ? error
-            : "Could not load attendance totals. Please try again.",
+        error: errorMessage(
+          error,
+          "Could not load attendance totals. Please try again.",
+        ),
         stats: existing?.stats ?? null,
       });
     }

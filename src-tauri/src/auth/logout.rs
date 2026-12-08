@@ -1,9 +1,10 @@
 //! Submit ITS sign-out and verify central-session revocation.
+use super::apps::selector;
 use super::{
     AuthResult, Session,
     apps::{self, Connection, Context, read_body},
 };
-use scraper::{Html, Selector};
+use scraper::Html;
 use std::sync::Arc;
 use tauri::Url;
 use tokio_util::sync::CancellationToken;
@@ -28,8 +29,8 @@ fn confirmation(body: &str, source: &Url) -> AuthResult<(Url, Vec<(String, Strin
         return Err(FAILED.into());
     }
     let document = Html::parse_document(body);
-    let inputs = Selector::parse("input").unwrap();
-    for form in document.select(&Selector::parse("form").unwrap()) {
+    let inputs = selector("input");
+    for form in document.select(&selector("form")) {
         let fields = form
             .select(&inputs)
             .filter_map(|input| {

@@ -1,0 +1,12 @@
+id: status-through-update
+language: rust
+severity: error
+message: Change the auth status only through `Inner::update`, which advances the revision the webview orders events by.
+files: ["src-tauri/src/auth/**/*.rs"]
+rule:
+  pattern: $INNER.status = $VALUE
+  not:
+    inside:
+      kind: function_item
+      has: { field: name, regex: "^update$" }
+      stopBy: end

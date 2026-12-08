@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { errorMessage } from "$lib/errors";
 import { listen } from "@tauri-apps/api/event";
 import { untrack } from "svelte";
 
@@ -71,10 +72,10 @@ export class AuthSession {
       if (this.#disposed || this.status.revision > revision) return;
       if (command === "auth_get_status")
         this.status = { ...this.status, state: "error" };
-      this.message =
-        typeof error === "string"
-          ? error
-          : "Could not complete this action. Please retry.";
+      this.message = errorMessage(
+        error,
+        "Could not complete this action. Please retry.",
+      );
     } finally {
       this.pending = false;
     }

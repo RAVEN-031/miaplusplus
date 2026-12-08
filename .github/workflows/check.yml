@@ -29,6 +29,7 @@ jobs:
       - run: bun run check
       - run: bun run test
       - run: bun run check:design
+      - run: bun run lint
       - run: bunx prettier --check src svelte.config.js
       - run: bun run build
 

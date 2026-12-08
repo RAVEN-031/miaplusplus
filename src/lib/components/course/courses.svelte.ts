@@ -1,4 +1,5 @@
 import { untrack } from "svelte";
+import { courseChroma, courseHues } from "./palette";
 
 /**
  * Course lines: every course gets a stable hue and a short code, used on
@@ -6,18 +7,7 @@ import { untrack } from "svelte";
  * the way a transit line keeps one colour and one bullet across a network.
  */
 
-/**
- * Hues for the twelve course lines, in slot order so the first courses get the
- * most distinct colours. Orange (20–70) and the accent's blue (240–275) are
- * left out so a course never reads as a state. The warm yellows come last and
- * run at lower chroma, with a muted slate (235) before them.
- */
-export const courseHues = [
-  210, 150, 340, 290, 190, 0, 130, 315, 170, 235, 110, 85,
-] as const;
-export const courseChroma = [
-  1, 1, 1, 1, 1, 1, 1, 1, 1, 0.6, 0.85, 0.7,
-] as const;
+export { courseChroma, courseHues };
 const chroma = courseChroma;
 
 const stopwords = new Set([

@@ -1,0 +1,4 @@
+# ast-grep: structural rules for patterns that were duplicated or misused.
+# `bun run lint` runs them; each rule names the one place the job belongs.
+ruleDirs:
+  - lint/rules

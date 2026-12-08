@@ -1,0 +1,8 @@
+id: error-message
+language: typescript
+severity: error
+message: Use `errorMessage(error, fallback)` from $lib/errors.
+files: ["src/**/*.ts"]
+ignores: ["src/lib/errors.ts"]
+rule:
+  pattern: 'typeof $E === "string" ? $E : $FALLBACK'

@@ -1,3 +1,4 @@
+use super::selector;
 use super::{AuthResult, Connection, Context, read_body_with_limit};
 use scraper::{ElementRef, Html, Selector};
 use serde::{Deserialize, Serialize};
@@ -226,7 +227,7 @@ fn apply_statistic(progress: &mut SkemProgress, body: &str) {
                 .collect::<Vec<_>>()
                 .join(" ");
             let hint = fragment
-                .select(&Selector::parse("[title]").unwrap())
+                .select(&selector("[title]"))
                 .find_map(|el| el.value().attr("title"))
                 .map(|t| t.trim().to_owned())
                 .filter(|t| !t.is_empty());
@@ -277,7 +278,7 @@ struct HomeLinks {
 
 fn parse_home(body: &str, origin: &Url) -> (SkemProgress, HomeLinks) {
     let document = Html::parse_document(body);
-    let links = Selector::parse("a[href]").unwrap();
+    let links = selector("a[href]");
     // Only plain same-origin SKEM pages are followed.
     let find = |names: &[&str]| {
         document.select(&links).find_map(|link| {
@@ -316,17 +317,15 @@ fn parse_plan(body: &str, url: &Url) -> Option<SkemPlan> {
         return None;
     }
     let alerts: Vec<String> = document
-        .select(&Selector::parse(".alert, [role=alert]").unwrap())
+        .select(&selector(".alert, [role=alert]"))
         .map(normalize)
         .collect();
-    let cancellable = document
-        .select(&Selector::parse("form[action]").unwrap())
-        .any(|form| {
-            form.value()
-                .attr("action")
-                .is_some_and(|action| action.contains("batalkan-pengajuan"))
-        });
-    let labels = Selector::parse("span, small, label, dt, th").unwrap();
+    let cancellable = document.select(&selector("form[action]")).any(|form| {
+        form.value()
+            .attr("action")
+            .is_some_and(|action| action.contains("batalkan-pengajuan"))
+    });
+    let labels = selector("span, small, label, dt, th");
     let activities = document.select(&labels).find_map(|label| {
         let text = normalize(label);
         matches!(
@@ -361,7 +360,7 @@ fn parse_plan(body: &str, url: &Url) -> Option<SkemPlan> {
 }
 
 fn parse_progress(document: &Html) -> SkemProgress {
-    let labels = Selector::parse("label, span, p, small, b, strong, div, dt, th, td").unwrap();
+    let labels = selector("label, span, p, small, b, strong, div, dt, th, td");
     let mut progress = SkemProgress::default();
     for element in document.select(&labels) {
         let text = normalize(element);
@@ -417,10 +416,8 @@ fn semester_number(element: ElementRef<'_>) -> Option<u32> {
 }
 
 fn parse_semesters(document: &Html) -> Vec<SkemSemester> {
-    let headings = Selector::parse(
-        "h1, h2, h3, h4, h5, h6, p, span, small, b, strong, div, label, dt, th, td",
-    )
-    .unwrap();
+    let headings =
+        selector("h1, h2, h3, h4, h5, h6, p, span, small, b, strong, div, label, dt, th, td");
     let mut semesters = std::collections::BTreeMap::new();
     for heading in document.select(&headings) {
         let Some(semester) = semester_number(heading) else {
