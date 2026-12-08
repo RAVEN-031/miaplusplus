@@ -29,7 +29,10 @@
    *  has no clear match there (or the list has not loaded). */
   const classroomCourses = "https://classroom.its.ac.id/my/courses.php";
   $effect(() => {
-    if (ws.sheetOpen && event?.kind === "class") ws.ensureClassroomCourses();
+    if (ws.sheetOpen && event?.kind === "class") {
+      ws.ensureClassroomCourses();
+      ws.ensureMaterials();
+    }
   });
   const classCourse = $derived(
     event?.kind === "class" && !ws.demo && ws.classroomCourses.data
@@ -40,6 +43,20 @@
       : undefined,
   );
   const classUrl = $derived(classCourse?.url ?? classroomCourses);
+  /** The class's Classroom course, when its lecturers have posted materials. */
+  const materialCourse = $derived(
+    classCourse &&
+      ws.materials.data?.courses.some(
+        (course) => course.id === classCourse.id && course.sections.length,
+      )
+      ? classCourse
+      : undefined,
+  );
+  function openMaterials() {
+    if (!materialCourse) return;
+    ws.sheetOpen = false;
+    void goto(`/materials?course=${materialCourse.id}`);
+  }
   const status = $derived.by(() => {
     if (!event) return null;
     const start = eventTimestamp(event);
@@ -206,6 +223,11 @@
         >{t("Open MIA")}</Button
       >
       {#if !canCheckIn}
+        {#if materialCourse}
+          <Button variant="ghost" icon="books" onclick={openMaterials}
+            >{t("Materials")}</Button
+          >
+        {/if}
         <Button variant="ghost" icon="calendar-dots" onclick={showInSchedule}
           >{t("Show in schedule")}</Button
         >
@@ -246,8 +268,8 @@
   }
   /* Details settle in once the sheet has arrived. */
   dl > div {
-    animation: rise-in 300ms var(--ease-out) both;
-    animation-delay: calc(120ms + var(--row, 0) * 40ms);
+    animation: rise-in var(--dur-2) var(--ease-out) both;
+    animation-delay: calc(40ms + var(--row, 0) * 20ms);
   }
   dl > div:nth-child(2) {
     --row: 1;

@@ -281,6 +281,8 @@ pub(super) struct Memo {
     statuses: std::collections::HashMap<u64, (std::time::Instant, classroom::PageFacts)>,
     /// Announcement forum pages as last read, by forum link.
     forums: std::collections::HashMap<String, classroom::ForumCopy>,
+    /// Course materials, from Classroom's format state.
+    materials: Option<(std::time::Instant, classroom::ClassroomMaterials)>,
 }
 
 /// Whether something stored at `at` is still younger than `ttl` at `now`.

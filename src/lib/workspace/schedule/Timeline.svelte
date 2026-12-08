@@ -261,6 +261,7 @@
   .corner {
     position: sticky;
     left: 0;
+    z-index: 3;
     display: grid;
     place-items: center;
     border-right: 1px solid var(--line);
@@ -478,6 +479,7 @@
   @media (forced-colors: active) {
     .now,
     .now::before {
+      forced-color-adjust: none;
       background: Highlight;
     }
     .bar {

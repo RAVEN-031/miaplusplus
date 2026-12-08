@@ -194,7 +194,8 @@
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     background: var(--surface);
-    overflow: hidden;
+    overflow-x: auto;
+    overflow-y: hidden;
   }
   .head,
   .due-strip,
@@ -266,9 +267,11 @@
     display: flex;
     align-items: center;
     gap: 0.25rem;
+    max-width: 100%;
     min-width: 0;
-    height: 1.375rem;
+    height: 1.5rem;
     padding: 0 0.3125rem;
+    overflow: hidden;
     border: 1px solid var(--course-edge);
     border-radius: var(--radius-xs);
     background: var(--surface);
@@ -421,6 +424,11 @@
       --gutter: 2.75rem;
       --hour-h: 3rem;
     }
+    .grid:not(.single) .head,
+    .grid:not(.single) .due-strip,
+    .grid:not(.single) .body {
+      min-width: calc(var(--gutter) + var(--days) * 4.75rem);
+    }
     .grid:not(.single) .block-room,
     .grid:not(.single) .block-time {
       display: none;
@@ -428,13 +436,16 @@
     .grid:not(.single) .due-title {
       display: none;
     }
-    .grid:not(.single) .weekday {
-      display: none;
+    .grid:not(.single) .day-head {
+      flex-direction: column;
+      gap: 0;
+      height: 3rem;
     }
   }
   @media (forced-colors: active) {
     .now,
     .now::before {
+      forced-color-adjust: none;
       background: Highlight;
     }
   }

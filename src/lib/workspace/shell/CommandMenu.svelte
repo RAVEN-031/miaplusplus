@@ -7,8 +7,15 @@
   import Icon, { type IconName } from "$lib/components/ui/Icon.svelte";
   import Kbd from "$lib/components/ui/Kbd.svelte";
   import { theme } from "$lib/styles/theme.svelte";
-  import { eventTimestamp, type AgendaEvent } from "../data";
+  import { eventTimestamp, sampleAttendance, type AgendaEvent } from "../data";
   import { courseOf, dayLabel } from "$lib/workspace/display-format.svelte";
+  import {
+    filterMaterials,
+    materialLook,
+    sampleMaterials,
+    type CourseMaterials,
+    type Material,
+  } from "../materials/materials";
   import { getWorkspace, sections } from "../workspace.svelte";
 
   /** Go anywhere, run any action, or find a class or deadline. */
@@ -128,6 +135,44 @@
       .slice(0, 30);
   });
 
+  const matchedMaterials = $derived.by(() => {
+    if (!words.length) return [];
+    const source = ws.demo ? sampleMaterials() : ws.materials.data;
+    if (!source) return [];
+    const found = filterMaterials(source.courses, query, (course) =>
+      ws.classroomName(course.name),
+    );
+    const list: {
+      course: CourseMaterials;
+      section: string;
+      material: Material;
+    }[] = [];
+    for (const course of found) {
+      for (const section of course.sections) {
+        for (const material of section.materials) {
+          list.push({ course, section: section.title, material });
+          if (list.length >= 8) return list;
+        }
+      }
+    }
+    return list;
+  });
+
+  const matchedAttendance = $derived.by(() => {
+    if (!words.length) return [];
+    const list = ws.demo
+      ? sampleAttendance
+      : (ws.attendance.data?.courses ?? []);
+    return list
+      .filter((course) => {
+        const display = ws.attendanceName(course);
+        return matches(
+          `${display.title} ${display.code ?? ""} ${course.nama_mk} ${abbreviate(course.nama_mk)} presensi attendance`,
+        );
+      })
+      .slice(0, 5);
+  });
+
   function run(action: () => void) {
     pending = action;
     ws.commandOpen = false;
@@ -137,8 +182,23 @@
     run(() => ws.openEvent(event));
   }
 
+  function openMaterial(course: CourseMaterials, material: Material) {
+    if (material.url) {
+      run(() => ws.openExternal(null, material.url));
+    } else {
+      run(() => void goto(`/materials?course=${course.id}`));
+    }
+  }
+
   $effect(() => {
     if (!ws.commandOpen) query = "";
+  });
+  // Materials and Presensi courses load on first use; a search is one.
+  $effect(() => {
+    if (ws.commandOpen && words.length) {
+      ws.ensureMaterials();
+      ws.ensureAttendance();
+    }
   });
 </script>
 
@@ -165,7 +225,9 @@
           <Icon name="magnifying-glass" size={18} />
           <Command.Input
             bind:value={query}
-            placeholder={t("Search classes, deadlines, pages and actions…")}
+            placeholder={t(
+              "Search classes, deadlines, materials, pages and actions…",
+            )}
           />
           <Kbd keys={["Esc"]} />
         </div>
@@ -204,6 +266,64 @@
                         size={14}
                         class="kind"
                       />
+                    </Command.Item>
+                  {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
+            {#if matchedMaterials.length}
+              <Command.Group value="materials">
+                <Command.GroupHeading class="group-heading"
+                  >{t("Materials")}</Command.GroupHeading
+                >
+                <Command.GroupItems>
+                  {#each matchedMaterials as { course, section, material } (`${course.id}-${material.id}`)}
+                    {@const look = materialLook(material)}
+                    <Command.Item
+                      value={`material-${course.id}-${material.id}`}
+                      class="item"
+                      onSelect={() => openMaterial(course, material)}
+                    >
+                      <CourseTag name={course.name} size="sm" />
+                      <span class="main">
+                        <span class="title">{material.name}</span>
+                        <span class="meta"
+                          >{ws.classroomName(course.name)}{section
+                            ? ` · ${section}`
+                            : ""}</span
+                        >
+                      </span>
+                      <Icon name={look.icon} size={14} class="kind" />
+                    </Command.Item>
+                  {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
+            {#if matchedAttendance.length}
+              <Command.Group value="presensi">
+                <Command.GroupHeading class="group-heading"
+                  >{t("Presensi")}</Command.GroupHeading
+                >
+                <Command.GroupItems>
+                  {#each matchedAttendance as course (course.id_kelas)}
+                    {@const display = ws.attendanceName(course)}
+                    <Command.Item
+                      value={`presensi-${course.id_kelas}`}
+                      class="item"
+                      onSelect={() =>
+                        run(
+                          () =>
+                            void goto(`/presensi?course=${course.id_kelas}`),
+                        )}
+                    >
+                      <CourseTag name={course.nama_mk} size="sm" />
+                      <span class="main">
+                        <span class="title">{display.title}</span>
+                        {#if display.code}<span class="meta"
+                            >{display.code}</span
+                          >{/if}
+                      </span>
+                      <Icon name="user-check" size={14} class="kind" />
                     </Command.Item>
                   {/each}
                 </Command.GroupItems>

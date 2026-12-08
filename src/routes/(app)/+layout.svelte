@@ -43,7 +43,12 @@
     const key = event.key.toLowerCase();
     if ((event.ctrlKey || event.metaKey) && !event.altKey && key === "k") {
       event.preventDefault();
-      if (!ws.sheetOpen && !ws.logoutOpen && !ws.shortcutsOpen)
+      if (
+        !ws.sheetOpen &&
+        !ws.logoutOpen &&
+        !ws.shortcutsOpen &&
+        !ws.checkInOpen
+      )
         ws.commandOpen = !ws.commandOpen;
       return;
     }

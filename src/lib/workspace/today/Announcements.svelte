@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/locale.svelte";
+  import { serviceMessage, t } from "$lib/i18n/locale.svelte";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
@@ -24,9 +24,9 @@
   );
   const problem = $derived(
     ws.announcements.error && ws.announcements.updatedAt !== null
-      ? ws.announcements.error +
+      ? serviceMessage(ws.announcements.error) +
           t(" Showing the last successful announcements.")
-      : ws.announcements.error,
+      : serviceMessage(ws.announcements.error),
   );
 
   function when(postedAt: string | null) {

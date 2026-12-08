@@ -31,14 +31,17 @@
   let buttons = $state<HTMLButtonElement[]>([]);
   let track = $state<HTMLDivElement>();
   let indicator = $state({ x: 0, width: 0, ready: false });
+  let animated = $state(false);
 
   function measure() {
     const index = options.findIndex((option) => option.value === value);
     const button = buttons[index];
-    if (!button) return;
+    if (!button || !track) return;
+    const trackRect = track.getBoundingClientRect();
+    const buttonRect = button.getBoundingClientRect();
     indicator = {
-      x: button.offsetLeft,
-      width: button.offsetWidth,
+      x: buttonRect.left - trackRect.left,
+      width: buttonRect.width,
       ready: true,
     };
   }
@@ -47,13 +50,27 @@
     void value;
     void options.length;
     measure();
+    if (!animated) {
+      const id = requestAnimationFrame(() => {
+        animated = true;
+      });
+      return () => cancelAnimationFrame(id);
+    }
   });
 
   $effect(() => {
     if (!track) return;
     const observer = new ResizeObserver(measure);
     observer.observe(track);
-    return () => observer.disconnect();
+    for (const button of buttons) if (button) observer.observe(button);
+    let active = true;
+    document.fonts?.ready.then(() => {
+      if (active) measure();
+    });
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
   });
 
   function choose(next: T) {
@@ -86,6 +103,7 @@
   <span
     class="indicator"
     class:ready={indicator.ready}
+    class:animated
     style:transform={`translateX(${indicator.x}px)`}
     style:width={`${indicator.width}px`}
     aria-hidden="true"
@@ -133,9 +151,11 @@
     z-index: -1;
     left: 0;
     opacity: 0;
+  }
+  .indicator.animated {
     transition:
-      transform var(--dur-3) var(--ease-out),
-      width var(--dur-3) var(--ease-out);
+      transform var(--dur-2) var(--ease-out),
+      width var(--dur-2) var(--ease-out);
   }
   .indicator.ready {
     opacity: 1;
@@ -177,7 +197,7 @@
     border-radius: var(--radius-sm);
   }
   .pill.sm button {
-    height: 1.375rem;
+    height: 1.5rem;
     padding-inline: var(--space-2);
     font-size: var(--text-xs);
   }
@@ -201,8 +221,10 @@
     outline-offset: 0;
   }
   @media (pointer: coarse) {
-    .pill button {
-      height: 2.25rem;
+    .pill button,
+    .pill.sm button {
+      min-height: var(--target-touch);
+      height: auto;
     }
   }
   @media (forced-colors: active) {

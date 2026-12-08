@@ -189,6 +189,12 @@
     ws.pastDeadlines.filter((event) => event.date >= addDays(ws.today, -14))
       .length,
   );
+  /** Float attendance above announcements when any course is at or over the limit. */
+  const urgentAttendance = $derived(
+    ws.attendanceRisks.some(
+      (item) => item.risk.state === "over" || item.risk.state === "risk",
+    ),
+  );
   const greeting = $derived.by(() => {
     const hour = Number(
       new Intl.DateTimeFormat("en-GB", {
@@ -284,9 +290,11 @@
                 >
                 <span aria-hidden="true">·</span>
                 {#if lead.event.kind === "deadline"}
-                  {t("Due {value1} WIB", { value1: lead.event.time })}
-                  <span aria-hidden="true">·</span>
-                  {lead.event.course}
+                  <span
+                    >{t("Due {value1} WIB", { value1: lead.event.time })}</span
+                  >
+                  <span class="course-sep" aria-hidden="true">·</span>
+                  <span class="lead-course">{lead.event.course}</span>
                 {:else}
                   {lead.event.endTime
                     ? `${lead.event.time}–${lead.event.endTime}`
@@ -353,7 +361,7 @@
       {#snippet planLink()}
         <button type="button" class="plan-week" onclick={planWeek}>
           {t("Plan the rest of the week in Schedule")}
-          <Icon name="arrow-right" size={12} />
+          <Icon name="arrow-right" size={12} class="nudge" />
         </button>
       {/snippet}
 
@@ -469,7 +477,7 @@
         <header class="block-head">
           <h2 id="due-title">{t("Due in the next 7 days")}</h2>
           <a class="more" href="/assignments"
-            >{t("All")} <Icon name="arrow-right" size={12} /></a
+            >{t("All")} <Icon name="arrow-right" size={12} class="nudge" /></a
           >
         </header>
         {#if ws.deadlinesLoading && !ws.deadlines.length}
@@ -510,7 +518,7 @@
                   : "{count} deadlines passed in the last 14 days",
                 { count: pastCount },
               )}
-              <Icon name="arrow-right" size={12} />
+              <Icon name="arrow-right" size={12} class="nudge" />
             </a>
           {/if}
           {#if ws.datelessDeadlines.length}
@@ -522,15 +530,19 @@
                   : "{count} assignments have no due date in Classroom",
                 { count: n },
               )}
-              <Icon name="arrow-right" size={12} />
+              <Icon name="arrow-right" size={12} class="nudge" />
             </a>
           {/if}
         {/if}
       </section>
 
-      <Announcements />
-
-      <AttendanceWatch />
+      {#if urgentAttendance}
+        <AttendanceWatch />
+        <Announcements />
+      {:else}
+        <Announcements />
+        <AttendanceWatch />
+      {/if}
     </aside>
   </div>
 </div>
@@ -592,6 +604,9 @@
     .today .rail {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-8);
+    }
+    .today .rail > :global(:last-child) {
+      grid-column: 1 / -1;
     }
   }
   @container (min-width: 62rem) {
@@ -669,9 +684,17 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 0 var(--space-1-5);
+    gap: 0.125rem var(--space-1-5);
     color: var(--fg-muted);
     font-size: var(--text-sm);
+  }
+  @container (max-width: 34rem) {
+    .course-sep {
+      display: none;
+    }
+    .lead-course {
+      flex-basis: 100%;
+    }
   }
   .status {
     color: var(--accent-ink);

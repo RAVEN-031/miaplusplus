@@ -151,7 +151,10 @@
                   pending={thisSemester}
                   max={target}
                   label={t("SKS toward graduation")}
-                  valueText={`${record.earned} SKS earned and ${thisSemester} this semester, of ${target}`}
+                  valueText={t(
+                    "{earned} SKS earned and {pending} this semester, of {target}",
+                    { earned: record.earned, pending: thisSemester, target },
+                  )}
                 />
               </span>
               <span class="note-line">
@@ -198,7 +201,10 @@
                     value={skem.credits}
                     max={skem.target}
                     label={t("SKEM credits")}
-                    valueText={`${skem.credits} of ${skem.target} credits`}
+                    valueText={t("{credits} of {target} credits", {
+                      credits: skem.credits,
+                      target: skem.target,
+                    })}
                   />
                 </span>
                 <span class="note-line">
@@ -344,7 +350,7 @@
           {/snippet}
         </EmptyState>
       {:else}
-        <div class="skem">
+        <div class="skem" class:has-requirements={!!skem.requirements?.length}>
           {#if skem.requirements?.length}
             <SkemRequirements requirements={skem.requirements} />
           {/if}
@@ -352,7 +358,9 @@
           <div class="applications">
             <h3>
               {t("Semester applications")}
-              {#if pending}<span class="pending">{pending} to submit</span>{/if}
+              {#if pending}<span class="pending"
+                  >{t("{count} to submit", { count: pending })}</span
+                >{/if}
             </h3>
             {#if semesters.length}
               <div class="table-scroll">
@@ -465,7 +473,7 @@
     gap: var(--space-1-5);
     padding: var(--space-3) var(--panel-pad) var(--space-4);
     background: var(--surface);
-    animation: rise-in 320ms var(--ease-out) both;
+    animation: rise-in var(--dur-2) var(--ease-out) both;
   }
   .ipk {
     grid-area: ipk;
@@ -480,13 +488,13 @@
     grid-area: skem-ipk;
   }
   .stat:nth-child(2) {
-    animation-delay: 40ms;
+    animation-delay: 20ms;
   }
   .stat:nth-child(3) {
-    animation-delay: 80ms;
+    animation-delay: 40ms;
   }
   .stat:nth-child(4) {
-    animation-delay: 120ms;
+    animation-delay: 60ms;
   }
   .stat dt {
     color: var(--fg-muted);
@@ -616,7 +624,7 @@
     align-items: start;
   }
   @container (min-width: 52rem) {
-    .skem {
+    .skem.has-requirements {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-8);
     }

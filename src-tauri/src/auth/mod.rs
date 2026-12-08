@@ -722,6 +722,20 @@ pub async fn classroom_get_courses(
 }
 
 #[tauri::command]
+pub async fn classroom_get_materials(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<classroom::ClassroomMaterials> {
+    app_request(
+        &app,
+        &window,
+        App::Classroom,
+        |connection, context| async move { connection.classroom_materials(&context).await },
+    )
+    .await
+}
+
+#[tauri::command]
 pub async fn classroom_get_announcements(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,

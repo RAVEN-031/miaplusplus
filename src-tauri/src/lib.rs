@@ -59,6 +59,7 @@ pub fn run() {
             auth::classroom_get_submissions,
             auth::classroom_get_finished,
             auth::classroom_get_announcements,
+            auth::classroom_get_materials,
             auth::classroom_get_courses,
             auth::mia_get_schedule,
             auth::mia_get_progress,

@@ -29,25 +29,20 @@
 
 <div
   class="month"
-  role="grid"
+  role="region"
   aria-label={formatDay(month + "-01", { month: "long", year: "numeric" })}
 >
-  <div class="weekdays" role="row">
+  <div class="weekdays" aria-hidden="true">
     {#each days.slice(0, 7) as day (day)}
-      <span role="columnheader">{formatDay(day, { weekday: "short" })}</span>
+      <span>{formatDay(day, { weekday: "short" })}</span>
     {/each}
   </div>
   {#each Array.from( { length: 6 }, (_, week) => days.slice(week * 7, week * 7 + 7) ) as week (week[0])}
-    <div class="week" role="row">
+    <div class="week">
       {#each week as day (day)}
         {@const items = byDay.get(day) ?? []}
         {@const outside = !day.startsWith(month)}
-        <div
-          class="cell"
-          class:outside
-          class:today={day === today}
-          role="gridcell"
-        >
+        <div class="cell" class:outside class:today={day === today}>
           <button
             type="button"
             class="date num"
@@ -162,7 +157,7 @@
   }
   .items {
     display: grid;
-    gap: 1px;
+    gap: 2px;
   }
   .item,
   .more {
@@ -170,7 +165,7 @@
     align-items: center;
     gap: 0.3125rem;
     min-width: 0;
-    height: 1.375rem;
+    height: 1.5rem;
     padding: 0 0.3125rem;
     border: 0;
     border-radius: var(--radius-xs);
@@ -230,6 +225,24 @@
     .mini.deadline {
       border-radius: var(--radius-2xs);
       rotate: 45deg;
+    }
+  }
+  @media (pointer: coarse) and (max-width: 47.99rem) {
+    .date {
+      width: 2.5rem;
+      height: 2.5rem;
+    }
+  }
+  @media (forced-colors: active) {
+    .today .date {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+    .dot,
+    .mini {
+      forced-color-adjust: none;
+      background: CanvasText;
     }
   }
   /* Handed in: struck through, like a ticked-off list. */

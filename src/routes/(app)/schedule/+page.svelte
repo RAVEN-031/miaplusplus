@@ -128,17 +128,20 @@
       ws.sheetOpen ||
       ws.shortcutsOpen ||
       ws.logoutOpen ||
+      ws.checkInOpen ||
       isTyping(event)
     )
       return;
     const key = event.key.toLowerCase();
+    const inScroller =
+      event.target instanceof Element && !!event.target.closest(".scroller");
     const view = viewOptions.find(
       (option) => option.keys.toLowerCase() === key,
     );
     if (view) setView(view.value);
     else if (key === "t") goToday();
-    else if (key === "j" || event.key === "ArrowLeft") go(-1);
-    else if (key === "k" || event.key === "ArrowRight") go(1);
+    else if (key === "j" || (event.key === "ArrowLeft" && !inScroller)) go(-1);
+    else if (key === "k" || (event.key === "ArrowRight" && !inScroller)) go(1);
     else return;
     event.preventDefault();
   }

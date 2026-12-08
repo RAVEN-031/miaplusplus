@@ -357,6 +357,7 @@
   @media (forced-colors: active) {
     .bar span,
     .key {
+      forced-color-adjust: none;
       background: CanvasText;
     }
   }

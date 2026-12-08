@@ -6,8 +6,6 @@
   import IconButton from "$lib/components/ui/IconButton.svelte";
   import Kbd from "$lib/components/ui/Kbd.svelte";
   import Tooltip from "$lib/components/ui/Tooltip.svelte";
-  import { stillOpen } from "../assignments/status";
-  import { addDays, eventTimestamp } from "../data";
   import { modKey } from "../keys";
   import { getWorkspace, sections } from "../workspace.svelte";
   import AccountMenu from "./AccountMenu.svelte";
@@ -18,12 +16,7 @@
   const current = $derived(
     sections.find((section) => page.url.pathname.startsWith(section.href))?.id,
   );
-  const dueThisWeek = $derived.by(() => {
-    const end = Date.parse(`${addDays(ws.today, 7)}T00:00:00+07:00`);
-    return ws.upcomingDeadlines.filter(
-      (event) => eventTimestamp(event) < end && stillOpen(event),
-    ).length;
-  });
+  const dueThisWeek = $derived(ws.dueThisWeek);
 
   let links = $state<HTMLAnchorElement[]>([]);
   let marker = $state({ y: 0, height: 0, visible: false });
@@ -114,7 +107,7 @@
             <span class="label">{t(section.label)}</span>
             {#if section.id === "assignments" && dueThisWeek}
               <span
-                class="count num"
+                class="count count-badge num"
                 title={t("{dueThisWeek} to do in the next 7 days", {
                   dueThisWeek,
                 })}
@@ -244,14 +237,6 @@
   }
   .count {
     margin-inline-start: auto;
-    min-width: 1.25rem;
-    padding: 0.1875rem 0.3125rem;
-    border-radius: var(--radius-xs);
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--line);
-    color: var(--fg-muted);
-    font-size: var(--text-2xs);
-    text-align: center;
   }
   .collapsed .label {
     position: absolute;

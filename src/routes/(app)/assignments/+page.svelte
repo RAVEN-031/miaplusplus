@@ -184,6 +184,7 @@
       event.key === "/" &&
       !isTyping(event) &&
       !ws.keyLeader &&
+      !ws.checkInOpen &&
       !event.ctrlKey &&
       !event.metaKey
     ) {
@@ -230,6 +231,7 @@
     <Button
       size="sm"
       variant="ghost"
+      class="schedule-link"
       icon="chart-bar-horizontal"
       onclick={showOnTimeline}>{t("See in Schedule")}</Button
     >
@@ -445,9 +447,7 @@
                               >{t(activityLabels[item.activity])}</span
                             >{/if}
                           {#if item.undated && !item.dateless}<span class="kind"
-                              >{t(
-                                "Due by the end of its week (no date set)",
-                              )}</span
+                              >{t("End of week (no date)")}</span
                             >{/if}
                           {#if badge}<Badge tone={badge.tone} dot
                               >{t(badge.label)}</Badge
@@ -506,6 +506,11 @@
       {/if}
     </div>
   {/if}
+  <p class="sr-only" aria-live="polite">
+    {#if words.length || kind !== "all"}
+      {t(total === 1 ? "{count} match" : "{count} matches", { count: total })}
+    {/if}
+  </p>
 </div>
 
 <style>
@@ -586,8 +591,6 @@
     border-top: 1px solid var(--line);
   }
   h2 {
-    position: sticky;
-    top: 0;
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -654,8 +657,9 @@
   }
   .course {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1-5);
+    gap: var(--space-0-5) var(--space-1-5);
     min-width: 0;
     color: var(--fg-muted);
     font-size: var(--text-xs);
@@ -665,6 +669,7 @@
     color: var(--fg-muted);
   }
   .cname {
+    min-width: min(8rem, 100%);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -720,6 +725,20 @@
   @media (hover: none) {
     .open {
       opacity: 1;
+    }
+  }
+  @media (pointer: coarse) {
+    :global(.type-menu) {
+      min-height: var(--target-touch);
+    }
+    .open {
+      width: var(--target-touch);
+      height: var(--target-touch);
+    }
+  }
+  @media (max-width: 40rem) {
+    :global(.schedule-link) {
+      display: none;
     }
   }
   @media (max-width: 47.99rem) {

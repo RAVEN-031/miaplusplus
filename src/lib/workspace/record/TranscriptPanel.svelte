@@ -1,5 +1,7 @@
 <script lang="ts">
   import { locale, serviceMessage, t } from "$lib/i18n/locale.svelte";
+  import { prefersReducedMotion } from "svelte/motion";
+  import { slide } from "svelte/transition";
   import Button from "$lib/components/ui/Button.svelte";
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
@@ -130,26 +132,34 @@
           <Icon name="caret-down" size={14} class={open ? "flip" : ""} />
         </button>
         {#if open}
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{t("Code")}</th>
-                <th scope="col">{t("Course")}</th>
-                <th scope="col" class="n">SKS</th>
-                <th scope="col" class="n">{t("Grade")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each group.courses as course (course.code)}
+          <div
+            class="table-scroll"
+            transition:slide={{
+              duration: prefersReducedMotion.current ? 0 : 160,
+            }}
+          >
+            <table>
+              <thead>
                 <tr>
-                  <td class="plate-cell">{course.code}</td>
-                  <th scope="row">{course.name}</th>
-                  <td class="n num">{course.sks}</td>
-                  <td class="n"><span class="plate">{course.letter}</span></td>
+                  <th scope="col">{t("Code")}</th>
+                  <th scope="col">{t("Course")}</th>
+                  <th scope="col" class="n">SKS</th>
+                  <th scope="col" class="n">{t("Grade")}</th>
                 </tr>
-              {/each}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {#each group.courses as course (course.code)}
+                  <tr>
+                    <td class="plate-cell">{course.code}</td>
+                    <th scope="row">{course.name}</th>
+                    <td class="n num">{course.sks}</td>
+                    <td class="n"><span class="plate">{course.letter}</span></td
+                    >
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
         {/if}
       </li>
     {/each}
@@ -253,8 +263,14 @@
   .ips {
     font-weight: 600;
   }
+  .semester :global(.icon) {
+    transition: rotate var(--dur-2) var(--ease-out);
+  }
   .semester :global(.flip) {
     rotate: 180deg;
+  }
+  .table-scroll {
+    overflow-x: auto;
   }
   table {
     width: 100%;

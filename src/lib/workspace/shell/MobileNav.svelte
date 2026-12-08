@@ -9,8 +9,9 @@
   import { getWorkspace, sections } from "../workspace.svelte";
   import AccountMenu from "./AccountMenu.svelte";
 
-  /** Phone chrome: a slim top bar and a bottom tab bar for the five places. */
+  /** Phone chrome: a slim top bar and a bottom tab bar for the workspace places. */
   const ws = getWorkspace();
+  const dueThisWeek = $derived(ws.dueThisWeek);
   /** The sidebar's sync line, folded into one button's name and state. */
   const refreshLabel = $derived(
     ws.refreshing
@@ -69,13 +70,26 @@
 <nav class="tabbar" aria-label={t("Workspace")}>
   {#each sections as section (section.id)}
     {@const active = current === section.id}
-    <a href={section.href} aria-current={active ? "page" : undefined}>
-      <Icon
-        name={section.icon}
-        size={20}
-        weight={active ? "fill" : "regular"}
-      />
-      <span>{t(section.label)}</span>
+    {@const label =
+      "shortLabel" in section ? t(section.shortLabel) : t(section.label)}
+    <a
+      href={section.href}
+      aria-current={active ? "page" : undefined}
+      aria-label={section.id === "assignments" && dueThisWeek
+        ? `${t(section.label)}, ${t("{dueThisWeek} to do in the next 7 days", { dueThisWeek })}`
+        : t(section.label)}
+    >
+      <span class="tab-icon" aria-hidden="true">
+        <Icon
+          name={section.icon}
+          size={20}
+          weight={active ? "fill" : "regular"}
+        />
+        {#if section.id === "assignments" && dueThisWeek}
+          <span class="count count-badge num">{dueThisWeek}</span>
+        {/if}
+      </span>
+      <span>{label}</span>
     </a>
   {/each}
 </nav>
@@ -107,7 +121,8 @@
     inset: auto 0 0;
     z-index: 30;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
     padding: var(--space-1) var(--space-1)
       calc(var(--space-1) + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
@@ -115,6 +130,7 @@
     backdrop-filter: saturate(1.4) blur(12px);
   }
   .tabbar a {
+    position: relative;
     display: grid;
     justify-items: center;
     align-content: center;
@@ -125,8 +141,22 @@
     font-size: var(--text-2xs);
     font-weight: 500;
   }
-  /* Five labels share 320px: each clips rather than running into the next. */
-  .tabbar span {
+  .tab-icon {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+  }
+  /* The sidebar's count, pinned to the icon's corner as in the rail. */
+  .count {
+    position: absolute;
+    top: -0.25rem;
+    right: -0.625rem;
+    min-width: 0.875rem;
+    padding: 0.0625rem 0.1875rem;
+    font-size: var(--text-3xs);
+  }
+  /* Six labels share 320px: each clips rather than running into the next. */
+  .tabbar span:not(.tab-icon):not(.count) {
     max-width: 100%;
     padding-inline: 0.125rem;
     overflow: hidden;
@@ -149,5 +179,10 @@
   }
   .tabbar a:active {
     background: var(--hover);
+  }
+  @media (forced-colors: active) {
+    .count {
+      border: 1px solid CanvasText;
+    }
   }
 </style>

@@ -1,8 +1,10 @@
 <script lang="ts">
   import { t } from "$lib/i18n/locale.svelte";
+  import { page } from "$app/state";
   import { prefersReducedMotion } from "svelte/motion";
   import { MediaQuery } from "svelte/reactivity";
   import { slide } from "svelte/transition";
+  import CourseListItem from "$lib/components/course/CourseListItem.svelte";
   import CourseTag from "$lib/components/course/CourseTag.svelte";
   import Badge from "$lib/components/ui/Badge.svelte";
   import Button from "$lib/components/ui/Button.svelte";
@@ -30,7 +32,13 @@
   const courses = $derived(
     ws.demo ? sampleAttendance : ws.attendance.data?.courses,
   );
-  let chosen = $state<string>();
+  let chosen = $state<string | undefined>();
+  // A link to one course (Today, the command menu) opens it, also when
+  // Presensi is already showing.
+  $effect(() => {
+    const course = page.url.searchParams.get("course");
+    if (course) chosen = course;
+  });
   const selectedId = $derived(
     chosen ??
       (wide.current && courses?.length
@@ -169,46 +177,38 @@
               {@const risk = risks.get(id)}
               {@const display = ws.attendanceName(course)}
               <li class="enter" style:--i={index}>
-                <button
-                  type="button"
-                  class="course"
-                  class:active
-                  aria-expanded={wide.current ? undefined : active}
-                  aria-current={wide.current && active ? "true" : undefined}
+                <CourseListItem
+                  name={course.nama_mk}
+                  title={display.title}
+                  {active}
+                  expanded={wide.current ? undefined : active}
                   onclick={() => toggle(id)}
                 >
-                  <CourseTag name={course.nama_mk} />
-                  <span class="names">
-                    <span class="name">{display.title}</span>
-                    <span class="sub"
-                      ><span
-                        >{[
-                          display.code,
-                          course.is_wajib_presensi === false
-                            ? t("Attendance optional")
-                            : undefined,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}</span
-                      >{#if risk && risk.state !== "safe"}<Badge
-                          tone={risk.state === "watch" ? "warning" : "danger"}
-                          dot>{t(riskLabels[risk.state])}</Badge
-                        >{/if}</span
-                    >
-                  </span>
-                  {#if share?.rate != null}
-                    <span class="pct num"
-                      >{share.rate}%<span class="sr-only">
-                        {t("attended")}</span
-                      ></span
-                    >
-                  {/if}
-                  <Icon
-                    name={wide.current ? "caret-right" : "caret-down"}
-                    size={14}
-                    class="chev"
-                  />
-                </button>
+                  {#snippet sub()}
+                    <span
+                      >{[
+                        display.code,
+                        course.is_wajib_presensi === false
+                          ? t("Attendance optional")
+                          : undefined,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}</span
+                    >{#if risk && risk.state !== "safe"}<Badge
+                        tone={risk.state === "watch" ? "warning" : "danger"}
+                        dot>{t(riskLabels[risk.state])}</Badge
+                      >{/if}
+                  {/snippet}
+                  {#snippet trail()}
+                    {#if share?.rate != null}
+                      <span class="pct num"
+                        >{share.rate}%<span class="sr-only">
+                          {t("attended")}</span
+                        ></span
+                      >
+                    {/if}
+                  {/snippet}
+                </CourseListItem>
                 {#if !wide.current && active}
                   <div
                     class="inline-detail"
@@ -359,64 +359,10 @@
     gap: var(--space-3);
     padding: var(--space-3);
   }
-  .course {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    width: 100%;
-    min-height: 3.25rem;
-    padding: var(--space-2) var(--space-3);
-    border: 0;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--fg);
-    text-align: start;
-    transition: background-color var(--dur-1) var(--ease-out);
-  }
-  .course:hover {
-    background: var(--hover);
-  }
-  .course.active {
-    background: var(--active);
-  }
-  .names {
-    display: grid;
-    flex: 1;
-    min-width: 0;
-  }
-  /* Long names wrap to a second line rather than lose their end: the
-     name is how a student finds the course at risk. */
-  .name {
-    display: -webkit-box;
-    overflow: hidden;
-    font-size: var(--text-sm);
-    font-weight: 500;
-    line-height: 1.35;
-    overflow-wrap: anywhere;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-  }
-  /* The risk badge rides beside the class, so the name keeps the row. */
-  .sub {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-0-5) var(--space-2);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-  }
   .pct {
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-weight: 500;
-  }
-  .course :global(.chev) {
-    color: var(--fg-muted);
-    transition: rotate var(--dur-2) var(--ease-out);
-  }
-  .course[aria-expanded="true"] :global(.chev) {
-    rotate: 180deg;
   }
   /* Not ".inline": Tailwind owns that name as a display utility. */
   .inline-detail {

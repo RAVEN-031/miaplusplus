@@ -21,6 +21,8 @@ import {
   type CheckInMode,
   type LiveClass,
 } from "./presensi/checkin";
+import type { ClassroomMaterials } from "./materials/materials";
+import { stillOpen } from "./assignments/status";
 import type { Position } from "./presensi/location";
 import {
   attendanceMinimum,
@@ -56,7 +58,7 @@ import {
   type Transcript,
 } from "./data";
 
-/** The five places in the workspace, in navigation order. */
+/** The six places in the workspace, in navigation order. */
 export const sections = [
   {
     id: "today",
@@ -78,9 +80,18 @@ export const sections = [
     id: "assignments",
     href: "/assignments",
     label: "Assignments",
+    shortLabel: "Tasks",
     icon: "clipboard-text",
     key: "A",
     description: "Classroom deadlines",
+  },
+  {
+    id: "materials",
+    href: "/materials",
+    label: "Materials",
+    icon: "books",
+    key: "M",
+    description: "What lecturers posted in Classroom",
   },
   {
     id: "presensi",
@@ -171,6 +182,14 @@ export class Workspace {
           : "Announcements from some courses could not be loaded.",
     },
   );
+  materials = new DashboardSource<ClassroomMaterials>(
+    "classroom_get_materials",
+    "Classroom materials",
+    {
+      partialMessage: (data) =>
+        data.complete ? "" : "Materials from some courses could not be loaded.",
+    },
+  );
   /** Enrolled Classroom courses, for "Go to class" on a class. */
   classroomCourses = new DashboardSource<ClassroomCourse[]>(
     "classroom_get_courses",
@@ -189,6 +208,7 @@ export class Workspace {
     this.classroom,
     this.classroomSubmissions,
     this.announcements,
+    this.materials,
     this.classroomFinished,
   ];
   #miaSources = [
@@ -207,6 +227,7 @@ export class Workspace {
   #classroomRun = $state.raw<Promise<void> | null>(null);
   #classroomRevision = 0;
   #wantAnnouncements = false;
+  #wantMaterials = false;
 
   mounted = $state(false);
   now = $state(Date.now());
@@ -486,6 +507,13 @@ export class Workspace {
   upcomingDeadlines = $derived(
     this.deadlines.filter((event) => eventTimestamp(event) >= this.now),
   );
+  /** Open deadlines in the next 7 days: the count beside Assignments. */
+  dueThisWeek = $derived.by(() => {
+    const end = Date.parse(`${addDays(this.today, 7)}T00:00:00+07:00`);
+    return this.upcomingDeadlines.filter(
+      (event) => eventTimestamp(event) < end && stillOpen(event),
+    ).length;
+  });
   pastDeadlines = $derived(
     this.deadlines
       .filter((event) => eventTimestamp(event) < this.now)
@@ -713,6 +741,7 @@ export class Workspace {
     this.checkInOpen = false;
     this.#attendanceDetails.clear();
     this.#wantAnnouncements = false;
+    this.#wantMaterials = false;
     this.transcript = null;
     this.history = undefined;
   }
@@ -785,6 +814,9 @@ export class Workspace {
   loadClassroom(force = false) {
     return this.#runClassroom(async (current) => {
       const timeline = await this.classroom.load({ force });
+      if (!current()) return;
+      // A refresh reloads materials once Materials has been opened.
+      if (force && this.#wantMaterials) await this.materials.load();
       if (!current()) return;
       if (timeline) await this.#loadSubmissions(timeline);
       if (!current()) return;
@@ -876,6 +908,18 @@ export class Workspace {
       !this.announcements.requested
     )
       untrack(() => void this.retryClassroom("announcements"));
+  }
+
+  /**
+   * Load course materials the first time Materials is opened. It is one
+   * request, so it does not wait for the rest of Classroom: Moodle answers
+   * it between the others.
+   */
+  ensureMaterials() {
+    if (!this.signedIn) return;
+    this.#wantMaterials = true;
+    if (this.classroomState === "connected")
+      untrack(() => void this.materials.ensure());
   }
 
   /** Load the Presensi course list, with every class's totals, the first

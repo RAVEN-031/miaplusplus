@@ -158,7 +158,7 @@
   @media (pointer: coarse) {
     .sm,
     .md {
-      min-height: 2.5rem;
+      min-height: var(--target-touch);
     }
   }
   @media (forced-colors: active) {

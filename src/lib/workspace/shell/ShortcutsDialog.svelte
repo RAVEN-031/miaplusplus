@@ -32,8 +32,11 @@
       ],
     },
     {
-      title: t("Assignments"),
-      rows: [{ label: t("Filter assignments"), keys: ["/"] }],
+      title: t("Assignments and materials"),
+      rows: [
+        { label: t("Filter assignments or materials"), keys: ["/"] },
+        { label: t("Clear filter or close dialog"), keys: ["Esc"] },
+      ],
     },
   ]);
 </script>

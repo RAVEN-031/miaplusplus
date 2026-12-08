@@ -237,6 +237,12 @@
     padding: 0;
     margin-inline: auto;
   }
+  @media (pointer: coarse) {
+    :global(.account.icon-only) {
+      width: var(--target-touch);
+      height: var(--target-touch);
+    }
+  }
   .avatar {
     display: grid;
     place-items: center;
@@ -333,6 +339,11 @@
   @keyframes pulse {
     to {
       opacity: 0.35;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .state-dot.checking {
+      animation: none;
     }
   }
   @media (forced-colors: active) {

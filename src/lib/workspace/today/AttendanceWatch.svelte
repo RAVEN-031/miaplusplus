@@ -71,7 +71,7 @@
   <header class="block-head">
     <h2 id="attendance-title">{t("Attendance")}</h2>
     <a class="more" href="/presensi"
-      >{t("Presensi")} <Icon name="arrow-right" size={12} /></a
+      >{t("Presensi")} <Icon name="arrow-right" size={12} class="nudge" /></a
     >
   </header>
   {#if loading}
@@ -93,11 +93,15 @@
     <ul>
       {#each closest as { course, risk } (course.id_kelas)}
         <li class={risk.state}>
-          <CourseTag name={course.nama_mk} size="sm" />
-          <span class="text">
-            <span class="name">{ws.attendanceName(course).title}</span>
-            <span class="left num">{allowanceText(risk, locale.language)}</span>
-          </span>
+          <a class="watch-row" href={`/presensi?course=${course.id_kelas}`}>
+            <CourseTag name={course.nama_mk} size="sm" />
+            <span class="text">
+              <span class="name">{ws.attendanceName(course).title}</span>
+              <span class="left num"
+                >{allowanceText(risk, locale.language)}</span
+              >
+            </span>
+          </a>
         </li>
       {/each}
     </ul>
@@ -118,21 +122,28 @@
   }
   ul {
     display: grid;
-    gap: var(--space-2-5);
+    gap: var(--space-0-5);
     margin: 0;
     padding: 0;
     list-style: none;
   }
   /* The allowance sits under the name, so the name keeps the line. */
-  li {
+  .watch-row {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
     gap: var(--space-2);
-    padding-inline: var(--row-inset);
+    padding: var(--space-1-5) var(--row-inset);
+    border-radius: var(--radius-md);
+    color: var(--fg);
     font-size: var(--text-sm);
+    text-decoration: none;
+    transition: background-color var(--dur-1) var(--ease-out);
   }
-  li :global(.tag) {
+  .watch-row:hover {
+    background: var(--hover);
+  }
+  .watch-row :global(.tag) {
     margin-top: var(--space-0-5);
   }
   .text {

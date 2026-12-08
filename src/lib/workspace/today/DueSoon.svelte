@@ -61,8 +61,11 @@
 {/if}
 
 <style>
-  .done {
-    opacity: 0.6;
+  /* Finished rows step back in ink, not opacity, so they keep AA contrast. */
+  .done .title {
+    color: var(--fg-muted);
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in oklch, currentColor 60%, transparent);
   }
   .due {
     display: grid;

@@ -99,7 +99,9 @@
       border-bottom: 0;
     }
     .row {
+      flex-wrap: wrap;
       align-items: flex-start;
+      row-gap: var(--space-2);
       padding-top: var(--space-4);
       min-height: 0;
     }
@@ -107,8 +109,12 @@
       display: grid;
       gap: var(--space-0-5);
     }
+    .actions {
+      flex-wrap: wrap;
+    }
     h1 {
       font-size: var(--text-xl);
+      white-space: normal;
     }
     .context {
       flex-direction: column;

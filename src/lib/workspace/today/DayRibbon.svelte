@@ -188,8 +188,8 @@
     translate: -100% 0;
   }
   .track {
-    /* One lane is 36px; overlapping classes add a 20px lane each. */
-    --track-h: max(var(--track), calc(var(--lanes, 1) * 1.25rem + 0.5rem));
+    /* One lane is 36px; overlapping classes add a 24px lane each. */
+    --track-h: max(var(--track), calc(var(--lanes, 1) * 1.5rem + 0.5rem));
     position: relative;
     height: var(--track-h);
     border-radius: var(--radius-sm);
@@ -262,6 +262,17 @@
     color: var(--course-ink);
     box-shadow: var(--shadow-xs);
   }
+  /* Invisible hit pad keeps target size >= 24px (44px on touch). */
+  .flag::before {
+    content: "";
+    position: absolute;
+    inset: -0.25rem;
+  }
+  @media (pointer: coarse) {
+    .flag::before {
+      inset: -0.75rem;
+    }
+  }
   .flag::after {
     content: "";
     position: absolute;
@@ -296,6 +307,7 @@
   }
   @media (forced-colors: active) {
     .now {
+      forced-color-adjust: none;
       background: Highlight;
     }
     .segment,
