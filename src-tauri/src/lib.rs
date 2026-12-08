@@ -1,4 +1,5 @@
 mod auth;
+mod location;
 #[cfg(desktop)]
 mod updates;
 #[cfg(desktop)]
@@ -47,6 +48,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             greet,
             auth::auth_get_status,
+            location::location_from_wifi,
             auth::auth_set_browser_agent,
             auth::auth_connect_apps,
             auth::auth_start_login,

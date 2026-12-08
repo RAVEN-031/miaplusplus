@@ -24,6 +24,7 @@
     locationMessages,
     type LocationProblem,
     type Position,
+    wifiLookup,
   } from "./location";
 
   const ws = getWorkspace();
@@ -37,6 +38,7 @@
   let code = $state("");
   let mode = $state<CheckInMode>("L");
   let position = $state<Position | null>(null);
+  let approximate = $state(false);
   let locating = $state(false);
   let problem = $state<LocationProblem | null>(null);
   let sending = $state(false);
@@ -50,8 +52,10 @@
     problem = null;
     const result = await currentPosition();
     locating = false;
-    if (result.ok) position = result.position;
-    else problem = result.problem;
+    if (result.ok) {
+      position = result.position;
+      approximate = result.approximate;
+    } else problem = result.problem;
   }
 
   // Each opening starts clean, finds the location and puts the caret in
@@ -63,8 +67,10 @@
       error = "";
       sending = false;
       mode = modes[0];
-      if (ws.demo) position = { latitude: -7.2819, longitude: 112.7953 };
-      else if (!position) void locate();
+      if (ws.demo) {
+        position = { latitude: -7.2819, longitude: 112.7953 };
+        approximate = false;
+      } else if (!position) void locate();
     });
     void tick().then(() => setTimeout(() => input?.focus(), 30));
   });
@@ -167,7 +173,16 @@
           <span>{t("Finding your location…")}</span>
         {:else if position}
           <Icon name="map-pin" size={14} />
-          <span>{t("Your location is sent to MIA with this check-in.")}</span>
+          <span
+            >{t(
+              wifiLookup && !ws.demo
+                ? "Your location is sent to MIA with this check-in. Nearby Wi-Fi networks are sent to beaconDB to find it."
+                : "Your location is sent to MIA with this check-in.",
+            )}
+            {#if approximate}
+              {t("It is only approximate; turn on Wi-Fi for a precise one.")}
+            {/if}</span
+          >
         {:else if problem}
           <Icon name="warning-circle" size={14} />
           <span>{t(locationMessages[problem])}</span>
