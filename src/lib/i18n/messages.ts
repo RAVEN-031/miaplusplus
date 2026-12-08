@@ -685,8 +685,6 @@ export const indonesian = {
     "Lokasi Anda tidak ditemukan. Pastikan lokasi aktif di pengaturan sistem.",
   "Your location is sent to MIA with this check-in.":
     "Lokasi Anda dikirim ke MIA saat mengisi presensi.",
-  "Your location is sent to MIA with this check-in. Nearby Wi-Fi networks are sent to beaconDB to find it.":
-    "Lokasi Anda dikirim ke MIA saat mengisi presensi. Jaringan Wi-Fi di sekitar dikirim ke beaconDB untuk menemukannya.",
   "Your regular MIA timetable is placed on the current week only.":
     "Jadwal rutin MIA hanya ditampilkan untuk minggu ini.",
   "Your submission": "Pengumpulan Anda",

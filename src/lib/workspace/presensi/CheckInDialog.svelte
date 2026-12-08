@@ -24,7 +24,6 @@
     locationMessages,
     type LocationProblem,
     type Position,
-    wifiLookup,
   } from "./location";
 
   const ws = getWorkspace();
@@ -174,11 +173,7 @@
         {:else if position}
           <Icon name="map-pin" size={14} />
           <span
-            >{t(
-              wifiLookup && !ws.demo
-                ? "Your location is sent to MIA with this check-in. Nearby Wi-Fi networks are sent to beaconDB to find it."
-                : "Your location is sent to MIA with this check-in.",
-            )}
+            >{t("Your location is sent to MIA with this check-in.")}
             {#if approximate}
               {t("It is only approximate; turn on Wi-Fi for a precise one.")}
             {/if}</span
