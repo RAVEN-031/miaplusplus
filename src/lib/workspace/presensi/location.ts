@@ -32,7 +32,7 @@ export const preciseMetres = 200;
 /** A fix this rough is an IP guess, not where the device is. */
 export const approximateMetres = 1_000;
 /** How long to look for a fix at all. */
-export const searchMs = 15_000;
+export const searchMs = 18_000;
 /**
  * Once there is a fix, how long a better one may take to arrive. GeoClue's
  * Wi-Fi fix came 5 s after its IP guess on a campus machine.
@@ -90,6 +90,10 @@ export async function currentPosition(
 
   const watch = (geolocation: Geolocation, options: PositionOptions) =>
     new Promise<GeolocationPositionError | undefined>((resolve) => {
+      if (best && best.accuracy <= preciseMetres) {
+        resolve(undefined);
+        return;
+      }
       let done = false;
       let id: number | undefined;
       let timer = setTimeout(
@@ -137,8 +141,8 @@ export async function currentPosition(
       enableHighAccuracy: true,
       maximumAge: 0,
     });
-    if (error?.code === 1) return { ok: false, problem: "denied" };
-    if (!best && error && Date.now() < deadline)
+    if (error?.code === 1 && !wifiDone) return { ok: false, problem: "denied" };
+    if (!best && error && error.code !== 1 && Date.now() < deadline)
       error = await watch(geolocation, {
         enableHighAccuracy: false,
         maximumAge: 60_000,

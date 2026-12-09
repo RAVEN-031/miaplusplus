@@ -177,11 +177,36 @@ describe("current position", () => {
       });
     });
 
-    it("still stops at a refusal", async () => {
-      const { geolocation } = device([{ at: 100, error: 1 }]);
+    it("uses the Wi-Fi fix when the webview refuses location", async () => {
+      const { geolocation, watches } = device([{ at: 100, error: 1 }]);
       const result = currentPosition(geolocation, wifi(970));
       await vi.advanceTimersByTimeAsync(970);
+      expect(await result).toEqual({
+        ok: true,
+        position: { latitude: -7.27962, longitude: 112.797496 },
+        approximate: false,
+      });
+      expect(watches).toHaveLength(1);
+    });
+
+    it("reports denied when the webview refuses and the Wi-Fi lookup fails", async () => {
+      const { geolocation, watches } = device([{ at: 100, error: 1 }]);
+      const result = currentPosition(geolocation, wifi(300, null));
+      await vi.advanceTimersByTimeAsync(300);
       expect(await result).toEqual({ ok: false, problem: "denied" });
+      expect(watches).toHaveLength(1);
+    });
+
+    it("stops promptly when an immediate Wi-Fi fix is already precise", async () => {
+      const { geolocation, watches } = device([]);
+      const result = currentPosition(geolocation, wifi(0));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await result).toEqual({
+        ok: true,
+        position: { latitude: -7.27962, longitude: 112.797496 },
+        approximate: false,
+      });
+      expect(watches.every((watch) => watch.cleared)).toBe(true);
     });
 
     it("reports the location unavailable when neither source answers", async () => {
