@@ -171,6 +171,54 @@ export function rowUpdatedAt(row: MaterialRow): number | null {
   return row.kind === "set" ? row.updatedAt : row.material.updatedAt;
 }
 
+export type MaterialSort = "oldest" | "newest";
+
+export type OrderedSection = {
+  section: MaterialSection;
+  rows: MaterialRow[];
+};
+
+/**
+ * Orders a course's sections and rows chronologically (oldest or newest first)
+ * while keeping sections intact. Undated items sit at the start for "oldest"
+ * (like course syllabi) and at the end for "newest"; ties keep Classroom's
+ * forward or reversed order.
+ */
+export function orderedSections(
+  sections: MaterialSection[],
+  order: MaterialSort,
+): OrderedSection[] {
+  const newest = order === "newest";
+  return sections
+    .map((section, sectionIndex) => {
+      const rows = materialRows(section.materials)
+        .map((row, index) => ({ row, index, at: rowUpdatedAt(row) }))
+        .sort((a, b) =>
+          newest
+            ? (b.at ?? -Infinity) - (a.at ?? -Infinity) || b.index - a.index
+            : (a.at ?? -Infinity) - (b.at ?? -Infinity) || a.index - b.index,
+        )
+        .map(({ row }) => row);
+      const times = rows
+        .map(rowUpdatedAt)
+        .filter((time): time is number => time !== null);
+      const stamp = times.length
+        ? newest
+          ? Math.max(...times)
+          : Math.min(...times)
+        : null;
+      return { section, rows, stamp, sectionIndex };
+    })
+    .sort((a, b) =>
+      newest
+        ? (b.stamp ?? -Infinity) - (a.stamp ?? -Infinity) ||
+          b.sectionIndex - a.sectionIndex
+        : (a.stamp ?? -Infinity) - (b.stamp ?? -Infinity) ||
+          a.sectionIndex - b.sectionIndex,
+    )
+    .map(({ section, rows }) => ({ section, rows }));
+}
+
 /** The Jakarta calendar date of a Unix time, as YYYY-MM-DD. */
 export function jakartaDateOf(seconds: number): string {
   return jakartaToday(new Date(seconds * 1000));

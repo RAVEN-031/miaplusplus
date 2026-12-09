@@ -850,6 +850,9 @@ export const indonesian = {
   "Too many attempts. Wait a moment and try again.":
     "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.",
   "MIA did not accept the check-in.": "Presensi ditolak oleh MIA.",
+  "Sort materials": "Urutkan materi",
+  Oldest: "Terlama",
+  Newest: "Terbaru",
 } as const;
 
 export type Message = keyof typeof indonesian;

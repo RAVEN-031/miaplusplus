@@ -14,6 +14,7 @@
   import EmptyState from "$lib/components/ui/EmptyState.svelte";
   import Icon from "$lib/components/ui/Icon.svelte";
   import SearchField from "$lib/components/ui/SearchField.svelte";
+  import Segmented from "$lib/components/ui/Segmented.svelte";
   import Spinner from "$lib/components/ui/Spinner.svelte";
   import { isTyping } from "$lib/workspace/keys";
   import {
@@ -26,6 +27,7 @@
     materialCount,
     materialLook,
     materialRows,
+    orderedSections,
     rowUpdatedAt,
     sampleMaterials,
     type CourseMaterials,
@@ -33,6 +35,7 @@
     type Material,
     type MaterialRow,
     type MaterialSection,
+    type MaterialSort,
   } from "$lib/workspace/materials/materials";
   import PageHeader from "$lib/workspace/shell/PageHeader.svelte";
   import SyncNotices from "$lib/workspace/shell/SyncNotices.svelte";
@@ -45,6 +48,7 @@
 
   type Selection = "latest" | number;
   const selectionKey = "miaplusplus.materials.selection";
+  const orderKey = "miaplusplus.materials.order";
   function savedSelection(): Selection | undefined {
     try {
       const raw = localStorage.getItem(selectionKey);
@@ -55,8 +59,28 @@
       return undefined;
     }
   }
+  function savedOrder(): MaterialSort {
+    try {
+      return localStorage.getItem(orderKey) === "newest" ? "newest" : "oldest";
+    } catch {
+      return "oldest";
+    }
+  }
   /** On a phone, nothing is open until a course is tapped (as Presensi). */
   let chosen = $state<Selection | null | undefined>(savedSelection());
+  let courseOrder = $state<MaterialSort>(savedOrder());
+  const sortOptions = $derived([
+    { value: "oldest" as const, label: t("Oldest") },
+    { value: "newest" as const, label: t("Newest") },
+  ]);
+  function setCourseOrder(next: MaterialSort) {
+    courseOrder = next;
+    try {
+      localStorage.setItem(orderKey, next);
+    } catch {
+      // Optional preference only.
+    }
+  }
   let query = $state("");
   let search = $state<HTMLInputElement>();
   let downloadingId = $state<number | null>(null);
@@ -421,7 +445,7 @@
         level={3}
       />
     {:else if course}
-      {#each course.sections as section, index (index)}
+      {#each orderedSections(course.sections, courseOrder) as { section, rows }, index (index)}
         <section class="group">
           {#if sectionHeading(section)}
             <h3 class="band">
@@ -431,7 +455,7 @@
             </h3>
           {/if}
           <ul class="items">
-            {#each materialRows(section.materials) as row (rowKey(row))}
+            {#each rows as row (rowKey(row))}
               <li>{@render item(row, null, null)}</li>
             {/each}
           </ul>
@@ -524,9 +548,14 @@
         {/if}
 
         <section class="pane" aria-labelledby="subpage-title">
-          <header class="pane-head">
+          <header
+            class="pane-head"
+            class:plain-head={mobileSelection === "latest"}
+          >
             {#if mobileSelection === "latest"}
-              <span class="lead-icon"><Icon name="clock" size={14} /></span>
+              <span class="head-icon" aria-hidden="true"
+                ><Icon name="clock" size={18} /></span
+              >
               <div class="head-text">
                 <h1 id="subpage-title" class="plain">{t("Latest")}</h1>
                 <p>{t("Newest first")}</p>
@@ -544,6 +573,17 @@
                   </p>
                 {/if}
               </div>
+              {#if mobileCourse.sections.length}
+                <div class="pane-actions">
+                  <Segmented
+                    value={courseOrder}
+                    onchange={setCourseOrder}
+                    options={sortOptions}
+                    label={t("Sort materials")}
+                    size="sm"
+                  />
+                </div>
+              {/if}
             {/if}
           </header>
           <div class="pane-body">
@@ -690,10 +730,13 @@
 
           {#if wide.current}
             <section class="pane" aria-labelledby="pane-title">
-              <header class="pane-head">
+              <header
+                class="pane-head"
+                class:plain-head={searching || selected === "latest"}
+              >
                 {#if searching}
-                  <span class="lead-icon"
-                    ><Icon name="magnifying-glass" size={14} /></span
+                  <span class="head-icon" aria-hidden="true"
+                    ><Icon name="magnifying-glass" size={18} /></span
                   >
                   <div class="head-text">
                     <h2 id="pane-title" class="plain">{t("Search results")}</h2>
@@ -707,7 +750,9 @@
                     </p>
                   </div>
                 {:else if selected === "latest"}
-                  <span class="lead-icon"><Icon name="clock" size={14} /></span>
+                  <span class="head-icon" aria-hidden="true"
+                    ><Icon name="clock" size={18} /></span
+                  >
                   <div class="head-text">
                     <h2 id="pane-title" class="plain">{t("Latest")}</h2>
                     <p>{t("Newest first")}</p>
@@ -725,21 +770,34 @@
                       </p>
                     {/if}
                   </div>
-                  {#if selectedCourse.url}
-                    <a
-                      class="ext"
-                      href={selectedCourse.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onclick={(event) =>
-                        ws.openExternal(event, selectedCourse.url)}
-                      >{t("Open in Classroom")}
-                      <Icon name="arrow-square-out" size={14} /></a
-                    >
+                  {#if selectedCourse.sections.length || selectedCourse.url}
+                    <div class="pane-actions">
+                      {#if selectedCourse.sections.length}
+                        <Segmented
+                          value={courseOrder}
+                          onchange={setCourseOrder}
+                          options={sortOptions}
+                          label={t("Sort materials")}
+                          size="sm"
+                        />
+                      {/if}
+                      {#if selectedCourse.url}
+                        <a
+                          class="ext"
+                          href={selectedCourse.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onclick={(event) =>
+                            ws.openExternal(event, selectedCourse.url)}
+                          >{t("Open in Classroom")}
+                          <Icon name="arrow-square-out" size={14} /></a
+                        >
+                      {/if}
+                    </div>
                   {/if}
                 {/if}
               </header>
-              {#key searching ? "search" : selected}
+              {#key searching ? "search" : `${selected}:${courseOrder}`}
                 <div class="pane-body swap">
                   {#if searching}
                     {@render results()}
@@ -926,21 +984,36 @@
   }
   .pane-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
     gap: var(--space-3);
     padding: var(--space-4) var(--space-5);
     border-bottom: 1px solid var(--line);
   }
+  .pane-head.plain-head {
+    align-items: center;
+  }
   .pane-head :global(.tag) {
     margin-top: 0.3125rem;
   }
-  /* As tall as the plain title's line, so the icon centres on it. */
-  .pane-head .lead-icon {
-    height: calc(var(--text-base) * 1.2);
+  /* Flush-left icon aligned vertically with the Latest / Search title block. */
+  .head-icon {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    color: var(--fg-muted);
   }
   .head-text {
-    flex: 1;
+    flex: 1 1 12rem;
     min-width: 0;
+  }
+  .pane-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-inline-start: auto;
+    align-self: center;
   }
   /* The serif names the one course a view is about; views keep Geist. */
   .pane-head h1,

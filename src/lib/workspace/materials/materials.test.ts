@@ -7,6 +7,7 @@ import {
   materialRows,
   materialCount,
   materialLook,
+  orderedSections,
   type CourseMaterials,
   type Material,
 } from "./materials";
@@ -217,5 +218,53 @@ describe("changedLabel", () => {
       changedLabel(Date.parse("2026-12-07T23:30:00Z") / 1000, "2026-12-08"),
     ).toBe("Today");
     expect(changedLabel(at("2026-10-18"), "2026-12-08", "id")).toBe("18 Okt");
+  });
+});
+
+describe("orderedSections", () => {
+  it("sorts sections and rows oldest-first or newest-first while preserving sections", () => {
+    const sections = [
+      {
+        title: "Week 1",
+        url: null,
+        materials: [
+          material(1, "Syllabus", "file"),
+          material(2, "Slides 1", "file", "powerpoint", 100),
+        ],
+      },
+      {
+        title: "Week 2",
+        url: null,
+        materials: [
+          material(3, "Slides 2", "file", "powerpoint", 300),
+          material(4, "Lab 2", "page", null, 200),
+        ],
+      },
+    ];
+    const oldest = orderedSections(sections, "oldest");
+    expect(oldest.map((s) => s.section.title)).toEqual(["Week 1", "Week 2"]);
+    expect(
+      oldest[0].rows.map((r) =>
+        r.kind === "single" ? r.material.name : r.name,
+      ),
+    ).toEqual(["Syllabus", "Slides 1"]);
+    expect(
+      oldest[1].rows.map((r) =>
+        r.kind === "single" ? r.material.name : r.name,
+      ),
+    ).toEqual(["Lab 2", "Slides 2"]);
+
+    const newest = orderedSections(sections, "newest");
+    expect(newest.map((s) => s.section.title)).toEqual(["Week 2", "Week 1"]);
+    expect(
+      newest[0].rows.map((r) =>
+        r.kind === "single" ? r.material.name : r.name,
+      ),
+    ).toEqual(["Slides 2", "Lab 2"]);
+    expect(
+      newest[1].rows.map((r) =>
+        r.kind === "single" ? r.material.name : r.name,
+      ),
+    ).toEqual(["Slides 1", "Syllabus"]);
   });
 });
