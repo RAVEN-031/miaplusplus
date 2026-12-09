@@ -16,7 +16,13 @@ import { CourseNames, sampleEnglishNames } from "./classroom/course-names";
 import { courseOf, endTimestamp } from "./format";
 import { notifications } from "./notify/notifications.svelte";
 import { tray } from "./tray.svelte";
-import { checkInNotices, dueNotices } from "./notify/notify";
+import {
+  checkInNotices,
+  dueNotices,
+  materialIds,
+  materialPollInterval,
+  newMaterialNotices,
+} from "./notify/notify";
 import {
   alreadyCheckedInError,
   friendlyCheckInError,
@@ -763,7 +769,7 @@ export class Workspace {
           tray.load();
         });
       }
-      const { enabled, classes, deadlines } = notifications.prefs;
+      const { enabled, classes, deadlines, materials } = notifications.prefs;
       if (!enabled) return;
       const due = dueNotices(
         this.events,
@@ -772,6 +778,7 @@ export class Workspace {
         {
           classes,
           deadlines,
+          materials,
         },
         locale.language,
       );
@@ -781,11 +788,112 @@ export class Workspace {
           this.liveEvent ? endTimestamp(this.liveEvent) : undefined,
           this.now,
           notifications.sent,
-          { classes, deadlines },
+          { classes, deadlines, materials },
           locale.language,
         ),
       );
       untrack(() => void notifications.deliver(due));
+    });
+
+    // Watch fresh live Classroom materials for new posts, never on snapshots
+    // or sample data. The first live load per account seeds a quiet baseline.
+    $effect(() => {
+      if (!this.auth.native || this.demo || !this.signedIn) return;
+      const user = this.auth.status.username;
+      const data = this.materials.data;
+      const updatedAt = this.materials.updatedAt;
+      if (
+        !user ||
+        !data ||
+        !data.complete ||
+        this.materials.cached ||
+        updatedAt === null
+      )
+        return;
+      untrack(() => {
+        notifications.load();
+        const ids = materialIds(data);
+        const seen = notifications.seenMaterials(user);
+        const { enabled, classes, deadlines, materials } = notifications.prefs;
+        if (!seen) {
+          notifications.rememberMaterials(user, ids);
+          return;
+        }
+        if (enabled && materials) {
+          const notices = newMaterialNotices(
+            data,
+            seen,
+            Date.now(),
+            notifications.sent,
+            { classes, deadlines, materials },
+            {
+              language: locale.language,
+              courseName: (course) => this.classroomName(course.name),
+            },
+          );
+          notifications.rememberMaterials(user, ids);
+          void notifications.deliver(notices);
+          return;
+        }
+        // Keep the baseline current while alerts are muted so re-enabling
+        // them later does not announce materials the user already viewed.
+        notifications.rememberMaterials(user, ids);
+      });
+    });
+
+    // Poll Classroom materials every 30 minutes while material alerts are on.
+    // Waits for startup Classroom fetches so launch stays fast and warm caches
+    // are reused, and checks on window focus only after 30 minutes elapsed.
+    $effect(() => {
+      if (
+        !this.auth.native ||
+        this.demo ||
+        !this.signedIn ||
+        this.classroomState !== "connected"
+      )
+        return;
+      untrack(() => notifications.load());
+      if (!notifications.prefs.enabled || !notifications.prefs.materials)
+        return;
+      let active = true;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const schedule = (waitFull = false) => {
+        if (!active) return;
+        if (timer) clearTimeout(timer);
+        const last = this.materials.cached ? null : this.materials.updatedAt;
+        const delay =
+          waitFull || last === null
+            ? materialPollInterval
+            : Math.max(60_000, materialPollInterval - (Date.now() - last));
+        timer = setTimeout(poll, delay);
+      };
+      const poll = () => {
+        if (!active) return;
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          schedule(true);
+          return;
+        }
+        const last = this.materials.cached ? null : this.materials.updatedAt;
+        if (last !== null && Date.now() - last < materialPollInterval) {
+          schedule();
+          return;
+        }
+        const before = last;
+        void this.materials.load().finally(() => {
+          const after = this.materials.cached ? null : this.materials.updatedAt;
+          schedule(after === before);
+        });
+      };
+      const pending = untrack(() => this.#classroomRun);
+      if (pending) void pending.finally(() => untrack(poll));
+      else untrack(poll);
+      const onFocus = () => document.visibilityState === "visible" && poll();
+      document.addEventListener("visibilitychange", onFocus);
+      return () => {
+        active = false;
+        if (timer) clearTimeout(timer);
+        document.removeEventListener("visibilitychange", onFocus);
+      };
     });
 
     // Ask Presensi which class is open only from 10 minutes before a class
@@ -968,8 +1076,15 @@ export class Workspace {
       // calendars, so they run together. A refresh reloads materials once
       // Materials has been opened.
       const announcements = force || this.#wantAnnouncements;
+      const watchMaterials =
+        this.auth.native &&
+        !this.demo &&
+        notifications.prefs.enabled &&
+        notifications.prefs.materials;
       await Promise.all([
-        force && this.#wantMaterials ? this.materials.load() : undefined,
+        force && (this.#wantMaterials || watchMaterials)
+          ? this.materials.load()
+          : undefined,
         timeline ? this.#loadSubmissions(timeline) : undefined,
         announcements ? this.announcements.load() : undefined,
         timeline ? this.#loadFinished(timeline) : undefined,

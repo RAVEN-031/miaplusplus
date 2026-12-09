@@ -28,6 +28,11 @@
       label: t("Deadlines due soon"),
       icon: "clock-countdown",
     },
+    {
+      name: "materials",
+      label: t("New materials"),
+      icon: "books",
+    },
   ] as const);
 
   let {

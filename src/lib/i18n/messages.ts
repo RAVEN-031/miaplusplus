@@ -77,6 +77,11 @@ export const indonesian = {
   "Check in to {course}": "Isi presensi {course}",
   "Presensi is open. Enter the code from your lecturer in MIA++.":
     "Presensi sudah dibuka. Masukkan kode dari dosen di MIA++.",
+  "New materials": "Materi baru",
+  "New material in {course}": "Materi baru di {course}",
+  "{count} new materials in {course}": "{count} materi baru di {course}",
+  "{first} and {second}": "{first} dan {second}",
+  "{first} and {rest} more": "{first} dan {rest} lainnya",
   "Sample on-campus class. Check MIA for your actual schedule and room information.":
     "Contoh kelas tatap muka. Cek MIA untuk jadwal dan ruang asli.",
   " · {value1} attempted": " · {value1} diambil",
