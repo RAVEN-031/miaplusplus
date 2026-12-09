@@ -43,6 +43,31 @@
     scrollbar-width: thin;
     background: var(--bg);
   }
+  /* Keyboard focus and in-page jumps stop clear of the sticky bars, so a
+     focused row never lands under the page header or the tab bar. The
+     values cover the tallest bar of each kind. */
+  @media (min-width: 48rem) {
+    html:has(.page-header),
+    html:has(.reader-shell) {
+      scroll-padding-top: calc(var(--header-height) + var(--space-4));
+    }
+    html:has(.page-header .toolbar) {
+      scroll-padding-top: calc(var(--header-height) + 3rem + var(--space-3));
+    }
+  }
+  @media (max-width: 47.99rem) {
+    html {
+      scroll-padding-top: calc(3rem + var(--space-3));
+      scroll-padding-bottom: calc(
+        var(--tabbar-height) + 1px + env(safe-area-inset-bottom) +
+          var(--space-3)
+      );
+    }
+    html:has(.sub-topbar),
+    html:has(.reader-shell) {
+      scroll-padding-top: calc(3rem + 2.75rem + 1px + var(--space-3));
+    }
+  }
   body {
     overscroll-behavior: none;
     margin: 0;
@@ -188,6 +213,53 @@
   color: var(--fg-muted);
   font-weight: 500;
 }
+/* A run of short facts that may wrap: a row's course, its kind, its room.
+   Each fact brings the dot before it in its own start padding, and the run
+   clips the dot of whichever fact starts a line, so a wrapped line never
+   starts or ends on a separator. A fact is a plain wrapper: put a styled
+   box, such as a room plate, inside one. The run takes no inline padding,
+   or the clipped dots would show in it. */
+.facts {
+  --fact-sep: 0.9375rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--fact-sep);
+  min-width: 0;
+  overflow-x: clip;
+}
+.facts > * {
+  min-width: 0;
+  margin-inline-start: calc(var(--fact-sep) * -1);
+  padding-inline-start: var(--fact-sep);
+}
+.facts > ::before {
+  content: "·";
+  content: "·" / "";
+  display: inline-block;
+  width: var(--fact-sep);
+  margin-inline-start: calc(var(--fact-sep) * -1);
+  color: var(--fg-faint);
+  text-align: center;
+}
+/* A course's tag and name, read as one fact; the name gives way first. */
+.facts > .fact-course {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.facts > .fact-course > .tag {
+  margin-inline-end: var(--space-1-5);
+}
+/* A fact with no dot of its own, such as a status badge at the end. */
+.facts > .fact-plain {
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+}
+.facts > .fact-plain::before {
+  content: none;
+}
+
 /* A count beside a place: the sidebar's and the tab bar's due count. */
 .count-badge {
   display: inline-grid;

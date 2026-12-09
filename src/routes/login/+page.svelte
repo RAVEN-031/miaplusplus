@@ -126,7 +126,7 @@
           >
           <p class="hint">
             {t(
-              "Signing in works in the desktop app. In a browser you can look around with sample data.",
+              "Browser preview uses sample data. Use the desktop app to sign in.",
             )}
           </p>
         {:else}
@@ -190,11 +190,7 @@
     </div>
 
     <footer class="foot">
-      <p>
-        {t(
-          "An independent student project, not affiliated with ITS. You sign in through the official myITS window.",
-        )}
-      </p>
+      <p>{t("Independent student project, not affiliated with ITS.")}</p>
     </footer>
   </main>
 

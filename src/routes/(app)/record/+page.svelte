@@ -93,11 +93,6 @@
 </script>
 
 <PageHeader title={t("Record")}>
-  {#snippet context()}<span
-      >{showSkem
-        ? t("Academic progress from MIA and Kemahasiswaan")
-        : t("Academic progress from MIA")}</span
-    >{/snippet}
   {#snippet actions()}
     {#if ws.demo}<Badge icon="info">{t("Sample data")}</Badge>{/if}
   {/snippet}
@@ -247,7 +242,6 @@
     <section class="panel" aria-labelledby="ips-title">
       <header class="panel-head">
         <h2 id="ips-title">{t("IPS by semester")}</h2>
-        <span class="source">MIA</span>
       </header>
       {#if record.points.length}
         {#if summary}
@@ -285,9 +279,7 @@
           {ws.historyLoading
             ? t("Loading semester grades…")
             : ws.history
-              ? t(
-                  "No grades yet. They appear here once lecturers publish them in MIA.",
-                )
+              ? t("No grades published yet.")
               : t("Semester grades are unavailable.")}
         </p>
       {/if}
@@ -296,7 +288,6 @@
     <section class="panel" aria-labelledby="transcript-title">
       <header class="panel-head">
         <h2 id="transcript-title">{t("Transcript")}</h2>
-        <span class="source">{ws.demo ? t("Sample") : "MIA"}</span>
       </header>
       <TranscriptPanel pageIpk={record.ipk} />
     </section>
@@ -306,7 +297,6 @@
     <section class="panel" aria-labelledby="skem-title">
       <header class="panel-head">
         <h2 id="skem-title">SKEM</h2>
-        <span class="source">Kemahasiswaan</span>
         {#if skem?.complete}<Badge tone="success" icon="seal-check"
             >{t("Requirement complete")}</Badge
           >{/if}
@@ -413,11 +403,17 @@
               <!-- A separate step from the application: Kemahasiswaan's
                  plan page may name another semester, so it is not tied
                  to a row. -->
-              <p class="plan num">
-                {t("Rencana SKEM / Konversi:")}
-                {skemPlanStatuses[skem.plan.status]}{skem.plan.activities
-                  ? ` · ${skem.plan.activities} ${skem.plan.activities === 1 ? t("activity") : t("activities")}`
-                  : ""}
+              <p class="plan facts num">
+                <span
+                  >{t("Rencana SKEM / Konversi:")}
+                  {skemPlanStatuses[skem.plan.status]}</span
+                >
+                {#if skem.plan.activities}<span
+                    >{skem.plan.activities}
+                    {skem.plan.activities === 1
+                      ? t("activity")
+                      : t("activities")}</span
+                  >{/if}
               </p>
             {/if}
           </div>
@@ -570,10 +566,6 @@
   .panel-head h2 {
     margin: 0;
     font-size: var(--text-md);
-  }
-  .source {
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
   }
   .ext {
     display: inline-flex;

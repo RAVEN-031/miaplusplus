@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AgendaEvent } from "../data";
 import {
+  alreadyCheckedInError,
   checkedIn,
   checkInModes,
   cleanCode,
+  friendlyCheckInError,
   isLiveEvent,
   openForCheckIn,
   shouldPollLiveClass,
@@ -28,11 +30,14 @@ const live = (extra: Partial<LiveClass> = {}): LiveClass => ({
 describe("check-in", () => {
   it("is open only while the meeting runs and nothing is recorded", () => {
     expect(openForCheckIn(live())).toBe(true);
+    expect(openForCheckIn(live({ hadir_mhs: "" }))).toBe(true);
+    expect(openForCheckIn(live({ hadir_mhs: false }))).toBe(true);
     expect(openForCheckIn(live({ hadir_mhs: "H" }))).toBe(false);
     expect(openForCheckIn(live({ status: "belum_dimulai" }))).toBe(false);
     expect(openForCheckIn(live({ id_tm_kuliah: null }))).toBe(false);
     expect(openForCheckIn(null)).toBe(false);
     expect(checkedIn(live({ hadir_mhs: "H" }))).toBe(true);
+    expect(checkedIn(live({ hadir_mhs: "" }))).toBe(false);
     expect(checkedIn(live({ hadir_mhs: "H", status: "selesai" }))).toBe(false);
   });
 
@@ -52,7 +57,29 @@ describe("check-in", () => {
   it("reads the start time from a time or a timestamp", () => {
     expect(startedAt(live())).toBe("07:31");
     expect(startedAt(live({ tm_mulai: "08:05" }))).toBe("08:05");
+    expect(startedAt(live({ tm_mulai: "2026-12-09T05:31:00.000000Z" }))).toBe(
+      "12:31",
+    );
     expect(startedAt(live({ tm_mulai: null }))).toBeNull();
+  });
+
+  it("maps raw MIA Presensi snake_case errors to readable messages", () => {
+    expect(friendlyCheckInError("invalid_kode_akses")).toBe(
+      "Wrong attendance code. Check the 6-digit code and try again.",
+    );
+    expect(friendlyCheckInError("kehadiran_mahasiswa_sudah_ditandai")).toBe(
+      "You've already checked in to this class.",
+    );
+    expect(alreadyCheckedInError("kehadiran_mahasiswa_sudah_ditandai")).toBe(
+      true,
+    );
+    expect(alreadyCheckedInError("invalid_kode_akses")).toBe(false);
+    expect(friendlyCheckInError("some_new_mia_error")).toBe(
+      "Some new mia error.",
+    );
+    expect(friendlyCheckInError("Plain sentence from MIA.")).toBe(
+      "Plain sentence from MIA.",
+    );
   });
 
   it("finds the timetable class by code and letter, else by name", () => {

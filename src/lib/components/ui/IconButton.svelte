@@ -74,8 +74,10 @@
   .icon-btn:active:not(:disabled) {
     transform: scale(calc(1 - 0.04 * var(--move)));
   }
+  /* An open menu keeps its trigger lit. Not data-state="open": a dialog's
+     close button carries that while its dialog is open, and would look
+     pressed the whole time. */
   .icon-btn:hover:not(:disabled),
-  .icon-btn[data-state="open"],
   .icon-btn[aria-expanded="true"] {
     background: var(--hover);
     color: var(--fg);

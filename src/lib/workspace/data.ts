@@ -421,10 +421,6 @@ export function classEvents(
           courseCode: course.kode_mk,
           classLetter: course.kelas,
           url: "https://mia.its.ac.id/presensi/jadwal-perkuliahan",
-          description:
-            kind === "recurring"
-              ? "Regular timetable from MIA. Check MIA for changes."
-              : undefined,
         });
       });
     }
@@ -642,8 +638,6 @@ export function createSampleEvents(today: string): AgendaEvent[] {
       kind: "class",
       title: item.course,
       date: addDays(monday, item.offset),
-      description:
-        "Sample on-campus class. Check MIA for your actual schedule and room information.",
     })),
     ...deadlines.map((item, index): AgendaEvent => ({
       ...item,

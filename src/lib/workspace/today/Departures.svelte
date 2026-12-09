@@ -114,7 +114,7 @@
             <span class="sub"
               ><span class="sub-text"
                 >{deadline
-                  ? t("Deadline · {value1}", { value1: event.course })
+                  ? event.course
                   : event.course && event.course !== event.title
                     ? event.course
                     : duration(event.time, event.endTime) || t("Class")}</span
@@ -126,8 +126,7 @@
         </span>
         {#if !dense}
           <span class="room">
-            {#if event.location}<span class="plate">{event.location}</span
-              >{:else if deadline}<span class="muted">Classroom</span>{/if}
+            {#if event.location}<span class="plate">{event.location}</span>{/if}
           </span>
         {/if}
         <span class="status">
@@ -321,10 +320,6 @@
     font-size: var(--text-2xs);
     line-height: 1;
   }
-  .muted {
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-  }
   .status {
     display: inline-flex;
     align-items: center;
@@ -400,9 +395,25 @@
       display: inline;
     }
     .row {
+      --title-line: calc(var(--text-base) * 1.5);
       grid-template-rows: auto auto;
       row-gap: var(--space-1);
       align-items: start;
+    }
+    .dense .row {
+      --title-line: calc(var(--text-sm) * 1.5);
+    }
+    /* Stacked rows read along their first line: the start time and the
+       course tag centre on the title's line instead of floating between
+       the title and the line under it. */
+    .start {
+      min-height: var(--title-line);
+    }
+    .course {
+      align-items: flex-start;
+    }
+    .course > :global(.tag) {
+      margin-top: calc((var(--title-line) - 1.125rem) / 2);
     }
     .status {
       grid-row: 2;

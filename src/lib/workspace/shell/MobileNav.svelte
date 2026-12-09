@@ -108,6 +108,15 @@
     background: color-mix(in oklch, var(--bg) 92%, transparent);
     backdrop-filter: saturate(1.4) blur(12px);
   }
+  /* A flex box, not a line box: an inline line would sit the mark on the
+     text baseline, a few pixels above the search and account buttons. */
+  .brand {
+    display: flex;
+    align-items: center;
+    min-height: 2.5rem;
+    padding-inline-end: var(--space-2);
+    border-radius: var(--radius-sm);
+  }
   .tools {
     display: flex;
     align-items: center;

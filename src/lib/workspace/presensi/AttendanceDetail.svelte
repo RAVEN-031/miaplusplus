@@ -111,14 +111,11 @@
         <p class={["allowance", risk.state]}>
           <strong class="num">{allowanceText(risk, locale.language)}</strong>
           <span class="of num"
-            >{t(
-              "To reach the {minimum}% minimum, attend {required} of {planned} planned meetings.",
-              {
-                minimum: attendanceMinimum,
-                required: risk.required,
-                planned: Math.max(plan ?? plannedMeetings, risk.recorded),
-              },
-            )}</span
+            >{t("Need {required} of {planned} meetings for {minimum}%", {
+              minimum: attendanceMinimum,
+              required: risk.required,
+              planned: Math.max(plan ?? plannedMeetings, risk.recorded),
+            })}</span
           >
         </p>
       {/if}

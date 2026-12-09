@@ -109,6 +109,11 @@
     color: var(--fg-muted);
     font-size: var(--text-xs);
   }
+  /* A sub snippet with nothing to say must not leave a blank line that
+     lifts the name above the tag and trail. */
+  .sub:empty {
+    display: none;
+  }
   .course-item :global(.chev) {
     flex: none;
     color: var(--fg-muted);

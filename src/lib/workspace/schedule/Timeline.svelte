@@ -324,6 +324,11 @@
   .day:hover {
     background: var(--hover);
   }
+  /* The day column is flush with the scroller's edge and the rows beside
+     it, so its ring draws inside rather than being cut off. */
+  .day:focus-visible {
+    outline-offset: -2px;
+  }
   .weekday {
     color: var(--fg-muted);
     font-size: var(--text-xs);
@@ -454,6 +459,8 @@
     color: var(--course-ink);
     font-weight: 600;
   }
+  /* Over the bars and flags, hovered ones too since it comes after them,
+     yet behind their text; the sticky day column still covers it. */
   .now {
     position: absolute;
     top: 0;
@@ -461,8 +468,9 @@
     width: 2px;
     translate: -1px 0;
     background: var(--accent);
+    mix-blend-mode: var(--behind-text-blend);
     pointer-events: none;
-    z-index: 1;
+    z-index: 3;
   }
   .now::before {
     content: "";

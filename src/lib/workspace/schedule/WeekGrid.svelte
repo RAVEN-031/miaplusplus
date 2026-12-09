@@ -228,6 +228,10 @@
   .day-head:not(:disabled):hover {
     background: var(--hover);
   }
+  /* Header cells sit edge to edge, so the ring draws inside the cell. */
+  .day-head:focus-visible {
+    outline-offset: -2px;
+  }
   .day-head:disabled {
     cursor: default;
   }
@@ -252,9 +256,11 @@
   .due-strip {
     border-bottom: 1px solid var(--line);
   }
+  /* Level with the first chip: the cell's padding, then half of what the
+     1.5rem chip has to spare around this label's line. */
   .due-label {
     align-self: start;
-    padding-top: var(--space-1-5);
+    padding-top: calc(var(--space-1) + (1.5rem - 1.5em) / 2);
   }
   .due-cell {
     display: grid;
@@ -382,6 +388,9 @@
     font-size: var(--text-xs);
     font-weight: 600;
     line-height: 1.25;
+    /* A word wider than a narrow overlap lane breaks instead of being
+       sliced off mid-letter at the block's edge. */
+    overflow-wrap: anywhere;
   }
   .block.short {
     flex-direction: row;
@@ -406,6 +415,8 @@
   .single .block-title {
     font-size: var(--text-sm);
   }
+  /* Over the classes, hovered ones too since it comes after them, yet
+     behind their text; the sticky hour gutter on phones still covers it. */
   .now {
     position: absolute;
     left: -1px;
@@ -413,7 +424,8 @@
     height: 2px;
     translate: 0 -1px;
     background: var(--accent);
-    z-index: 1;
+    mix-blend-mode: var(--behind-text-blend);
+    z-index: 3;
     pointer-events: none;
   }
   .now::before {
@@ -459,6 +471,11 @@
     .grid:not(.single) .due-strip .gutter-head {
       align-self: stretch;
       align-content: start;
+    }
+    /* Beside the sticky gutter the dot starts at the column instead of
+       straddling its edge, where the gutter would cover half of it. */
+    .grid:not(.single) .gutter + .column .now::before {
+      left: 0;
     }
     .grid:not(.single) .block-title {
       -webkit-line-clamp: 2;

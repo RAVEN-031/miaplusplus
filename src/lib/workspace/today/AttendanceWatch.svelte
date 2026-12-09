@@ -35,29 +35,24 @@
    */
   const summary = $derived.by(() => {
     if (below && close)
-      return t(
-        "{below} can no longer reach the {attendanceMinimum}% minimum, and {close} have one absence or none left.",
-        { below: courses(below), close: courses(close), attendanceMinimum },
-      );
+      return t("{below} below {attendanceMinimum}% · {close} at limit", {
+        below: courses(below),
+        close: courses(close),
+        attendanceMinimum,
+      });
     if (below)
-      return t(
-        "{below} can no longer reach the {attendanceMinimum}% minimum.",
-        {
-          below: courses(below),
-          attendanceMinimum,
-        },
-      );
+      return t("{below} below {attendanceMinimum}%", {
+        below: courses(below),
+        attendanceMinimum,
+      });
     if (close)
-      return t(
-        "{close} have one absence or none left before the {attendanceMinimum}% minimum.",
-        { close: courses(close), attendanceMinimum },
-      );
-    return t(
-      ws.incompleteAttendance
-        ? "From the totals available, every course still allows at least {count} more absences."
-        : "Every course still allows at least {count} more absences.",
-      { count: fewestLeft },
-    );
+      return t("{close} near {attendanceMinimum}% limit", {
+        close: courses(close),
+        attendanceMinimum,
+      });
+    return t("At least {count} absences left in every course", {
+      count: fewestLeft,
+    });
   });
   const loading = $derived(
     !ws.demo &&

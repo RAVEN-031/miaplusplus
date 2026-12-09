@@ -78,6 +78,10 @@
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
+  /* A context with nothing to say takes no line and no gap. */
+  .context:empty {
+    display: none;
+  }
   .actions {
     display: flex;
     align-items: center;
@@ -109,8 +113,11 @@
       display: grid;
       gap: var(--space-0-5);
     }
+    /* As tall as the title's first line, so the actions centre on it
+       rather than hugging the top of the title block. */
     .actions {
       flex-wrap: wrap;
+      min-height: calc(var(--text-xl) * 1.2);
     }
     h1 {
       font-size: var(--text-xl);

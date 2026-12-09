@@ -1,6 +1,6 @@
 import { getContext, setContext, untrack } from "svelte";
 import { errorMessage } from "$lib/errors";
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { goto } from "$app/navigation";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -18,6 +18,9 @@ import { notifications } from "./notify/notifications.svelte";
 import { tray } from "./tray.svelte";
 import { checkInNotices, dueNotices } from "./notify/notify";
 import {
+  alreadyCheckedInError,
+  friendlyCheckInError,
+  hasRecordedAttendance,
   isLiveEvent,
   openForCheckIn,
   shouldPollLiveClass,
@@ -204,6 +207,9 @@ export class Workspace {
     "the Presensi class in progress",
   );
   #demoCheckedIn = $state(false);
+  /** Meetings confirmed checked in during this session, even if MIA's
+   *  dashboard widget still returns `hadir_mhs: null` for a while. */
+  #checkedInMeetings = new SvelteSet<string>();
   /** Sample data only: `?live` in the URL pretends a class runs now. */
   #demoLive = $state(false);
   checkInOpen = $state(false);
@@ -438,19 +444,21 @@ export class Workspace {
     }),
   );
 
-  /** Poll Presensi only around class time, stopping once checked in for it. */
-  pollLiveClass = $derived(
-    shouldPollLiveClass(
-      this.calendarEvents,
-      this.today,
-      this.now,
-      this.liveClass.data,
-    ),
-  );
-
   /** Presensi's live class; sample data uses the class running now. */
   live = $derived.by((): LiveClass | null => {
-    if (!this.demo) return this.aroundClass ? this.liveClass.data : null;
+    if (!this.demo) {
+      if (!this.aroundClass) return null;
+      const data = this.liveClass.data;
+      if (
+        data &&
+        data.id_tm_kuliah != null &&
+        !hasRecordedAttendance(data.hadir_mhs) &&
+        this.#checkedInMeetings.has(String(data.id_tm_kuliah))
+      ) {
+        return { ...data, hadir_mhs: "H" };
+      }
+      return data;
+    }
     const running = this.calendarEvents.find(
       (event) =>
         event.kind === "class" &&
@@ -469,7 +477,9 @@ export class Workspace {
     return {
       id_tm_kuliah: 1,
       id_kelas: 1,
-      nama_mk: event.title,
+      // Like MIA's own feed: nama_mk is the Indonesian name, the course's
+      // identity for its tag; the title is already in the reader's language.
+      nama_mk: event.courseIdentity || event.title,
       nama_mk_en: event.title,
       kelas: event.classLetter ?? "A",
       kode_mk: event.courseCode ?? null,
@@ -481,6 +491,11 @@ export class Workspace {
         : formatJakartaTime(new Date(this.now - 10 * 60_000)),
     };
   });
+
+  /** Poll Presensi only around class time, stopping once checked in for it. */
+  pollLiveClass = $derived(
+    shouldPollLiveClass(this.calendarEvents, this.today, this.now, this.live),
+  );
 
   /** The timetable class matching Presensi's live class. */
   liveEvent = $derived.by(() => {
@@ -510,13 +525,26 @@ export class Workspace {
       this.#demoCheckedIn = true;
       return;
     }
-    await invoke("mia_check_in", {
-      meetingId: String(live.id_tm_kuliah),
-      mode,
-      code,
-      latitude: position.latitude,
-      longitude: position.longitude,
-    });
+    const meetingId = String(live.id_tm_kuliah);
+    try {
+      await invoke("mia_check_in", {
+        meetingId,
+        mode,
+        code,
+        latitude: position.latitude,
+        longitude: position.longitude,
+      });
+    } catch (reason) {
+      const message =
+        typeof reason === "string" ? friendlyCheckInError(reason) : reason;
+      if (typeof message === "string" && alreadyCheckedInError(message)) {
+        this.#checkedInMeetings.add(meetingId);
+        void this.liveClass.load();
+        void this.loadAttendance();
+      }
+      throw message;
+    }
+    this.#checkedInMeetings.add(meetingId);
     await this.liveClass.load();
     void this.loadAttendance();
   }
@@ -858,6 +886,7 @@ export class Workspace {
     this.#classroomRun = null;
     for (const source of this.#sources) source.clear();
     this.liveClass.clear();
+    this.#checkedInMeetings.clear();
     this.checkInOpen = false;
     this.#attendanceDetails.clear();
     this.#wantAnnouncements = false;

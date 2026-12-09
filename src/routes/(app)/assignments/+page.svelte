@@ -213,13 +213,10 @@
   {#snippet context()}
     {#if !ws.demo && ws.firstDate && ws.lastDate}
       <span
-        >{t("Classroom deadlines,")}
-        {formatDay(ws.firstDate, {
+        >{formatDay(ws.firstDate, {
           day: "numeric",
           month: "short",
-        })}
-        {t("to")}
-        {formatDay(ws.lastDate, {
+        })} – {formatDay(ws.lastDate, {
           day: "numeric",
           month: "short",
         })}</span
@@ -326,7 +323,7 @@
   {:else if !ws.deadlinesReady}
     <div class="list">
       <EmptyState icon="cloud-slash" title={t("Deadlines are unavailable")}>
-        {t("Classroom has not loaded. Use the notice above to try again.")}
+        {t("Classroom didn't load.")}
       </EmptyState>
     </div>
   {:else if !total && ws.classroomDetailsLoading}
@@ -338,10 +335,10 @@
       {#if words.length}
         <EmptyState icon="magnifying-glass" title={t("No assignments match")}>
           {kind === "all"
-            ? t("Nothing in this view matches “{query}”.", {
+            ? t("Nothing matches “{query}”.", {
                 query: query.trim(),
               })
-            : t("Nothing in this view matches “{query}” among {type}.", {
+            : t("Nothing matches “{query}” in {type}.", {
                 query: query.trim(),
                 type: t(activityPlurals[kind]).toLocaleLowerCase(),
               })}
@@ -373,12 +370,10 @@
         <EmptyState
           icon="calendar-check"
           title={t("No deadlines passed recently")}
-        >
-          {t("Deadlines from this semester appear here.")}
-        </EmptyState>
+        />
       {:else}
         <EmptyState icon="calendar-check" title={t("Nothing due")}>
-          {t("No upcoming Classroom deadlines in the next six weeks.")}
+          {t("No upcoming deadlines.")}
         </EmptyState>
       {/if}
     </div>
@@ -441,25 +436,23 @@
                       </span>
                       <span class="what">
                         <span class="title">{item.title}</span>
-                        <span class="course">
-                          <CourseTag name={courseOf(item)} size="sm" />
-                          <span class="cname">{item.course}</span>
+                        <span class="course facts">
+                          <span class="fact-course"
+                            ><CourseTag
+                              name={courseOf(item)}
+                              size="sm"
+                            />{item.course}</span
+                          >
                           {#if item.activity && item.activity !== "assign"}<span
-                              class="meta-bit"
-                              ><span class="sep" aria-hidden="true">·</span
-                              ><span class="kind"
-                                >{t(activityLabels[item.activity])}</span
-                              ></span
+                              >{t(activityLabels[item.activity])}</span
                             >{/if}
                           {#if item.undated && !item.dateless}<span
-                              class="meta-bit"
-                              ><span class="sep" aria-hidden="true">·</span
-                              ><span class="kind"
-                                >{t("End of week (no date)")}</span
-                              ></span
+                              >{t("End of week (no date)")}</span
                             >{/if}
-                          {#if badge}<Badge tone={badge.tone} size="sm" dot
-                              >{t(badge.label)}</Badge
+                          {#if badge}<span class="fact-plain"
+                              ><Badge tone={badge.tone} size="sm" dot
+                                >{t(badge.label)}</Badge
+                              ></span
                             >{/if}
                         </span>
                       </span>
@@ -495,13 +488,9 @@
             </section>
           {/each}
         </div>
-        <p class="foot">
-          {ws.checkingSubmissions
-            ? t("Checking submission status in Classroom…")
-            : t(
-                "Submission status comes from each assignment page in Classroom. Quizzes and other activities show no status.",
-              )}
-        </p>
+        {#if ws.checkingSubmissions}
+          <p class="foot">{t("Checking submission status…")}</p>
+        {/if}
       </div>
       {#if wide.current && selected}
         <aside class="pane" aria-label={t("Selected deadline")}>
@@ -523,12 +512,21 @@
 </div>
 
 <style>
-  .status-tabs {
-    align-self: flex-end;
-    margin-bottom: calc(var(--space-2) * -1);
-  }
   .status-tabs :global(.tabs) {
     border-bottom: 0;
+  }
+  /* The tabs reach down to the header's rule, but their labels sit on the
+     row's centre line with the type filter and the search field. */
+  @media (min-width: 48rem) {
+    .status-tabs {
+      display: flex;
+      align-self: stretch;
+      margin-bottom: calc(var(--space-2) * -1);
+    }
+    .status-tabs :global(.tabs button) {
+      height: auto;
+      padding-bottom: var(--space-2);
+    }
   }
   .search {
     flex: 0 1 18rem;
@@ -675,32 +673,9 @@
     white-space: nowrap;
   }
   .course {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-0-5) var(--space-1-5);
-    min-width: 0;
+    row-gap: var(--space-0-5);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-  }
-  .meta-bit {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1-5);
-    flex: none;
-  }
-  .kind {
-    flex: none;
-    color: var(--fg-muted);
-  }
-  .sep {
-    color: var(--fg-faint);
-  }
-  .cname {
-    min-width: min(8rem, 100%);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .when {
     display: grid;
@@ -782,10 +757,6 @@
     }
   }
   @media (max-width: 47.99rem) {
-    .status-tabs {
-      align-self: auto;
-      margin-bottom: 0;
-    }
     .status-tabs :global(.tabs) {
       border-bottom: 1px solid var(--line);
     }
@@ -796,11 +767,6 @@
     :global(.type-menu) {
       margin-inline-start: auto;
       min-height: 2.25rem;
-    }
-    /* Course, type note and status wrap instead of running off the row. */
-    .course {
-      flex-wrap: wrap;
-      row-gap: var(--space-0-5);
     }
     .row {
       grid-template-columns: minmax(0, 1fr);

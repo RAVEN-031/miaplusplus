@@ -210,12 +210,10 @@
   function summary(count: number, changed: number | null) {
     return changed === null
       ? t(count === 1 ? "{count} item" : "{count} items", { count })
-      : t(
-          count === 1
-            ? "{count} item, last changed {date}"
-            : "{count} items, last changed {date}",
-          { count, date: when(changed) },
-        );
+      : t(count === 1 ? "{count} item · {date}" : "{count} items · {date}", {
+          count,
+          date: when(changed),
+        });
   }
 
   function bucketTitle(bucket: LatestBucket) {
@@ -296,7 +294,9 @@
           : "arrow-square-out"
       : null}
   {#snippet inside()}
-    <span class="glyph"><Icon name={look.icon} size={16} /></span>
+    <span class="glyph" title={t(look.label)}
+      ><Icon name={look.icon} size={16} /></span
+    >
     <span class="what">
       <span class="name"
         >{row.kind === "set" ? row.name : row.material.name}</span
@@ -328,13 +328,16 @@
           {/each}
         </span>
       {/if}
-      <span class="sub">
-        {#if course}<CourseTag name={course.name} size="sm" />{/if}
-        {#each [course ? courseName(course) : null, place, t(look.label)].filter(Boolean) as part, index (index)}
-          {#if index}<span class="sep" aria-hidden="true">·</span>{/if}
-          <span class="part">{part}</span>
-        {/each}
-      </span>
+      {#if course || place}
+        <span class="sub facts">
+          {#if course}<span class="fact-course"
+              ><CourseTag name={course.name} size="sm" />{courseName(
+                course,
+              )}</span
+            >{/if}
+          {#if place}<span class="part">{place}</span>{/if}
+        </span>
+      {/if}
     </span>
     <span class="trail-col">
       {#if updated !== null}
@@ -416,9 +419,7 @@
         title={t("Nothing posted yet")}
         compact
         level={3}
-      >
-        {t("Materials appear here once your lecturer posts them on Classroom.")}
-      </EmptyState>
+      />
     {:else if course}
       {#each course.sections as section, index (index)}
         <section class="group">
@@ -448,7 +449,7 @@
       compact
       level={3}
     >
-      {t("Nothing in this view matches “{query}”.", { query: query.trim() })}
+      {t("Nothing matches “{query}”.", { query: query.trim() })}
       {#snippet action()}
         <Button size="sm" variant="secondary" onclick={() => (query = "")}
           >{t("Clear filters")}</Button
@@ -528,7 +529,7 @@
               <span class="lead-icon"><Icon name="clock" size={14} /></span>
               <div class="head-text">
                 <h1 id="subpage-title" class="plain">{t("Latest")}</h1>
-                <p>{t("All courses, newest first")}</p>
+                <p>{t("Newest first")}</p>
               </div>
             {:else if mobileCourse}
               <CourseTag name={mobileCourse.name} />
@@ -555,11 +556,7 @@
 {:else}
   <PageHeader title={t("Materials")}>
     {#snippet context()}
-      <span class="num"
-        >{posted.length
-          ? summary(total, newest)
-          : t("Course materials from Classroom")}</span
-      >
+      {#if posted.length}<span class="num">{summary(total, newest)}</span>{/if}
     {/snippet}
     {#snippet actions()}
       {#if ws.demo}<Badge icon="info">{t("Sample data")}</Badge>{/if}
@@ -621,9 +618,7 @@
       {:else if !posted.length}
         <EmptyState icon="books" title={t("No materials yet")}>
           {data.courses.length
-            ? t(
-                "None of your courses this semester has materials on Classroom.",
-              )
+            ? t("Nothing posted this semester.")
             : t("Classroom lists no courses for this semester.")}
         </EmptyState>
       {:else}
@@ -654,7 +649,7 @@
                         ><Icon name="clock" size={14} /></span
                       >
                     {/snippet}
-                    {#snippet sub()}{t("All courses, newest first")}{/snippet}
+                    {#snippet sub()}{t("Newest first")}{/snippet}
                     {#snippet trail()}<span class="count num">{total}</span
                       >{/snippet}
                   </CourseListItem>
@@ -677,7 +672,7 @@
                           {t("Nothing posted yet")}
                         {:else if changed !== null}
                           <span class="num"
-                            >{t("Last changed {date}", {
+                            >{t("Updated {date}", {
                               date: when(changed),
                             })}</span
                           >
@@ -715,7 +710,7 @@
                   <span class="lead-icon"><Icon name="clock" size={14} /></span>
                   <div class="head-text">
                     <h2 id="pane-title" class="plain">{t("Latest")}</h2>
-                    <p>{t("All courses, newest first")}</p>
+                    <p>{t("Newest first")}</p>
                   </div>
                 {:else if selectedCourse}
                   <CourseTag name={selectedCourse.name} />
@@ -939,8 +934,9 @@
   .pane-head :global(.tag) {
     margin-top: 0.3125rem;
   }
+  /* As tall as the plain title's line, so the icon centres on it. */
   .pane-head .lead-icon {
-    margin-top: 0.1875rem;
+    height: calc(var(--text-base) * 1.2);
   }
   .head-text {
     flex: 1;
@@ -1012,7 +1008,9 @@
   .item {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: baseline;
+    /* Centred like Assignments' rows: a one-line title sits level with its
+       date and cue instead of hugging the top of the row. */
+    align-items: center;
     gap: var(--space-3);
     min-height: 3rem;
     padding: var(--space-2-5) var(--space-4);
@@ -1028,8 +1026,6 @@
   }
   .glyph {
     display: grid;
-    align-self: start;
-    padding-top: 0.125rem;
     color: var(--fg-muted);
   }
   .what {
@@ -1044,21 +1040,14 @@
     overflow-wrap: anywhere;
   }
   .sub {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-0-5) var(--space-1-5);
+    row-gap: var(--space-0-5);
     color: var(--fg-muted);
     font-size: var(--text-xs);
   }
   .part {
-    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .sep {
-    color: var(--fg-faint);
   }
   .variants {
     display: flex;
@@ -1092,7 +1081,6 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    align-self: center;
     flex: none;
   }
   .when {

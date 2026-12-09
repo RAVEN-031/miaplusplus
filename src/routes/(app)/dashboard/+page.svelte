@@ -285,25 +285,27 @@
                 <CourseTag name={courseOf(lead.event)} />
                 <span class="lead-title">{lead.event.title}</span>
               </span>
-              <span class="lead-meta num">
+              <span class="lead-meta facts num">
                 <span class="status" class:later={lead.later}
                   >{lead.status}</span
                 >
-                <span aria-hidden="true">·</span>
                 {#if lead.event.kind === "deadline"}
                   <span
                     >{t("Due {value1} WIB", { value1: lead.event.time })}</span
                   >
-                  <span class="course-sep" aria-hidden="true">·</span>
                   <span class="lead-course">{lead.event.course}</span>
                 {:else}
-                  {lead.event.endTime
-                    ? `${lead.event.time}–${lead.event.endTime}`
-                    : lead.event.time} WIB
-                  {#if lead.event.location}<span aria-hidden="true">·</span>
-                    <span class="plate">{lead.event.location}</span>{/if}
-                  {#if lead.event.endTime}<span aria-hidden="true">·</span>
-                    {duration(lead.event.time, lead.event.endTime)}{/if}
+                  <span
+                    >{lead.event.endTime
+                      ? `${lead.event.time}–${lead.event.endTime}`
+                      : lead.event.time} WIB</span
+                  >
+                  {#if lead.event.location}<span
+                      ><span class="plate">{lead.event.location}</span></span
+                    >{/if}
+                  {#if lead.event.endTime}<span
+                      >{duration(lead.event.time, lead.event.endTime)}</span
+                    >{/if}
                 {/if}
               </span>
             </span>
@@ -317,11 +319,11 @@
                   ? t("Your timetable is unavailable")
                   : t("No classes left this semester")}
               </h2>
-              <span class="lead-meta">
-                {classesFailed
-                  ? t("MIA did not load. Use the notice above to try again.")
-                  : t("MIA's timetable has no more classes this semester.")}
-              </span>
+              {#if classesFailed}
+                <span class="lead-meta">
+                  {t("MIA did not load. Use the notice above to try again.")}
+                </span>
+              {/if}
             </span>
           </div>
         {/if}
@@ -329,12 +331,8 @@
           <div class="check-in">
             <Icon name="user-check" size={18} />
             <p>
-              <strong>{t("Check-in is open")}</strong>
-              <span
-                >{t("For {course} in Presensi", {
-                  course: liveTitle(ws.live, locale.language, true),
-                })}</span
-              >
+              <strong>{t("Check-in open")}</strong>
+              <span>{liveTitle(ws.live, locale.language, true)}</span>
             </p>
             <Button
               size="sm"
@@ -361,7 +359,7 @@
 
       {#snippet planLink()}
         <button type="button" class="plan-week" onclick={planWeek}>
-          {t("Plan the rest of the week in Schedule")}
+          {t("Open Schedule")}
           <Icon name="arrow-right" size={12} class="nudge" />
         </button>
       {/snippet}
@@ -427,11 +425,11 @@
               ? t("Nothing scheduled today")
               : t("Today may be incomplete")}
           >
-            {ws.classesReady && ws.deadlinesReady
-              ? t("No classes or deadlines fall on today.")
-              : t(
-                  "Some services did not load, so classes or deadlines may be missing.",
-                )}
+            {#if !(ws.classesReady && ws.deadlinesReady)}
+              {t(
+                "Some services did not load, so classes or deadlines may be missing.",
+              )}
+            {/if}
           </EmptyState>
         {/if}
         {#if !showTomorrow}{@render planLink()}{/if}
@@ -490,7 +488,7 @@
     >
       <section class="block" aria-labelledby="due-title">
         <header class="block-head">
-          <h2 id="due-title">{t("Due in the next 7 days")}</h2>
+          <h2 id="due-title">{t("Due this week")}</h2>
           <a class="more" href="/assignments"
             >{t("All")} <Icon name="arrow-right" size={12} class="nudge" /></a
           >
@@ -521,30 +519,20 @@
                 {t("Checking Classroom for more deadlines…")}
               {:else}
                 <Icon name="check-circle" size={14} />
-                {t("No deadlines in the next 7 days.")}
+                {t("Nothing due this week.")}
               {/if}
             </p>
           {/if}
           {#if pastCount}
             <a class="past-link" href="/assignments?filter=past">
-              {t(
-                pastCount === 1
-                  ? "{count} deadline passed in the last 14 days"
-                  : "{count} deadlines passed in the last 14 days",
-                { count: pastCount },
-              )}
+              {t("{count} recently passed", { count: pastCount })}
               <Icon name="arrow-right" size={12} class="nudge" />
             </a>
           {/if}
           {#if ws.datelessDeadlines.length}
             {@const n = ws.datelessDeadlines.length}
             <a class="past-link" href="/assignments">
-              {t(
-                n === 1
-                  ? "{count} assignment has no due date in Classroom"
-                  : "{count} assignments have no due date in Classroom",
-                { count: n },
-              )}
+              {t("{count} without a due date", { count: n })}
               <Icon name="arrow-right" size={12} class="nudge" />
             </a>
           {/if}
@@ -721,17 +709,12 @@
     white-space: normal;
   }
   .lead-meta {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.125rem var(--space-1-5);
+    row-gap: 0.125rem;
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
+  /* A narrow hero gives the course its own line. */
   @container (max-width: 34rem) {
-    .course-sep {
-      display: none;
-    }
     .lead-course {
       flex-basis: 100%;
     }

@@ -45,7 +45,7 @@
       </li>
     {/each}
     {#if folded}
-      <li class="met">
+      <li class="met toggle">
         <Icon name="check-circle" weight="fill" size={16} />
         <button
           type="button"
@@ -62,7 +62,7 @@
         <span class="state">{t("Done")}</span>
       </li>
     {:else if showMet && canFold}
-      <li class="met">
+      <li class="met toggle">
         <Icon name="check-circle" weight="fill" size={16} />
         <button
           type="button"
@@ -75,7 +75,7 @@
     {/if}
   </ul>
   <p class="note">
-    {t("Kemahasiswaan only counts portfolios already submitted as SKEM.")}
+    {t("Counts submitted SKEM portfolios only.")}
   </p>
 </section>
 
@@ -122,6 +122,14 @@
   }
   li.met > :global(svg) {
     color: var(--success);
+  }
+  /* The fold toggle is one line in a taller button: centre the row so
+     its icon, label and state share that line. */
+  li.toggle {
+    align-items: center;
+  }
+  li.toggle > :global(svg) {
+    margin-top: 0;
   }
   .text {
     display: grid;

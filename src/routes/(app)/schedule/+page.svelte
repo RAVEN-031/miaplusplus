@@ -253,8 +253,8 @@
       {/each}
     </div>
   {:else if !prefs.classes && !prefs.deadlines}
-    <EmptyState icon="calendar-blank" title={t("Everything is filtered out")}>
-      {t("Turn on Classes or Deadlines to fill the calendar.")}
+    <EmptyState icon="calendar-blank" title={t("All filters off")}>
+      {t("Enable Classes or Deadlines to view the schedule.")}
       {#snippet action()}
         <Button
           size="sm"
@@ -333,9 +333,9 @@
 {#snippet nothing()}
   <div class="frame">
     <EmptyState icon="calendar-blank" title={t("Nothing scheduled this week")}>
-      {ws.classesReady && ws.deadlinesReady
-        ? t("No classes or deadlines fall in this week.")
-        : t("Some services have not loaded, so this week may be incomplete.")}
+      {#if !(ws.classesReady && ws.deadlinesReady)}
+        {t("Some services have not loaded, so this week may be incomplete.")}
+      {/if}
       {#snippet action()}
         <Button size="sm" variant="secondary" onclick={goToday}
           >{t("Go to this week")}</Button
@@ -355,6 +355,13 @@
   .nav :global(.nav-step) {
     width: 1.75rem;
     height: 1.75rem;
+  }
+  /* A finger needs the full target the other icon buttons get. */
+  @media (pointer: coarse) {
+    .nav :global(.nav-step) {
+      width: var(--target-touch);
+      height: var(--target-touch);
+    }
   }
   .filters {
     gap: var(--space-1-5);

@@ -84,9 +84,7 @@
     {/snippet}
   </EmptyState>
 {:else if !courses.length}
-  <p class="note">
-    {t("No grades yet. They appear here once lecturers publish them in MIA.")}
-  </p>
+  <p class="note">{t("No grades published yet.")}</p>
 {:else}
   <div class="top">
     <dl class="facts num">
@@ -167,13 +165,9 @@
       </li>
     {/each}
   </ul>
-  <p class="note">
-    {showComputed
-      ? t(
-          "IPK and IPS here are worked out from each course's counted grade, so they can differ from MIA's.",
-        )
-      : t("IPS here is worked out from each course's counted grade.")}
-  </p>
+  {#if showComputed}
+    <p class="note">{t("Calculated from graded courses.")}</p>
+  {/if}
 {/if}
 
 <style>

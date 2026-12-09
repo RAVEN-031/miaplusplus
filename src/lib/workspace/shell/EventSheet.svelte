@@ -167,7 +167,6 @@
         />
         {event.kind === "class" ? t("Class") : t("Deadline")}
       </span>
-      {#if ws.demo}<Badge>{t("Sample")}</Badge>{/if}
     {/if}
   {/snippet}
 
@@ -189,14 +188,11 @@
         <dd>
           {#if event.kind === "deadline" && event.dateless}
             {t("No due date")}
-            <span class="sub"
-              >{t("Classroom shows no due date or opening date.")}</span
-            >
           {:else}
             {formatDay(event.date, longDate)}
             <span class="sub num"
               >{#if event.kind === "deadline" && event.undated}{t(
-                  "{value1} WIB. No due date in Classroom: due at the end of the week it opened.",
+                  "{value1} WIB · End of opening week",
                   { value1: event.time },
                 )}{:else}{event.time}{event.endTime ? `–${event.endTime}` : ""} WIB{#if event.endTime}{" · "}{duration(
                     event.time,
@@ -207,17 +203,19 @@
         </dd>
       </div>
       {#if event.kind === "deadline"}
-        <div>
-          <dt>
-            <Icon name="clipboard-text" size={16} /><span>{t("Type")}</span>
-          </dt>
-          <dd>{t(activityLabels[event.activity ?? "assign"])}</dd>
-        </div>
+        {#if event.activity && event.activity !== "assign"}
+          <div>
+            <dt>
+              <Icon name="clipboard-text" size={16} /><span>{t("Type")}</span>
+            </dt>
+            <dd>{t(activityLabels[event.activity])}</dd>
+          </div>
+        {/if}
         {#if (event.activity ?? "assign") === "assign"}
           <div>
             <dt>
               <Icon name="check-circle" size={16} /><span
-                >{t("Your submission")}</span
+                >{t("Submission")}</span
               >
             </dt>
             <dd>
@@ -225,8 +223,7 @@
                   >{t(subBadge.label)}</Badge
                 >{:else if ws.checkingSubmissions}<span class="sub"
                   >{t("Checking Classroom…")}</span
-                >{:else}<span class="sub">{t("Not reported by Classroom")}</span
-                >{/if}
+                >{:else}<span class="sub">{t("Not reported")}</span>{/if}
             </dd>
           </div>
         {/if}
@@ -253,24 +250,14 @@
           </dd>
         </div>
       {/if}
-      <div>
-        <dt>
-          <Icon name="graduation-cap" size={16} /><span>{t("Course")}</span>
-        </dt>
-        <dd>
-          {event.kind === "class" ? event.course : event.course || "Classroom"}
-        </dd>
-      </div>
-      <div>
-        <dt><Icon name="info" size={16} /><span>{t("Source")}</span></dt>
-        <dd>
-          {ws.demo
-            ? t("Sample data")
-            : event.kind === "class"
-              ? t("MIA timetable")
-              : "Classroom"}
-        </dd>
-      </div>
+      {#if event.kind === "deadline" ? !!event.course : !!event.course && event.course !== event.title}
+        <div>
+          <dt>
+            <Icon name="graduation-cap" size={16} /><span>{t("Course")}</span>
+          </dt>
+          <dd>{event.course}</dd>
+        </div>
+      {/if}
     </dl>
     {#if event.description}<p class="description">
         {serviceMessage(event.description)}

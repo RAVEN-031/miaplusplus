@@ -156,13 +156,18 @@
             <CourseTag name={mobileCourse.nama_mk} />
             <div>
               <h1 id="subpage-title">{display.title}</h1>
-              <p>
-                {display.code
-                  ? `${display.code} · `
-                  : ""}{mobileCourse.is_wajib_presensi === false
-                  ? t("Attendance optional")
-                  : t("Attendance required")}
-              </p>
+              {#if display.code || mobileCourse.is_wajib_presensi === false}
+                <p>
+                  {[
+                    display.code,
+                    mobileCourse.is_wajib_presensi === false
+                      ? t("Attendance optional")
+                      : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              {/if}
               {#if lecturers.get(courseKey(mobileCourse.nama_mk))?.length}
                 <p class="lecturers">
                   {lecturers.get(courseKey(mobileCourse.nama_mk))?.join(" · ")}
@@ -179,10 +184,9 @@
   </div>
 {:else}
   <PageHeader title={t("Presensi")}>
-    {#snippet context()}<span>{t("Attendance from MIA")}</span>{/snippet}
     {#snippet actions()}
       <a class="ext schedule-link" href="/schedule"
-        ><Icon name="calendar-dots" size={14} /> {t("Timetable in Schedule")}</a
+        ><Icon name="calendar-dots" size={14} /> {t("Schedule")}</a
       >
       {#if ws.demo}
         <Badge icon="info">{t("Sample data")}</Badge>
@@ -193,7 +197,7 @@
           target="_blank"
           rel="noopener noreferrer"
           onclick={(event) => ws.openExternal(event, historyUrl)}
-          >{t("Full history in MIA")}
+          >{t("Open in MIA")}
           <Icon name="arrow-square-out" size={14} /></a
         >
       {/if}
@@ -213,10 +217,9 @@
                 >{/if}
             </h2>
             <p class="rule">
-              {t("Minimum")}
-              {attendanceMinimum}{t(
-                "% of planned meetings. Excused and sick count as attended.",
-              )}
+              {t("{minimum}% minimum · Excused & sick count", {
+                minimum: attendanceMinimum,
+              })}
             </p>
           </div>
           {#if loading}
@@ -324,13 +327,18 @@
               <CourseTag name={selectedCourse.nama_mk} />
               <div>
                 <h2 id="pane-title">{display.title}</h2>
-                <p>
-                  {display.code
-                    ? `${display.code} · `
-                    : ""}{selectedCourse.is_wajib_presensi === false
-                    ? t("Attendance optional")
-                    : t("Attendance required")}
-                </p>
+                {#if display.code || selectedCourse.is_wajib_presensi === false}
+                  <p>
+                    {[
+                      display.code,
+                      selectedCourse.is_wajib_presensi === false
+                        ? t("Attendance optional")
+                        : undefined,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                {/if}
                 {#if lecturers.get(courseKey(selectedCourse.nama_mk))?.length}
                   <p class="lecturers">
                     {lecturers

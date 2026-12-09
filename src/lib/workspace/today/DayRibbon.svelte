@@ -294,6 +294,8 @@
     translate: -1px 0;
     border-radius: var(--radius-2xs);
     background: var(--accent);
+    /* Crosses a segment's course code without striking it through. */
+    mix-blend-mode: var(--behind-text-blend);
     pointer-events: none;
     transition: left 600ms var(--ease-out);
   }

@@ -77,17 +77,17 @@
               >
             {/if}
           </div>
-          {#if items.length}
-            <span class="dots" aria-hidden="true">
-              {#each items.slice(0, 4) as event (event.id)}
-                <span
-                  class="mini course-tone"
-                  class:deadline={event.kind === "deadline"}
-                  style={lineStyle(courseOf(event))}
-                ></span>
-              {/each}
-            </span>
-          {/if}
+          <!-- Kept on empty days too, so every date in a row sits at the
+               same height whether or not dots follow it. -->
+          <span class="dots" aria-hidden="true">
+            {#each items.slice(0, 4) as event (event.id)}
+              <span
+                class="mini course-tone"
+                class:deadline={event.kind === "deadline"}
+                style={lineStyle(courseOf(event))}
+              ></span>
+            {/each}
+          </span>
         </div>
       {/each}
     </div>
@@ -222,6 +222,7 @@
     .dots {
       display: flex;
       gap: 2px;
+      height: 0.3125rem;
       pointer-events: none;
     }
     .mini {

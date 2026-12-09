@@ -101,15 +101,12 @@
       >
     </div>
     {#if exam.title !== exam.course || exam.location}
-      <div class="sub">
+      <div class="sub facts">
         {#if exam.title !== exam.course}
           <span class="title">{exam.title}</span>
         {/if}
         {#if exam.location}
-          {#if exam.title !== exam.course}<span class="sep" aria-hidden="true"
-              >·</span
-            >{/if}
-          <span class="plate">{exam.location}</span>
+          <span><span class="plate">{exam.location}</span></span>
         {/if}
       </div>
     {/if}
@@ -210,13 +207,9 @@
     white-space: nowrap;
   }
   .sub {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-1-5);
+    row-gap: var(--space-1);
     font-size: var(--text-xs);
     color: var(--fg-muted);
-    min-width: 0;
   }
   .title {
     overflow: hidden;
@@ -234,9 +227,6 @@
     color: var(--fg);
     font: 500 var(--text-2xs) / 1 var(--font-mono);
     white-space: nowrap;
-  }
-  .sep {
-    color: var(--fg-faint);
   }
   .when {
     display: inline-flex;

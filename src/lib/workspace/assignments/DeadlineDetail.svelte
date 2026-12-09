@@ -77,40 +77,34 @@
         {#if event.dateless}{t("No due date")}{:else}{formatDay(
             event.date,
             longDate,
-          )}{/if}
-        <span class="sub num"
-          >{event.dateless
-            ? t("Classroom shows no due date or opening date.")
-            : event.undated
-              ? t(
-                  "{value1} WIB. No due date in Classroom: due at the end of the week it opened.",
-                  { value1: event.time },
-                )
+          )}
+          <span class="sub num"
+            >{event.undated
+              ? t("{value1} WIB · End of opening week", {
+                  value1: event.time,
+                })
               : `${event.time} WIB`}</span
-        >
+          >{/if}
       </dd>
     </div>
-    <div>
-      <dt><Icon name="clipboard-text" size={16} />{t("Type")}</dt>
-      <dd>{t(activityLabels[event.activity ?? "assign"])}</dd>
-    </div>
+    {#if event.activity && event.activity !== "assign"}
+      <div>
+        <dt><Icon name="clipboard-text" size={16} />{t("Type")}</dt>
+        <dd>{t(activityLabels[event.activity])}</dd>
+      </div>
+    {/if}
     {#if (event.activity ?? "assign") === "assign"}
       <div>
-        <dt><Icon name="check-circle" size={16} />{t("Your submission")}</dt>
+        <dt><Icon name="check-circle" size={16} />{t("Submission")}</dt>
         <dd>
           {#if badge}<Badge tone={badge.tone} size="sm" dot
               >{t(badge.label)}</Badge
             >{:else if ws.checkingSubmissions}<span class="sub"
               >{t("Checking Classroom…")}</span
-            >{:else}<span class="sub">{t("Not reported by Classroom")}</span
-            >{/if}
+            >{:else}<span class="sub">{t("Not reported")}</span>{/if}
         </dd>
       </div>
     {/if}
-    <div>
-      <dt><Icon name="info" size={16} />{t("Source")}</dt>
-      <dd>{ws.demo ? t("Sample data") : "Classroom"}</dd>
-    </div>
   </dl>
 
   {#if event.description}<p class="description">{event.description}</p>{/if}

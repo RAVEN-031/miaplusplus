@@ -230,9 +230,7 @@
           <Icon name="magnifying-glass" size={18} />
           <Command.Input
             bind:value={query}
-            placeholder={t(
-              "Search classes, deadlines, materials, pages and actions…",
-            )}
+            placeholder={t("Search classes, tasks, materials…")}
           />
           <span class="kbd-hint"><Kbd keys={["Esc"]} /></span>
           <button
@@ -399,7 +397,7 @@
             <Command.Empty class="empty">
               <Icon name="magnifying-glass" weight="duotone" size={28} />
               <span
-                >{t("No classes, deadlines or actions match “{query}”.", {
+                >{t("No results for “{query}”.", {
                   query: query.trim(),
                 })}</span
               >
@@ -472,7 +470,8 @@
     display: inline-grid;
     place-items: center;
     flex: none;
-    width: 1.875rem;
+    /* The small course tag's width, so every row's title shares a rail. */
+    width: 2.0625rem;
   }
   :global(.command .item[data-selected]) {
     background: var(--hover);

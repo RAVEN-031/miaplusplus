@@ -143,6 +143,11 @@
   --photo-wash: oklch(0.55 0.04 265 / 0.12);
   --photo-wash-blend: multiply;
 
+  /* A mark laid over content that should pass behind its text, like the
+     now line: the darker colour wins here and the lighter one in dark, so
+     text stays whole while fills still take the mark's own colour. */
+  --behind-text-blend: darken;
+
   /* Layout. */
   --sidebar-width: 15rem;
   --sidebar-rail: 3.25rem;
@@ -159,6 +164,7 @@
   --bg-sidebar: oklch(0.155 0.005 265);
   --photo-wash: oklch(0.45 0.08 265 / 0.35);
   --photo-wash-blend: color;
+  --behind-text-blend: lighten;
   --surface: oklch(0.212 0.006 265);
   --surface-2: oklch(0.198 0.005 265);
   --hover: oklch(0.248 0.006 265);
@@ -266,6 +272,7 @@
     --success: CanvasText;
     --success-soft: Canvas;
     --cs-on: Canvas;
+    --behind-text-blend: normal;
   }
   .course-tone {
     --course-fill: Canvas;

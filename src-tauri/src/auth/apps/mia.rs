@@ -328,18 +328,125 @@ pub struct LiveClass {
     hadir_mhs: Value,
     #[serde(default)]
     tm_mulai: Value,
+    #[serde(deserialize_with = "optional_number", default, skip_serializing)]
+    pertemuan_ke: Option<f64>,
 }
 
 /// MIA's status for a meeting that is running now.
 const IN_PROGRESS: &str = "sedang_berlangsung";
 
+/// Whether MIA's attendance value actually represents a recorded status
+/// (not null, false, empty string, or empty array/object).
+fn has_recorded_attendance(value: &Value) -> bool {
+    match value {
+        Value::Null | Value::Bool(false) => false,
+        Value::String(text) => !text.trim().is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(map) => !map.is_empty(),
+        Value::Bool(true) | Value::Number(_) => true,
+    }
+}
+
+fn value_id(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => {
+            let trimmed = text.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_owned())
+        }
+        Value::Number(num) => Some(num.to_string()),
+        _ => None,
+    }
+}
+
+fn meeting_id_of(item: &Value) -> Option<String> {
+    ["id_tm_kuliah", "id_tm", "id"]
+        .into_iter()
+        .find_map(|field| item.get(field).and_then(value_id))
+}
+
+fn attendance_of(item: &Value) -> Option<Value> {
+    ["jenis_hadir", "hadir_mhs", "status_hadir"]
+        .into_iter()
+        .find_map(|field| {
+            item.get(field)
+                .filter(|v| has_recorded_attendance(v))
+                .cloned()
+        })
+}
+
+fn meeting_date_of(live: &LiveClass) -> Option<&str> {
+    let raw = live.tm_mulai.as_str()?.trim();
+    (raw.len() >= 10
+        && raw.as_bytes()[4] == b'-'
+        && raw.as_bytes()[7] == b'-'
+        && raw[..10]
+            .bytes()
+            .enumerate()
+            .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit()))
+    .then(|| &raw[..10])
+}
+
+/// Finds the student's recorded attendance for `live` from `/api/presensi/{id_kelas}/tm`,
+/// which carries the authoritative `jenis_hadir` even when `/api/presensi/dashboard`'s
+/// widget leaves `hadir_mhs` null.
+fn recorded_attendance_in_meetings(live: &LiveClass, meetings: &[Value]) -> Option<Value> {
+    if let Some(target_id) = live.meeting_id()
+        && let Some(found) = meetings
+            .iter()
+            .find(|item| meeting_id_of(item).as_deref() == Some(target_id.as_str()))
+    {
+        return attendance_of(found);
+    }
+    if let Some(target_no) = live.pertemuan_ke
+        && let Some(found) = meetings.iter().find(|item| {
+            item.get("pertemuan_ke")
+                .and_then(|v| {
+                    v.as_f64()
+                        .or_else(|| v.as_str().and_then(|s| s.parse::<f64>().ok()))
+                })
+                .is_some_and(|no| (no - target_no).abs() < f64::EPSILON)
+        })
+    {
+        return attendance_of(found);
+    }
+    if let Some(found) = meetings
+        .iter()
+        .find(|item| item.get("status").and_then(Value::as_str) == Some(IN_PROGRESS))
+    {
+        return attendance_of(found);
+    }
+    if let Some(date) = meeting_date_of(live) {
+        let same_day: Vec<&Value> = meetings
+            .iter()
+            .filter(|item| {
+                item.get("tanggal")
+                    .and_then(Value::as_str)
+                    .is_some_and(|t| t.starts_with(date))
+            })
+            .collect();
+        if same_day.len() == 1 {
+            return attendance_of(same_day[0]);
+        }
+    }
+    None
+}
+
 impl LiveClass {
     fn meeting_id(&self) -> Option<String> {
         self.id_tm_kuliah.as_ref().map(SemesterId::query_value)
     }
+    fn class_id(&self) -> Option<String> {
+        self.id_kelas
+            .as_ref()
+            .map(SemesterId::query_value)
+            .filter(|id| valid_class_id(id))
+    }
+    fn is_checked_in(&self) -> bool {
+        self.status.as_deref() == Some(IN_PROGRESS) && has_recorded_attendance(&self.hadir_mhs)
+    }
     /// MIA offers check-in only while the meeting runs and nothing is recorded.
     fn open_for_check_in(&self) -> bool {
-        self.status.as_deref() == Some(IN_PROGRESS) && self.hadir_mhs.is_null()
+        self.status.as_deref() == Some(IN_PROGRESS) && !has_recorded_attendance(&self.hadir_mhs)
     }
 }
 
@@ -388,15 +495,83 @@ fn check_in_body(
     }))
 }
 
-/// MIA's own reason for refusing a request, kept short.
+/// Translates MIA's raw snake_case Presensi error codes into clear messages.
+fn friendly_mia_error(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let key = trimmed.to_ascii_lowercase();
+    let mapped = match key.as_str() {
+        "invalid_kode_akses"
+        | "kode_akses_tidak_valid"
+        | "kode_akses_salah"
+        | "invalid_kode"
+        | "invalid_code" => Some("Wrong attendance code. Check the 6-digit code and try again."),
+        "kode_akses_expired"
+        | "kode_akses_kadaluarsa"
+        | "kode_akses_kedaluwarsa"
+        | "expired_kode_akses"
+        | "kode_expired" => {
+            Some("This attendance code has expired. Ask your lecturer for a new one.")
+        }
+        "kehadiran_mahasiswa_sudah_ditandai"
+        | "sudah_presensi"
+        | "mahasiswa_sudah_presensi"
+        | "kehadiran_sudah_dicatat"
+        | "already_checked_in" => Some("You've already checked in to this class."),
+        "pertemuan_belum_dimulai"
+        | "tatap_muka_belum_dimulai"
+        | "tm_belum_dimulai"
+        | "presensi_belum_dibuka" => Some("Check-in hasn't opened yet for this class."),
+        "pertemuan_sudah_selesai"
+        | "tatap_muka_sudah_selesai"
+        | "tm_sudah_selesai"
+        | "presensi_sudah_ditutup"
+        | "presensi_ditutup"
+        | "pertemuan_ditutup" => Some("Check-in for this class is closed."),
+        "lokasi_diluar_jangkauan"
+        | "diluar_jangkauan"
+        | "diluar_radius"
+        | "lokasi_diluar_radius"
+        | "outside_radius"
+        | "invalid_location"
+        | "lokasi_tidak_valid" => Some("Your location is outside the allowed area for this class."),
+        "mahasiswa_tidak_terdaftar" | "tidak_terdaftar" | "mahasiswa_bukan_peserta" => {
+            Some("You're not listed as a student in this class.")
+        }
+        "jenis_hadir_tidak_valid" | "invalid_jenis_hadir" | "mode_tidak_valid" => {
+            Some("That attendance mode isn't allowed for this meeting.")
+        }
+        "terlalu_banyak_percobaan" | "too_many_attempts" => {
+            Some("Too many attempts. Wait a moment and try again.")
+        }
+        _ => None,
+    };
+    if let Some(message) = mapped {
+        return message.to_owned();
+    }
+    // Never show raw snake_case keys like `some_unknown_error` to the user.
+    if trimmed.contains('_')
+        && !trimmed.contains(' ')
+        && trimmed
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+    {
+        let words = trimmed.replace('_', " ");
+        let mut chars = words.chars();
+        if let Some(first) = chars.next() {
+            return format!("{}{}.", first.to_uppercase(), chars.as_str());
+        }
+    }
+    trimmed.chars().take(300).collect()
+}
+
+/// MIA's own reason for refusing a request, kept short and human-readable.
 fn mia_message(body: &str) -> Option<String> {
-    let message = serde_json::from_str::<Value>(body)
-        .ok()?
-        .get("message")?
-        .as_str()?
-        .trim()
-        .to_owned();
-    (!message.is_empty()).then(|| message.chars().take(300).collect())
+    let json = serde_json::from_str::<Value>(body).ok()?;
+    let raw = ["message", "error", "code"]
+        .into_iter()
+        .find_map(|field| json.get(field)?.as_str())?
+        .trim();
+    (!raw.is_empty()).then(|| friendly_mia_error(raw))
 }
 
 #[derive(Deserialize)]
@@ -830,7 +1005,32 @@ impl Connection {
         let value = self.presensi_dashboard(fresh_only, context).await?;
         let dashboard: LiveDashboard =
             serde_json::from_value(value).map_err(|_| "MIA returned an unexpected response.")?;
-        Ok(live_class(dashboard))
+        let Some(mut live) = live_class(dashboard) else {
+            return Ok(None);
+        };
+        // Cross-check the class's meeting list (`/tm?id_role=mhs`) because the
+        // dashboard widget can leave `hadir_mhs` null even after check-in.
+        if live.open_for_check_in()
+            && let Some(class_id) = live.class_id()
+        {
+            match self
+                .mia_data::<Vec<Value>>(
+                    &format!("/api/presensi/{class_id}/tm"),
+                    &[("id_role", "mhs")],
+                    context,
+                )
+                .await
+            {
+                Ok(meetings) => {
+                    if let Some(recorded) = recorded_attendance_in_meetings(&live, &meetings) {
+                        live.hadir_mhs = recorded;
+                    }
+                }
+                Err(error) if error == SESSION_EXPIRED => return Err(error),
+                Err(_) => {}
+            }
+        }
+        Ok(Some(live))
     }
 
     /// Records the student as present, as MIA's Hadir form does.
@@ -846,6 +1046,11 @@ impl Connection {
         let body = check_in_body(meeting_id, mode, code, latitude, longitude)?;
         // Only the meeting MIA has open for this student right now (never cached).
         let live = self.mia_live_class_with(true, context).await?;
+        if live.as_ref().is_some_and(|live| {
+            live.is_checked_in() && live.meeting_id().as_deref() == Some(meeting_id)
+        }) {
+            return Err("You've already checked in to this class.".into());
+        }
         if !live.as_ref().is_some_and(|live| {
             live.open_for_check_in() && live.meeting_id().as_deref() == Some(meeting_id)
         }) {
@@ -873,7 +1078,12 @@ impl Connection {
         let body = read_body_with_limit(response, context, 64 * 1024)
             .await
             .unwrap_or_default();
-        Err(mia_message(&body).unwrap_or_else(|| "MIA did not accept the check-in.".into()))
+        let message =
+            mia_message(&body).unwrap_or_else(|| "MIA did not accept the check-in.".into());
+        if message == "You've already checked in to this class." {
+            self.memo.lock().unwrap().presensi_dashboard = None;
+        }
+        Err(message)
     }
 
     pub(in crate::auth) async fn mia_teaching_week(
@@ -975,12 +1185,71 @@ mod tests {
         })))
         .unwrap();
         assert!(!present.open_for_check_in());
+        assert!(present.is_checked_in());
+        let empty_string = live_class(dashboard(serde_json::json!({
+            "id_tm_kuliah": "9123", "status": "sedang_berlangsung", "hadir_mhs": ""
+        })))
+        .unwrap();
+        assert!(empty_string.open_for_check_in());
+        assert!(!empty_string.is_checked_in());
         for empty in [Value::Null, serde_json::json!([]), serde_json::json!({})] {
             assert_eq!(live_class(dashboard(empty)), None);
         }
         assert_eq!(
             live_class(dashboard(serde_json::json!({"id_tm_kuliah": "../x"}))),
             None
+        );
+    }
+
+    #[test]
+    fn current_meeting_attendance_comes_from_meeting_list() {
+        let live = live_class(LiveDashboard {
+            widget: serde_json::json!({
+                "id_tm_kuliah": 9123, "id_kelas": "77", "pertemuan_ke": 15,
+                "status": "sedang_berlangsung", "hadir_mhs": null,
+                "tm_mulai": "2026-12-09 12:30:00"
+            }),
+        })
+        .unwrap();
+        // Match by id_tm_kuliah.
+        let by_id = vec![
+            serde_json::json!({"id_tm_kuliah": 9122, "pertemuan_ke": 14, "jenis_hadir": "H"}),
+            serde_json::json!({"id_tm_kuliah": 9123, "pertemuan_ke": 15, "jenis_hadir": "H"}),
+        ];
+        assert_eq!(
+            recorded_attendance_in_meetings(&live, &by_id),
+            Some(Value::String("H".into()))
+        );
+        // Unrecorded current meeting stays None even if earlier meetings have jenis_hadir.
+        let open_meeting = vec![
+            serde_json::json!({"id_tm_kuliah": 9122, "pertemuan_ke": 14, "jenis_hadir": "H"}),
+            serde_json::json!({"id_tm_kuliah": 9123, "pertemuan_ke": 15, "jenis_hadir": null}),
+        ];
+        assert_eq!(recorded_attendance_in_meetings(&live, &open_meeting), None);
+        // Fallback match by pertemuan_ke when id is omitted.
+        let by_number = vec![
+            serde_json::json!({"pertemuan_ke": 14, "jenis_hadir": "H"}),
+            serde_json::json!({"pertemuan_ke": 15, "jenis_hadir": "I"}),
+        ];
+        assert_eq!(
+            recorded_attendance_in_meetings(&live, &by_number),
+            Some(Value::String("I".into()))
+        );
+        // Fallback match by status == sedang_berlangsung.
+        let live_no_no = live_class(LiveDashboard {
+            widget: serde_json::json!({
+                "id_tm_kuliah": 9123, "id_kelas": "77",
+                "status": "sedang_berlangsung", "hadir_mhs": null
+            }),
+        })
+        .unwrap();
+        let by_status = vec![
+            serde_json::json!({"status": "selesai", "jenis_hadir": "H"}),
+            serde_json::json!({"status": "sedang_berlangsung", "jenis_hadir": "H"}),
+        ];
+        assert_eq!(
+            recorded_attendance_in_meetings(&live_no_no, &by_status),
+            Some(Value::String("H".into()))
         );
     }
 
@@ -1016,6 +1285,22 @@ mod tests {
         assert_eq!(
             mia_message(r#"{"message":" Kode presensi salah "}"#).as_deref(),
             Some("Kode presensi salah")
+        );
+        assert_eq!(
+            mia_message(r#"{"message":"invalid_kode_akses"}"#).as_deref(),
+            Some("Wrong attendance code. Check the 6-digit code and try again.")
+        );
+        assert_eq!(
+            mia_message(r#"{"message":"kehadiran_mahasiswa_sudah_ditandai"}"#).as_deref(),
+            Some("You've already checked in to this class.")
+        );
+        assert_eq!(
+            mia_message(r#"{"message":"pertemuan_sudah_selesai"}"#).as_deref(),
+            Some("Check-in for this class is closed.")
+        );
+        assert_eq!(
+            mia_message(r#"{"message":"custom_presensi_error"}"#).as_deref(),
+            Some("Custom presensi error.")
         );
         assert_eq!(mia_message(r#"{"message":""}"#), None);
         assert_eq!(mia_message("<html>"), None);
