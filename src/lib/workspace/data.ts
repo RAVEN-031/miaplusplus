@@ -107,6 +107,9 @@ type MiaSlot = {
   jam_mulai: string | null;
   jam_selesai: string | null;
   kode_ruang: string | null;
+  keterangan?: string | null;
+  jenis?: string | null;
+  topik?: string | null;
 };
 
 export type MiaLecturer = {

@@ -216,11 +216,12 @@
     outline-offset: 2px;
   }
   .gantt {
-    --end-gap: 1.5rem;
+    --end-gap: 1.75rem;
     --label: 4.5rem;
     --lane-h: 2.625rem;
     --ms-h: 1.625rem;
-    min-width: calc(var(--label) + var(--hours) * 3.75rem);
+    isolation: isolate;
+    min-width: calc(var(--label) + var(--hours) * 3.25rem);
   }
   .gantt.compact {
     --label: 3.75rem;
@@ -251,6 +252,7 @@
   .head {
     position: sticky;
     top: 0;
+    z-index: 5;
     display: grid;
     grid-template-columns: var(--label) minmax(0, 1fr);
     height: 2rem;
@@ -261,7 +263,7 @@
   .corner {
     position: sticky;
     left: 0;
-    z-index: 3;
+    z-index: 6;
     display: grid;
     place-items: center;
     border-right: 1px solid var(--line);
@@ -304,7 +306,7 @@
   .day {
     position: sticky;
     left: 0;
-    z-index: 2;
+    z-index: 4;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -355,6 +357,7 @@
   }
   .bar {
     position: absolute;
+    z-index: 2;
     top: calc(var(--top) + var(--lane) * var(--lane-h));
     height: calc(var(--lane-h) - 0.25rem);
     display: grid;
@@ -372,9 +375,10 @@
       filter var(--dur-1) var(--ease-out),
       box-shadow var(--dur-1) var(--ease-out);
   }
-  .bar:hover {
+  .bar:hover,
+  .bar:focus-visible {
     box-shadow: var(--shadow-popover);
-    z-index: 1;
+    z-index: 3;
   }
   .bar-title,
   .bar-meta {
@@ -393,7 +397,7 @@
   }
   .milestone {
     position: absolute;
-    z-index: 2;
+    z-index: 3;
     top: var(--space-1);
     display: flex;
     align-items: center;
@@ -463,10 +467,10 @@
   .now::before {
     content: "";
     position: absolute;
-    top: -3px;
-    left: -3px;
-    width: 8px;
-    height: 8px;
+    top: 0;
+    left: -2px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background: var(--accent);
     animation: pulse-ring 1.6s var(--ease-out) 600ms 2;
@@ -490,5 +494,14 @@
   .finished .ms-label {
     text-decoration: line-through;
     text-decoration-color: color-mix(in oklch, currentColor 60%, transparent);
+  }
+  @media (max-width: 47.99rem) {
+    .gantt {
+      --label: 3.5rem;
+      min-width: calc(var(--label) + var(--hours) * 2.75rem);
+    }
+    .day {
+      padding: 0 var(--space-2);
+    }
   }
 </style>

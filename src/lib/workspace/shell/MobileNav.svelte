@@ -140,6 +140,28 @@
     color: var(--fg-muted);
     font-size: var(--text-2xs);
     font-weight: 500;
+    transition:
+      color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
+  }
+  .tabbar a::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--space-1) * -1);
+    left: 50%;
+    width: 1.5rem;
+    height: 2px;
+    border-radius: var(--radius-2xs);
+    background: var(--fg);
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0.4);
+    transition:
+      opacity var(--dur-2) var(--ease-out),
+      transform var(--dur-2) var(--ease-out);
+  }
+  .tabbar a[aria-current="page"]::before {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1);
   }
   .tab-icon {
     position: relative;
@@ -151,9 +173,13 @@
     position: absolute;
     top: -0.25rem;
     right: -0.625rem;
-    min-width: 0.875rem;
-    padding: 0.0625rem 0.1875rem;
+    min-width: 1rem;
+    height: 1rem;
+    padding: 0 0.25rem;
     font-size: var(--text-3xs);
+    box-shadow:
+      inset 0 0 0 1px var(--line),
+      0 0 0 2px var(--bg-sidebar);
   }
   /* Six labels share 320px: each clips rather than running into the next. */
   .tabbar span:not(.tab-icon):not(.count) {

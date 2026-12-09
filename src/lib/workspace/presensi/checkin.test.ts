@@ -6,6 +6,7 @@ import {
   cleanCode,
   isLiveEvent,
   openForCheckIn,
+  shouldPollLiveClass,
   startedAt,
   type LiveClass,
 } from "./checkin";
@@ -77,5 +78,62 @@ describe("check-in", () => {
         live({ kode_mk: null }),
       ),
     ).toBe(true);
+  });
+
+  it("stops polling once checked in, and resumes for a back-to-back class", () => {
+    const today = "2026-12-02";
+    const classA: AgendaEvent = {
+      id: "a",
+      kind: "class",
+      title: "Computer Networks",
+      course: "EF234302 class A",
+      date: today,
+      time: "09:00",
+      endTime: "10:50",
+      courseCode: "EF234302",
+      classLetter: "A",
+    };
+    const classB: AgendaEvent = {
+      id: "b",
+      kind: "class",
+      title: "Digital Forensic",
+      course: "EF234501 class T",
+      date: today,
+      time: "11:00",
+      endTime: "12:50",
+      courseCode: "EF234501",
+      classLetter: "T",
+    };
+    const events = [classA, classB];
+    const at = (hhmm: string) => Date.parse(`${today}T${hhmm}:00+07:00`);
+
+    // Outside class window.
+    expect(shouldPollLiveClass(events, today, at("08:40"), null)).toBe(false);
+    // Inside class A window before check-in.
+    expect(shouldPollLiveClass(events, today, at("09:05"), live())).toBe(true);
+    // Checked in to class A -> stop polling for the rest of class A.
+    const checkedInA = live({ hadir_mhs: "H" });
+    expect(shouldPollLiveClass(events, today, at("09:10"), checkedInA)).toBe(
+      false,
+    );
+    // 10 minutes before back-to-back class B -> resume polling even though live still shows class A.
+    expect(shouldPollLiveClass(events, today, at("10:50"), checkedInA)).toBe(
+      true,
+    );
+    // Checked in to class A, class B alone is now running -> must keep polling.
+    expect(shouldPollLiveClass(events, today, at("11:05"), checkedInA)).toBe(
+      true,
+    );
+    // Checked in to class B -> stop polling again.
+    const checkedInB = live({
+      kode_mk: "EF234501",
+      kelas: "T",
+      nama_mk: "Forensik Digital",
+      nama_mk_en: "Digital Forensic",
+      hadir_mhs: "H",
+    });
+    expect(shouldPollLiveClass(events, today, at("11:10"), checkedInB)).toBe(
+      false,
+    );
   });
 });

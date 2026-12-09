@@ -28,6 +28,7 @@
   import DueSoon from "$lib/workspace/today/DueSoon.svelte";
   import AttendanceWatch from "$lib/workspace/today/AttendanceWatch.svelte";
   import Announcements from "$lib/workspace/today/Announcements.svelte";
+  import ExamStrip from "$lib/workspace/schedule/ExamStrip.svelte";
   import {
     checkedIn,
     liveTitle,
@@ -326,7 +327,7 @@
         {/if}
         {#if ws.live && openForCheckIn(ws.live)}
           <div class="check-in">
-            <Icon name="user-check" size={20} />
+            <Icon name="user-check" size={18} />
             <p>
               <strong>{t("Check-in is open")}</strong>
               <span
@@ -397,6 +398,7 @@
           </div>
         {:else if todayItems.length}
           <Departures
+            flush
             events={todayItems}
             now={ws.now}
             next={nextToday}
@@ -409,6 +411,7 @@
         {:else if nextDay}
           <Departures
             dense
+            flush
             events={nextDayItems}
             now={ws.now}
             label={t("Classes and deadlines on {value1}", {
@@ -454,6 +457,7 @@
           {#if tomorrowItems.length}
             <Departures
               dense
+              flush
               events={tomorrowItems}
               now={ws.now}
               label={t("Classes and deadlines on {value1}", {
@@ -465,6 +469,17 @@
             <p class="quiet-line">{t("Nothing scheduled tomorrow.")}</p>
           {/if}
           {@render planLink()}
+        </section>
+      {/if}
+
+      {#if ws.soonExams.length}
+        <section class="block">
+          <ExamStrip
+            exams={ws.soonExams}
+            today={ws.today}
+            heading="Upcoming exams"
+            compact
+          />
         </section>
       {/if}
     </div>
@@ -578,6 +593,10 @@
     grid-area: rail;
     gap: var(--space-5);
   }
+  .rail > :global(.block + .block) {
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+  }
   .block-head .count {
     margin-inline-start: var(--space-1-5);
     font-weight: 400;
@@ -588,6 +607,7 @@
     justify-self: start;
     gap: var(--space-1);
     min-height: 1.5rem;
+    margin-inline-start: calc(var(--row-inset) * -1);
     padding: var(--space-1) var(--row-inset);
     border: 0;
     border-radius: var(--radius-xs);
@@ -596,17 +616,33 @@
     font-size: var(--text-xs);
     font-weight: 500;
     cursor: pointer;
+    transition:
+      color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
   }
   .plan-week:hover {
     color: var(--fg);
+    background: var(--hover);
+  }
+  @container (max-width: 61.99rem) {
+    .today .rail {
+      padding-top: var(--space-5);
+      border-top: 1px solid var(--line);
+    }
   }
   @container (min-width: 40rem) and (max-width: 61.99rem) {
     .today .rail {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-8);
     }
+    .today .rail > :global(.block + .block) {
+      padding-top: 0;
+      border-top: 0;
+    }
     .today .rail > :global(:last-child) {
       grid-column: 1 / -1;
+      padding-top: var(--space-5);
+      border-top: 1px solid var(--line);
     }
   }
   @container (min-width: 62rem) {
@@ -643,6 +679,7 @@
     background: transparent;
     color: var(--fg);
     text-align: start;
+    transition: background-color var(--dur-1) var(--ease-out);
   }
   div.lead {
     display: grid;
@@ -656,12 +693,15 @@
     gap: var(--space-1-5);
     min-width: 0;
   }
-  /* The tag sits on the title's first line when a long name wraps. */
+  /* The tag sits centered on the title's first line when a long name wraps. */
   .lead-title-row {
     display: flex;
-    align-items: baseline;
+    align-items: flex-start;
     gap: var(--space-2-5, 0.625rem);
     min-width: 0;
+  }
+  .lead-title-row :global(.tag) {
+    margin-top: 0.3125rem;
   }
   .lead h2,
   .lead-title {
@@ -705,11 +745,15 @@
     color: var(--fg);
   }
   .plate {
-    padding: 0 0.3125rem;
+    display: inline-flex;
+    align-items: center;
+    height: 1.25rem;
+    padding: 0 0.375rem;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-xs);
+    background: var(--surface);
     color: var(--fg);
-    font: 500 var(--text-xs) / 1.5 var(--font-mono);
+    font: 500 var(--text-xs) / 1 var(--font-mono);
   }
   /* Presensi is waiting for this class's code: the one action that
      cannot wait, set on the accent tint so it reads before the ribbon. */
@@ -717,7 +761,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    padding: var(--space-2-5) var(--space-3);
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-md);
     background: var(--accent-soft);
     color: var(--accent-ink);
@@ -785,6 +829,7 @@
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-weight: 500;
+    transition: color var(--dur-1) var(--ease-out);
   }
   .today :global(.more:hover),
   .past-link:hover {
@@ -796,14 +841,14 @@
     min-height: 1.5rem;
   }
   .past-link {
-    padding: var(--space-1) var(--row-inset);
+    padding: var(--space-1) 0;
   }
   .quiet-line {
     display: flex;
     align-items: center;
     gap: var(--space-1-5);
     margin: 0;
-    padding: var(--space-2) var(--row-inset);
+    padding: var(--space-2) 0;
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
@@ -829,6 +874,11 @@
     .countdown {
       order: -1;
       font-size: var(--text-lg);
+    }
+    .plan-week,
+    .today :global(.more),
+    .past-link {
+      min-height: 2.25rem;
     }
   }
 </style>

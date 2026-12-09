@@ -9,15 +9,18 @@ import { AuthSession } from "$lib/auth.svelte";
 import { locale } from "$lib/i18n/locale.svelte";
 import { registerCourses } from "$lib/components/course/courses.svelte";
 import { semesterClasses } from "./schedule/semester";
+import { collectExams, sampleExams, upcomingExams } from "./schedule/exams";
 import { skemRequiredFor } from "./record/record";
 import { DashboardSource } from "./source.svelte";
 import { CourseNames, sampleEnglishNames } from "./classroom/course-names";
 import { courseOf, endTimestamp } from "./format";
 import { notifications } from "./notify/notifications.svelte";
+import { tray } from "./tray.svelte";
 import { checkInNotices, dueNotices } from "./notify/notify";
 import {
   isLiveEvent,
   openForCheckIn,
+  shouldPollLiveClass,
   type CheckInMode,
   type LiveClass,
 } from "./presensi/checkin";
@@ -228,6 +231,9 @@ export class Workspace {
   #classroomRevision = 0;
   #wantAnnouncements = false;
   #wantMaterials = false;
+  #snapshotUser: string | null = null;
+  #snapshotTimer: ReturnType<typeof setTimeout> | null = null;
+  #snapshotLastSaved = 0;
 
   mounted = $state(false);
   now = $state(Date.now());
@@ -432,9 +438,19 @@ export class Workspace {
     }),
   );
 
+  /** Poll Presensi only around class time, stopping once checked in for it. */
+  pollLiveClass = $derived(
+    shouldPollLiveClass(
+      this.calendarEvents,
+      this.today,
+      this.now,
+      this.liveClass.data,
+    ),
+  );
+
   /** Presensi's live class; sample data uses the class running now. */
   live = $derived.by((): LiveClass | null => {
-    if (!this.demo) return this.liveClass.data;
+    if (!this.demo) return this.aroundClass ? this.liveClass.data : null;
     const running = this.calendarEvents.find(
       (event) =>
         event.kind === "class" &&
@@ -504,6 +520,23 @@ export class Workspace {
     await this.liveClass.load();
     void this.loadAttendance();
   }
+  /** Upcoming UTS/UAS exams and special dated sessions from MIA, Presensi & Classroom. */
+  exams = $derived.by(() => {
+    if (this.demo) return sampleExams(this.today);
+    return upcomingExams(
+      collectExams({
+        courses: this.timetable.data ?? [],
+        attendance: this.attendance.data,
+        deadlines: this.deadlines,
+        language: locale.language,
+      }),
+      this.today,
+    );
+  });
+
+  /** Exams coming up in the next 14 days, surfaced on Today. */
+  soonExams = $derived(upcomingExams(this.exams, this.today, 14));
+
   upcomingDeadlines = $derived(
     this.deadlines.filter((event) => eventTimestamp(event) >= this.now),
   );
@@ -627,12 +660,39 @@ export class Workspace {
     $effect(() => {
       if (!this.signedIn) {
         untrack(() => {
+          this.#snapshotUser = null;
+          if (this.#snapshotTimer) {
+            clearTimeout(this.#snapshotTimer);
+            this.#snapshotTimer = null;
+          }
           this.#clearSources();
           this.sheetOpen = false;
           this.selected = null;
           if (this.auth.native) this.commandOpen = false;
         });
       }
+    });
+
+    // Hydrate from the keychain-encrypted local snapshot for instant launch,
+    // then refresh live in the background once services connect.
+    $effect(() => {
+      const user = this.auth.status.username;
+      if (!this.auth.native || this.demo || !this.signedIn || !user) return;
+      if (this.#snapshotUser === user) return;
+      this.#snapshotUser = user;
+      untrack(() => void this.#hydrateSnapshot(user));
+    });
+
+    // Save a debounced encrypted snapshot whenever fresh live data arrives.
+    $effect(() => {
+      if (!this.auth.native || this.demo || !this.signedIn) return;
+      let latestLive = 0;
+      for (const source of this.#sources) {
+        if (!source.cached && source.updatedAt && source.updatedAt > latestLive)
+          latestLive = source.updatedAt;
+      }
+      if (latestLive <= this.#snapshotLastSaved) return;
+      untrack(() => this.#scheduleSnapshotSave(latestLive));
     });
 
     // Start the agenda reads before page effects ask for supporting data.
@@ -670,7 +730,10 @@ export class Workspace {
       if (!this.auth.native || this.demo || !this.signedIn) return;
       if (!notifyLoaded) {
         notifyLoaded = true;
-        untrack(() => notifications.load());
+        untrack(() => {
+          notifications.load();
+          tray.load();
+        });
       }
       const { enabled, classes, deadlines } = notifications.prefs;
       if (!enabled) return;
@@ -698,13 +761,13 @@ export class Workspace {
     });
 
     // Ask Presensi which class is open only from 10 minutes before a class
-    // until 10 minutes after it, once a minute and when the window returns.
+    // until 10 minutes after it, stopping once checked in for that class.
     $effect(() => {
       if (
         this.demo ||
         !this.signedIn ||
         this.miaState !== "connected" ||
-        !this.aroundClass
+        !this.pollLiveClass
       )
         return;
       const refresh = () => void this.liveClass.load();
@@ -731,6 +794,63 @@ export class Workspace {
 
   get signedIn() {
     return this.auth.status.state === "signed_in";
+  }
+
+  #snapshotMap() {
+    return {
+      timetable: this.timetable,
+      academicProgress: this.academicProgress,
+      week: this.week,
+      record: this.record,
+      attendance: this.attendance,
+      skem: this.skem,
+      classroom: this.classroom,
+      classroomSubmissions: this.classroomSubmissions,
+      classroomFinished: this.classroomFinished,
+      announcements: this.announcements,
+      materials: this.materials,
+      classroomCourses: this.classroomCourses,
+    } as const;
+  }
+
+  async #hydrateSnapshot(user: string) {
+    try {
+      const snapshot = await invoke<{
+        savedAt: number;
+        data: Record<string, unknown>;
+      } | null>("snapshot_load");
+      if (
+        !snapshot?.data ||
+        typeof snapshot.data !== "object" ||
+        !this.signedIn ||
+        this.auth.status.username !== user
+      )
+        return;
+      const map = this.#snapshotMap();
+      for (const [key, source] of Object.entries(map)) {
+        const value = snapshot.data[key];
+        if (value !== undefined && value !== null) {
+          (source as DashboardSource<unknown>).hydrate(value, snapshot.savedAt);
+        }
+      }
+    } catch {
+      // Snapshot is purely an optimization; live fetches still run.
+    }
+  }
+
+  #scheduleSnapshotSave(latestLive: number) {
+    if (this.#snapshotTimer) clearTimeout(this.#snapshotTimer);
+    this.#snapshotTimer = setTimeout(() => {
+      this.#snapshotTimer = null;
+      if (!this.signedIn || this.demo || !this.auth.native) return;
+      const data: Record<string, unknown> = {};
+      for (const [key, source] of Object.entries(this.#snapshotMap())) {
+        if (source.data !== null) data[key] = source.data;
+      }
+      if (!Object.keys(data).length) return;
+      this.#snapshotLastSaved = latestLive;
+      void invoke("snapshot_save", { data }).catch(() => {});
+    }, 1500);
   }
 
   #clearSources() {

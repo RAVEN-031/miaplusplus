@@ -183,7 +183,12 @@
   }
 
   function openMaterial(course: CourseMaterials, material: Material) {
-    if (material.url) {
+    if (material.kind === "page" && material.url) {
+      run(
+        () =>
+          void goto(`/materials/read?course=${course.id}&id=${material.id}`),
+      );
+    } else if (material.url) {
       run(() => ws.openExternal(null, material.url));
     } else {
       run(() => void goto(`/materials?course=${course.id}`));
@@ -229,7 +234,15 @@
               "Search classes, deadlines, materials, pages and actions…",
             )}
           />
-          <Kbd keys={["Esc"]} />
+          <span class="kbd-hint"><Kbd keys={["Esc"]} /></span>
+          <button
+            type="button"
+            class="close-btn"
+            aria-label={t("Close")}
+            onclick={() => (ws.commandOpen = false)}
+          >
+            <Icon name="x" size={16} />
+          </button>
         </div>
         <Command.List class="results">
           <Command.Viewport>
@@ -341,13 +354,17 @@
                       class="item"
                       onSelect={() => run(() => void goto(section.href))}
                     >
-                      <Icon name={section.icon} size={16} />
+                      <span class="lead-slot" aria-hidden="true"
+                        ><Icon name={section.icon} size={16} /></span
+                      >
                       <span class="main"
                         ><span class="title">{t(section.label)}</span><span
                           class="meta">{t(section.description)}</span
                         ></span
                       >
-                      <Kbd keys={["G", section.key]} />
+                      <span class="kbd-hint"
+                        ><Kbd keys={["G", section.key]} /></span
+                      >
                     </Command.Item>
                   {/each}
                 </Command.GroupItems>
@@ -365,11 +382,15 @@
                       class="item"
                       onSelect={() => run(action.run)}
                     >
-                      <Icon name={action.icon} size={16} />
+                      <span class="lead-slot" aria-hidden="true"
+                        ><Icon name={action.icon} size={16} /></span
+                      >
                       <span class="main"
                         ><span class="title">{action.label}</span></span
                       >
-                      {#if action.keys}<Kbd keys={action.keys} />{/if}
+                      {#if action.keys}<span class="kbd-hint"
+                          ><Kbd keys={action.keys} /></span
+                        >{/if}
                     </Command.Item>
                   {/each}
                 </Command.GroupItems>
@@ -386,9 +407,9 @@
           </Command.Viewport>
         </Command.List>
       </Command.Root>
-      <footer class="foot">
-        <span><Kbd keys={["↑", "↓"]} /> {t("Move")}</span>
-        <span><Kbd keys={["Enter"]} /> {t("Open")}</span>
+      <footer class="foot" class:demo-only={ws.demo}>
+        <span class="foot-key"><Kbd keys={["↑", "↓"]} /> {t("Move")}</span>
+        <span class="foot-key"><Kbd keys={["Enter"]} /> {t("Open")}</span>
         {#if ws.demo}<span class="sample">{t("Sample data")}</span>{/if}
       </footer>
     </Dialog.Content>
@@ -443,13 +464,21 @@
     color: var(--fg);
     cursor: pointer;
   }
-  :global(.command .item > .icon) {
+  :global(.command .item > .icon),
+  .lead-slot {
     color: var(--fg-muted);
+  }
+  .lead-slot {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 1.875rem;
   }
   :global(.command .item[data-selected]) {
     background: var(--hover);
   }
-  :global(.command .item[data-selected] > .icon) {
+  :global(.command .item[data-selected] > .icon),
+  :global(.command .item[data-selected]) .lead-slot {
     color: var(--fg);
   }
   .main {
@@ -496,5 +525,41 @@
   }
   .sample {
     margin-inline-start: auto;
+  }
+  .kbd-hint {
+    display: inline-flex;
+    flex: none;
+  }
+  .close-btn {
+    display: none;
+    place-items: center;
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin-inline-end: calc(var(--space-2) * -1);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--fg-muted);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-1) var(--ease-out),
+      color var(--dur-1) var(--ease-out);
+  }
+  .close-btn:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+  @media (max-width: 47.99rem) {
+    .kbd-hint,
+    .foot .foot-key {
+      display: none;
+    }
+    .close-btn {
+      display: inline-grid;
+    }
+    .foot:not(.demo-only) {
+      display: none;
+    }
   }
 </style>

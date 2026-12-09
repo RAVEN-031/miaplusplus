@@ -1,6 +1,8 @@
 mod auth;
 mod location;
 #[cfg(desktop)]
+mod tray;
+#[cfg(desktop)]
 mod updates;
 #[cfg(desktop)]
 use tauri::Manager;
@@ -23,7 +25,14 @@ pub fn run() {
     }));
     #[cfg(desktop)]
     let builder = {
-        let builder = builder.manage(updates::UpdateState::default());
+        let builder = builder
+            .manage(tray::TrayState::default())
+            .manage(updates::UpdateState::default())
+            .setup(|app| {
+                tray::setup(app)?;
+                Ok(())
+            })
+            .on_window_event(tray::handle_window_event);
         if updates::configured(context.config()) {
             builder.plugin(tauri_plugin_updater::Builder::new().build())
         } else {
@@ -60,6 +69,8 @@ pub fn run() {
             auth::classroom_get_finished,
             auth::classroom_get_announcements,
             auth::classroom_get_materials,
+            auth::classroom_get_material_page,
+            auth::classroom_download_material,
             auth::classroom_get_courses,
             auth::mia_get_schedule,
             auth::mia_get_progress,
@@ -69,6 +80,10 @@ pub fn run() {
             auth::mia_check_in,
             auth::mia_get_record,
             auth::skem_get_progress,
+            auth::snapshot_load,
+            auth::snapshot_save,
+            #[cfg(desktop)]
+            tray::desktop_set_minimize_to_tray,
             #[cfg(desktop)]
             updates::desktop_update_supported,
             #[cfg(desktop)]

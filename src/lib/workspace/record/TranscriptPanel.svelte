@@ -141,7 +141,7 @@
             <table>
               <thead>
                 <tr>
-                  <th scope="col">{t("Code")}</th>
+                  <th scope="col" class="code-col">{t("Code")}</th>
                   <th scope="col">{t("Course")}</th>
                   <th scope="col" class="n">SKS</th>
                   <th scope="col" class="n">{t("Grade")}</th>
@@ -150,8 +150,11 @@
               <tbody>
                 {#each group.courses as course (course.code)}
                   <tr>
-                    <td class="plate-cell">{course.code}</td>
-                    <th scope="row">{course.name}</th>
+                    <td class="plate-cell code-col">{course.code}</td>
+                    <th scope="row">
+                      <span class="course-title">{course.name}</span>
+                      <span class="course-code-sub">{course.code}</span>
+                    </th>
                     <td class="n num">{course.sks}</td>
                     <td class="n"><span class="plate">{course.letter}</span></td
                     >
@@ -208,7 +211,7 @@
   .letters {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
+    gap: var(--space-2) var(--space-3);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -216,16 +219,20 @@
   .letters li {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-1-5);
     font-size: var(--text-sm);
   }
   .plate {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-width: 1.75rem;
+    height: 1.25rem;
     padding: 0 0.3125rem;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-xs);
-    font: 500 var(--text-xs) / 1.5 var(--font-mono);
+    background: var(--surface);
+    font: 500 var(--text-xs) / 1 var(--font-mono);
     text-align: center;
   }
   .semesters {
@@ -242,8 +249,9 @@
     grid-template-columns: minmax(0, 1fr) auto auto auto;
     align-items: center;
     gap: var(--space-4);
-    width: 100%;
-    padding: var(--space-2) var(--space-1);
+    width: calc(100% + var(--space-4));
+    margin-inline: calc(var(--space-2) * -1);
+    padding: var(--space-2);
     border: 0;
     border-radius: var(--radius-sm);
     background: none;
@@ -252,6 +260,7 @@
     font-size: var(--text-sm);
     text-align: start;
     cursor: pointer;
+    transition: background-color var(--dur-1) var(--ease-out);
   }
   .semester:hover {
     background: var(--hover);
@@ -280,14 +289,28 @@
   }
   th,
   td {
-    padding: var(--space-1) var(--space-2);
+    padding: var(--space-1-5) var(--space-2);
     border-bottom: 1px solid var(--line);
     font-weight: 400;
     text-align: start;
   }
+  th:first-child,
+  td:first-child {
+    padding-inline-start: 0;
+  }
+  th:last-child,
+  td:last-child {
+    padding-inline-end: 0;
+  }
   thead th {
     color: var(--fg-muted);
     font-weight: 500;
+  }
+  tbody tr {
+    transition: background-color var(--dur-1) var(--ease-out);
+  }
+  tbody tr:hover {
+    background: var(--hover);
   }
   .n {
     text-align: end;
@@ -295,5 +318,25 @@
   .plate-cell {
     font: 500 var(--text-xs) / 1.5 var(--font-mono);
     white-space: nowrap;
+  }
+  .course-title {
+    display: block;
+  }
+  .course-code-sub {
+    display: none;
+    color: var(--fg-muted);
+    font: 500 var(--text-2xs) / 1.4 var(--font-mono);
+  }
+  @media (max-width: 34rem) {
+    .code-col {
+      display: none;
+    }
+    th:nth-child(2),
+    td:nth-child(2) {
+      padding-inline-start: 0;
+    }
+    .course-code-sub {
+      display: block;
+    }
   }
 </style>

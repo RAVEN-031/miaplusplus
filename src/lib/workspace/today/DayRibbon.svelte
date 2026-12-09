@@ -165,7 +165,7 @@
   .ribbon {
     --track: 2.25rem;
     position: relative;
-    padding: 0 var(--space-3);
+    padding: 0;
   }
   .hours {
     position: relative;
@@ -191,6 +191,7 @@
     /* One lane is 36px; overlapping classes add a 24px lane each. */
     --track-h: max(var(--track), calc(var(--lanes, 1) * 1.5rem + 0.5rem));
     position: relative;
+    isolation: isolate;
     height: var(--track-h);
     border-radius: var(--radius-sm);
     background: var(--surface-2);
@@ -215,6 +216,7 @@
   }
   .segment {
     position: absolute;
+    z-index: 1;
     top: calc(0.25rem + (100% - 0.5rem) * var(--lane, 0) / var(--of, 1));
     height: calc((100% - 0.5rem) / var(--of, 1) - 2px);
     display: flex;
@@ -250,6 +252,7 @@
   }
   .flag {
     position: absolute;
+    z-index: 2;
     top: -0.375rem;
     display: grid;
     place-items: center;
@@ -284,6 +287,7 @@
   }
   .now {
     position: absolute;
+    z-index: 3;
     top: -0.25rem;
     bottom: -0.25rem;
     width: 2px;

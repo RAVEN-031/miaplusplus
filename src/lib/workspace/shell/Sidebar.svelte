@@ -132,6 +132,7 @@
   .sidebar {
     position: sticky;
     top: 0;
+    z-index: 25;
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
@@ -254,9 +255,13 @@
     position: absolute;
     top: 0.0625rem;
     right: 0.0625rem;
-    min-width: 0.875rem;
-    padding: 0.0625rem 0.1875rem;
+    min-width: 0.9375rem;
+    height: 0.9375rem;
+    padding: 0 0.1875rem;
     font-size: var(--text-3xs);
+    box-shadow:
+      inset 0 0 0 1px var(--line),
+      0 0 0 2px var(--bg-sidebar);
   }
   .foot {
     display: grid;

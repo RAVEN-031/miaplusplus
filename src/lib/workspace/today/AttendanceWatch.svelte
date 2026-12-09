@@ -115,8 +115,7 @@
   }
   .quiet,
   .summary {
-    margin: 0 0 var(--space-2);
-    padding-inline: var(--row-inset);
+    margin: 0 0 var(--space-1);
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
@@ -133,8 +132,10 @@
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
     gap: var(--space-2);
+    width: calc(100% + var(--row-inset) * 2);
+    margin-inline: calc(var(--row-inset) * -1);
     padding: var(--space-1-5) var(--row-inset);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     color: var(--fg);
     font-size: var(--text-sm);
     text-decoration: none;

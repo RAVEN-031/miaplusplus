@@ -191,6 +191,7 @@
   .grid {
     --gutter: 3.5rem;
     --hour-h: 3.25rem;
+    isolation: isolate;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     background: var(--surface);
@@ -335,9 +336,14 @@
   }
   .slot {
     position: absolute;
+    z-index: 2;
     left: calc(2px + (100% - 4px) * var(--lane) / var(--lanes));
     width: calc((100% - 4px) / var(--lanes));
     padding: 1px;
+  }
+  .slot:has(.block:hover),
+  .slot:has(.block:focus-visible) {
+    z-index: 3;
   }
   .block {
     display: flex;
@@ -356,14 +362,17 @@
   }
   .block:hover {
     box-shadow: var(--shadow-popover);
-    position: relative;
-    z-index: 2;
   }
   .block-time {
+    flex-shrink: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--text-2xs);
     font-weight: 500;
   }
   .block-title {
+    flex-shrink: 0;
     overflow: hidden;
     display: -webkit-box;
     -webkit-line-clamp: 3;
@@ -384,7 +393,11 @@
     line-clamp: 1;
   }
   .block-room {
+    flex-shrink: 0;
     margin-top: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font: 500 var(--text-2xs) / 1.2 var(--font-mono);
   }
   .single .block {
@@ -400,7 +413,7 @@
     height: 2px;
     translate: 0 -1px;
     background: var(--accent);
-    z-index: 3;
+    z-index: 1;
     pointer-events: none;
   }
   .now::before {
@@ -421,20 +434,35 @@
   }
   @media (max-width: 47.99rem) {
     .grid {
-      --gutter: 2.75rem;
-      --hour-h: 3rem;
+      --gutter: 3rem;
+      --hour-h: 3.25rem;
     }
     .grid:not(.single) .head,
     .grid:not(.single) .due-strip,
     .grid:not(.single) .body {
-      min-width: calc(var(--gutter) + var(--days) * 4.75rem);
+      min-width: calc(var(--gutter) + var(--days) * 7.5rem);
     }
-    .grid:not(.single) .block-room,
-    .grid:not(.single) .block-time {
-      display: none;
+    .grid:not(.single) .gutter-head,
+    .grid:not(.single) .gutter {
+      position: sticky;
+      left: 0;
+      z-index: 4;
+      border-right: 1px solid var(--line);
     }
-    .grid:not(.single) .due-title {
-      display: none;
+    .grid:not(.single) .head .gutter-head {
+      background: var(--surface-2);
+    }
+    .grid:not(.single) .due-strip .gutter-head,
+    .grid:not(.single) .gutter {
+      background: var(--surface);
+    }
+    .grid:not(.single) .due-strip .gutter-head {
+      align-self: stretch;
+      align-content: start;
+    }
+    .grid:not(.single) .block-title {
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
     }
     .grid:not(.single) .day-head {
       flex-direction: column;

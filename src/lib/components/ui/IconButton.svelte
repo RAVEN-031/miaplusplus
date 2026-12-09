@@ -68,7 +68,11 @@
     color: var(--fg-muted);
     transition:
       background-color var(--dur-1) var(--ease-out),
-      color var(--dur-1) var(--ease-out);
+      color var(--dur-1) var(--ease-out),
+      transform var(--dur-1) var(--ease-out);
+  }
+  .icon-btn:active:not(:disabled) {
+    transform: scale(calc(1 - 0.04 * var(--move)));
   }
   .icon-btn:hover:not(:disabled),
   .icon-btn[data-state="open"],

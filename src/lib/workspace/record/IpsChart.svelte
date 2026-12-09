@@ -232,7 +232,11 @@
             <text
               class="value num"
               x={x(index)}
-              y={below(index) ? y(point.ips) + 17 : y(point.ips) - 10}
+              y={below(index)
+                ? y(point.ips) + 17
+                : point.ips >= domain.max - 0.15
+                  ? Math.min(y(point.ips) - 10, y(domain.max) - 6)
+                  : y(point.ips) - 10}
               text-anchor="middle">{point.ips.toFixed(2)}</text
             >
           {/if}
@@ -452,7 +456,7 @@
     font-weight: 600;
     paint-order: stroke;
     stroke: var(--chart-ring, var(--surface));
-    stroke-width: 3px;
+    stroke-width: 4px;
     stroke-linejoin: round;
   }
   .hits button {

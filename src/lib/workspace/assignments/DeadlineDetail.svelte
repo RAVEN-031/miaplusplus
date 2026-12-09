@@ -98,7 +98,8 @@
       <div>
         <dt><Icon name="check-circle" size={16} />{t("Your submission")}</dt>
         <dd>
-          {#if badge}<Badge tone={badge.tone} dot>{t(badge.label)}</Badge
+          {#if badge}<Badge tone={badge.tone} size="sm" dot
+              >{t(badge.label)}</Badge
             >{:else if ws.checkingSubmissions}<span class="sub"
               >{t("Checking Classroom…")}</span
             >{:else}<span class="sub">{t("Not reported by Classroom")}</span
@@ -154,11 +155,11 @@
               <span class="item-title"
                 >{formatDay(item.date, { weekday: "long" })}</span
               >
-              <span class="item-when num"
-                >{item.time}{item.endTime
-                  ? `–${item.endTime}`
-                  : ""}{item.location ? ` · ${item.location}` : ""}</span
-              >
+              <span class="item-when num">
+                <span>{item.time}{item.endTime ? `–${item.endTime}` : ""}</span>
+                {#if item.location}<span class="plate">{item.location}</span
+                  >{/if}
+              </span>
             </button>
           </li>
         {/each}
@@ -205,7 +206,8 @@
   }
   dl > div {
     display: grid;
-    grid-template-columns: 6rem minmax(0, 1fr);
+    grid-template-columns: 7.75rem minmax(0, 1fr);
+    align-items: start;
     gap: var(--space-3);
     padding: var(--space-2-5) 0;
     border-bottom: 1px solid var(--line);
@@ -213,13 +215,18 @@
   }
   dt {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--space-2);
-    height: 1.25rem;
+    min-height: 1.25rem;
     color: var(--fg-muted);
+  }
+  dt > :global(.icon) {
+    flex: none;
+    margin-top: 0.1875rem;
   }
   dd {
     display: grid;
+    justify-items: start;
     gap: var(--space-0-5);
     margin: 0;
   }
@@ -258,6 +265,7 @@
     color: var(--fg);
     font-size: var(--text-sm);
     text-align: start;
+    transition: background-color var(--dur-1) var(--ease-out);
   }
   li button:hover {
     background: var(--hover);
@@ -268,8 +276,22 @@
     white-space: nowrap;
   }
   .item-when {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1-5);
     flex: none;
     color: var(--fg-muted);
     font-size: var(--text-xs);
+  }
+  .plate {
+    display: inline-flex;
+    align-items: center;
+    height: 1.125rem;
+    padding: 0 0.3125rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-xs);
+    background: var(--surface);
+    color: var(--fg);
+    font: 500 var(--text-2xs) / 1 var(--font-mono);
   }
 </style>

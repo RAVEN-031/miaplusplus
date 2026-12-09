@@ -11,6 +11,7 @@
   import { formatDay } from "$lib/workspace/display-format.svelte";
   import { isTyping } from "$lib/workspace/keys";
   import AgendaList from "$lib/workspace/schedule/AgendaList.svelte";
+  import ExamStrip from "$lib/workspace/schedule/ExamStrip.svelte";
   import MonthGrid from "$lib/workspace/schedule/MonthGrid.svelte";
   import {
     intervalName,
@@ -161,6 +162,7 @@
   {#snippet toolbar()}
     <div class="nav" role="group" aria-label={t("Period")}>
       <IconButton
+        class="nav-step"
         icon="caret-left"
         label={t("Previous {value1}", { value1: t(intervalName(prefs.view)) })}
         keys={["J"]}
@@ -173,6 +175,7 @@
         onclick={goToday}>{t("Today")}</Button
       >
       <IconButton
+        class="nav-step"
         icon="caret-right"
         label={t("Next {value1}", { value1: t(intervalName(prefs.view)) })}
         keys={["K"]}
@@ -316,6 +319,15 @@
       </div>
     {/key}
   {/if}
+  {#if ws.exams.length}
+    <div class="exam-section">
+      <ExamStrip
+        exams={ws.exams}
+        today={ws.today}
+        heading="Exams & special sessions"
+      />
+    </div>
+  {/if}
 </div>
 
 {#snippet nothing()}
@@ -340,13 +352,21 @@
     align-items: center;
     gap: var(--space-1);
   }
+  .nav :global(.nav-step) {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
   .filters {
     gap: var(--space-1-5);
-    padding-inline-start: var(--space-2);
+    margin-inline-start: var(--space-1);
+    padding-inline-start: var(--space-3);
     border-inline-start: 1px solid var(--line);
   }
   .views {
     margin-inline-start: auto;
+  }
+  .exam-section {
+    margin-top: var(--space-2);
   }
   /* Moving between periods slides the calendar the way you went. */
   .view {
@@ -393,6 +413,7 @@
     }
     .filters {
       margin-inline-start: auto;
+      padding-inline-start: 0;
       border: 0;
     }
   }

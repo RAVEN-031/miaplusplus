@@ -2345,6 +2345,7 @@ dependencies = [
  "keyring",
  "libc",
  "reqwest 0.12.28",
+ "ring",
  "scraper",
  "semver",
  "serde",

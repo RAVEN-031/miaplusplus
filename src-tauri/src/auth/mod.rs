@@ -1,10 +1,11 @@
 //! ITS sign-in and connection state.
 mod apps;
 mod logout;
+mod snapshot;
 mod storage;
 
 use self::apps::{App, AppStatus, Connection, ConnectionState};
-use self::apps::{classroom, mia, student_connect};
+use self::apps::{classroom, material_io, mia, student_connect};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -781,6 +782,50 @@ pub async fn mia_get_schedule(
 }
 
 #[tauri::command]
+pub async fn classroom_get_material_page(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    url: String,
+) -> AuthResult<material_io::MaterialPageContent> {
+    app_request(
+        &app,
+        &window,
+        App::Classroom,
+        |connection, context| async move { connection.classroom_material_page(&url, &context).await },
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn classroom_download_material(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    url: String,
+    suggested_name: Option<String>,
+) -> AuthResult<material_io::DownloadedMaterial> {
+    let download_dir = app
+        .path()
+        .download_dir()
+        .map_err(|_| "Could not locate your Downloads folder.".to_string())?;
+    app_request(
+        &app,
+        &window,
+        App::Classroom,
+        |connection, context| async move {
+            connection
+                .classroom_download_material(
+                    &url,
+                    suggested_name.as_deref(),
+                    &download_dir,
+                    &context,
+                )
+                .await
+        },
+    )
+    .await
+}
+
+#[tauri::command]
 pub async fn mia_get_progress(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
@@ -1034,7 +1079,12 @@ async fn reset(app: tauri::AppHandle, forget: bool) -> AuthResult<Status> {
         inner.cancel_work();
         inner.session = None;
         // Serialize deletion with login commits so reset cannot erase a newer session.
-        let cleared = if forget { storage::clear() } else { Ok(()) };
+        let cleared = if forget {
+            snapshot::clear(&app);
+            storage::clear()
+        } else {
+            Ok(())
+        };
         let next = match &cleared {
             Ok(()) => Status::new(Phase::SignedOut),
             Err(error) => Status::error(error.clone()),
@@ -1118,6 +1168,7 @@ pub async fn auth_logout(
             }
             let next = logout_status(previous, result, storage::clear);
             if next.state == Phase::SignedOut {
+                snapshot::clear(&app);
                 inner.session = None;
             }
             let next = inner.finish(id, next).unwrap();
@@ -1126,6 +1177,49 @@ pub async fn auth_logout(
         });
     });
     Ok(status)
+}
+
+#[tauri::command]
+pub async fn snapshot_load(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> AuthResult<Option<snapshot::SnapshotEnvelope>> {
+    authorize(&window)?;
+    let username = {
+        let inner = auth(&app);
+        match inner.status.as_ref() {
+            Some(status) if status.state == Phase::SignedIn => status.username.clone(),
+            _ => None,
+        }
+    };
+    let Some(username) = username else {
+        return Ok(None);
+    };
+    tauri::async_runtime::spawn_blocking(move || snapshot::load(&app, &username))
+        .await
+        .map_err(|_| "Could not load snapshot.".into())
+}
+
+#[tauri::command]
+pub async fn snapshot_save(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    data: serde_json::Value,
+) -> AuthResult<()> {
+    authorize(&window)?;
+    let username = {
+        let inner = auth(&app);
+        match inner.status.as_ref() {
+            Some(status) if status.state == Phase::SignedIn => status.username.clone(),
+            _ => None,
+        }
+    };
+    let Some(username) = username else {
+        return Ok(());
+    };
+    tauri::async_runtime::spawn_blocking(move || snapshot::save(&app, &username, data))
+        .await
+        .map_err(|_| "Could not save snapshot.".to_string())?
 }
 
 #[cfg(test)]

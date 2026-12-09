@@ -141,7 +141,9 @@
             {#if thisSemester}<span class="of"
                 >+ {thisSemester} {t("this semester")}</span
               >{/if}
-            {#if target}<span class="of">{t("of")} {target}</span>{/if}
+            {#if target}{#if thisSemester}<span class="sep" aria-hidden="true"
+                  >·</span
+                >{/if}<span class="of">{t("of")} {target}</span>{/if}
             {#if record.earned != null && target}
               {@const after = record.earned + thisSemester}
               {@const left = Math.max(0, target - after)}
@@ -389,7 +391,7 @@
                         <td class="r num">{item.credits ?? "—"}</td>
                         <td class="r num">{item.ip?.toFixed(2) ?? "—"}</td>
                         <td>
-                          <Badge tone={tone(item)} dot
+                          <Badge tone={tone(item)} size="sm" dot
                             >{upcoming(item)
                               ? t("Upcoming")
                               : skemStatuses[item.status]}</Badge
@@ -504,7 +506,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--space-1-5) var(--space-1);
+    gap: var(--space-1-5) var(--space-1-5);
     margin: 0;
   }
   .bar,
@@ -522,6 +524,10 @@
   }
   .of {
     color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  .sep {
+    color: var(--fg-faint);
     font-size: var(--text-xs);
   }
   .note-line {
@@ -577,6 +583,7 @@
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-weight: 500;
+    transition: color var(--dur-1) var(--ease-out);
   }
   .ext:hover {
     color: var(--fg);
@@ -662,6 +669,7 @@
   }
   /* At 320px the four columns may not fit: the table scrolls, not the page. */
   .table-scroll {
+    margin-inline: calc(var(--space-2) * -1);
     overflow-x: auto;
   }
   table {
@@ -692,8 +700,20 @@
   .r {
     text-align: end;
   }
+  tbody tr {
+    transition: background-color var(--dur-1) var(--ease-out);
+  }
+  tbody tr:hover {
+    background: var(--hover);
+  }
   tr.current {
     background: var(--surface-2);
+  }
+  tr.current > :first-child {
+    border-radius: var(--radius-xs) 0 0 var(--radius-xs);
+  }
+  tr.current > :last-child {
+    border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
   }
   .now {
     margin-inline-start: var(--space-1-5);

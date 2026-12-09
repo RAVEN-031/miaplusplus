@@ -237,12 +237,14 @@
     >
   {/snippet}
   {#snippet toolbar()}
-    <Segmented
-      bind:value={filter}
-      options={filters}
-      label={t("Show")}
-      variant="tabs"
-    />
+    <div class="status-tabs">
+      <Segmented
+        bind:value={filter}
+        options={filters}
+        label={t("Show")}
+        variant="tabs"
+      />
+    </div>
     {#if kinds.length > 1}
       <!-- Wide: every type at a glance. Narrow: one menu on the tabs row. -->
       <div class="types">
@@ -443,13 +445,20 @@
                           <CourseTag name={courseOf(item)} size="sm" />
                           <span class="cname">{item.course}</span>
                           {#if item.activity && item.activity !== "assign"}<span
-                              class="kind"
-                              >{t(activityLabels[item.activity])}</span
+                              class="meta-bit"
+                              ><span class="sep" aria-hidden="true">·</span
+                              ><span class="kind"
+                                >{t(activityLabels[item.activity])}</span
+                              ></span
                             >{/if}
-                          {#if item.undated && !item.dateless}<span class="kind"
-                              >{t("End of week (no date)")}</span
+                          {#if item.undated && !item.dateless}<span
+                              class="meta-bit"
+                              ><span class="sep" aria-hidden="true">·</span
+                              ><span class="kind"
+                                >{t("End of week (no date)")}</span
+                              ></span
                             >{/if}
-                          {#if badge}<Badge tone={badge.tone} dot
+                          {#if badge}<Badge tone={badge.tone} size="sm" dot
                               >{t(badge.label)}</Badge
                             >{/if}
                         </span>
@@ -514,13 +523,23 @@
 </div>
 
 <style>
+  .status-tabs {
+    align-self: flex-end;
+    margin-bottom: calc(var(--space-2) * -1);
+  }
+  .status-tabs :global(.tabs) {
+    border-bottom: 0;
+  }
   .search {
+    flex: 0 1 18rem;
+    min-width: 11rem;
     width: min(18rem, 100%);
     margin-inline-start: auto;
   }
   /* A hairline sets the type filter apart from the tabs, as in Schedule. */
   .types {
-    padding-inline-start: var(--space-2);
+    margin-inline-start: var(--space-2);
+    padding-inline-start: var(--space-3);
     border-inline-start: 1px solid var(--line);
   }
   :global(.type-menu) {
@@ -664,9 +683,18 @@
     color: var(--fg-muted);
     font-size: var(--text-xs);
   }
+  .meta-bit {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1-5);
+    flex: none;
+  }
   .kind {
     flex: none;
     color: var(--fg-muted);
+  }
+  .sep {
+    color: var(--fg-faint);
   }
   .cname {
     min-width: min(8rem, 100%);
@@ -706,8 +734,11 @@
     translate: 0 -50%;
     border-radius: var(--radius-sm);
     color: var(--fg-muted);
-    opacity: 0;
-    transition: opacity var(--dur-1) var(--ease-out);
+    opacity: 0.35;
+    transition:
+      opacity var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out),
+      color var(--dur-1) var(--ease-out);
   }
   li:hover .open,
   .open:focus-visible {
@@ -737,19 +768,34 @@
     }
   }
   @media (max-width: 40rem) {
-    :global(.schedule-link) {
+    :global(.btn.schedule-link) {
       display: none;
     }
   }
-  @media (max-width: 47.99rem) {
-    .search {
-      width: 100%;
-    }
+  @media (max-width: 64rem) {
     .types {
       display: none;
     }
     :global(.type-menu) {
       display: inline-flex;
+      margin-inline-start: 0;
+    }
+  }
+  @media (max-width: 47.99rem) {
+    .status-tabs {
+      align-self: auto;
+      margin-bottom: 0;
+    }
+    .status-tabs :global(.tabs) {
+      border-bottom: 1px solid var(--line);
+    }
+    .search {
+      flex: 1 1 100%;
+      width: 100%;
+    }
+    :global(.type-menu) {
+      margin-inline-start: auto;
+      min-height: 2.25rem;
     }
     /* Course, type note and status wrap instead of running off the row. */
     .course {

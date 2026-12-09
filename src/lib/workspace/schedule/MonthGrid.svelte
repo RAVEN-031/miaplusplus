@@ -124,7 +124,7 @@
     gap: var(--space-1);
     min-width: 0;
     min-height: 7rem;
-    padding: var(--space-1);
+    padding: var(--space-1-5);
   }
   .cell + .cell {
     border-left: 1px solid var(--line);
@@ -206,8 +206,15 @@
   }
   @media (max-width: 47.99rem) {
     .cell {
+      position: relative;
       align-items: center;
+      justify-content: center;
       min-height: 3.5rem;
+    }
+    .date::after {
+      content: "";
+      position: absolute;
+      inset: 0;
     }
     .items {
       display: none;
@@ -215,6 +222,7 @@
     .dots {
       display: flex;
       gap: 2px;
+      pointer-events: none;
     }
     .mini {
       width: 0.3125rem;

@@ -234,6 +234,12 @@ struct MiaSlot {
     jam_mulai: Option<String>,
     jam_selesai: Option<String>,
     kode_ruang: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    keterangan: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    jenis: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    topik: Option<String>,
 }
 
 #[derive(Deserialize)]

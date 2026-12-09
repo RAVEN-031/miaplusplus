@@ -784,6 +784,23 @@ export const indonesian = {
   "Show {count} met requirement": "Tampilkan {count} syarat yang terpenuhi",
   "Show {count} met requirements": "Tampilkan {count} syarat yang terpenuhi",
   "{met} of {total} met": "{met} dari {total} terpenuhi",
+  "Keep running in tray": "Tetap berjalan di baki sistem",
+  "Could not read page": "Tidak dapat membaca halaman",
+  "This page has no readable text. Open it in Classroom to view it.":
+    "Halaman ini tidak memiliki teks yang dapat dibaca. Buka di Classroom untuk melihatnya.",
+  "Saved {file}": "{file} tersimpan",
+  "Saved to Downloads.": "Tersimpan di folder Unduhan.",
+  "Show in folder": "Tampilkan di folder",
+  "Upcoming exams": "Ujian mendatang",
+  "Exams & special sessions": "Ujian & jadwal khusus",
+  Exam: "Ujian",
+  "Special session": "Jadwal khusus",
+  "In {count} days": "Dalam {count} hari",
+  "This material is not in your current Classroom list.":
+    "Materi ini tidak ada di daftar Classroom Anda saat ini.",
+  "Back to Materials": "Kembali ke Materi",
+  "Other pages in this course": "Halaman lain di mata kuliah ini",
+  Previous: "Sebelumnya",
 } as const;
 
 export type Message = keyof typeof indonesian;

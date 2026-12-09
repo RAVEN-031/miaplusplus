@@ -1,5 +1,6 @@
 //! Async SSO clients with in-memory app cookies.
 pub(super) mod classroom;
+pub(super) mod material_io;
 pub(super) mod mia;
 pub(super) mod student_connect;
 use super::{AuthResult, Session};

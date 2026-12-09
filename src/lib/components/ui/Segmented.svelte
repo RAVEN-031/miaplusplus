@@ -39,6 +39,7 @@
     if (!button || !track) return;
     const trackRect = track.getBoundingClientRect();
     const buttonRect = button.getBoundingClientRect();
+    if (buttonRect.width === 0) return;
     indicator = {
       x: buttonRect.left - trackRect.left,
       width: buttonRect.width,
@@ -48,14 +49,15 @@
 
   $effect(() => {
     void value;
-    void options.length;
+    void options
+      .map((option) => `${option.value}:${option.label}:${option.count ?? ""}`)
+      .join("|");
     measure();
-    if (!animated) {
-      const id = requestAnimationFrame(() => {
-        animated = true;
-      });
-      return () => cancelAnimationFrame(id);
-    }
+    const id = requestAnimationFrame(() => {
+      measure();
+      animated = true;
+    });
+    return () => cancelAnimationFrame(id);
   });
 
   $effect(() => {
@@ -197,7 +199,7 @@
     border-radius: var(--radius-sm);
   }
   .pill.sm button {
-    height: 1.5rem;
+    height: 1.375rem;
     padding-inline: var(--space-2);
     font-size: var(--text-xs);
   }
@@ -206,14 +208,20 @@
     padding: 0;
   }
   .count {
+    display: inline-grid;
+    place-items: center;
     min-width: 1.125rem;
-    padding: 0.125rem 0.3125rem;
+    height: 1.125rem;
+    padding: 0 0.3125rem;
     border-radius: var(--radius-xs);
     background: var(--hover);
     color: var(--fg-muted);
     font-size: var(--text-2xs);
+    line-height: 1;
   }
   .pill .count {
+    height: auto;
+    min-width: 0;
     background: transparent;
     padding: 0;
   }

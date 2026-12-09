@@ -1,5 +1,6 @@
 import { courseKey } from "../../components/course/key";
-import type { AgendaEvent } from "../data";
+import { eventTimestamp, type AgendaEvent } from "../data";
+import { endTimestamp } from "../format";
 import { classTitle, localizedName } from "../classroom/course-names";
 import { translate, type Language, type Message } from "../../i18n/messages";
 
@@ -93,4 +94,31 @@ export function isLiveEvent(event: AgendaEvent, live: LiveClass): boolean {
       (name) => courseKey(name ?? "") === key,
     )
   );
+}
+
+const classPollMargin = 10 * 60_000;
+
+/**
+ * Whether MIA++ should poll `/api/presensi/dashboard` for an open check-in:
+ * only while a scheduled class is within 10 minutes of running, and not once
+ * the student has already checked in to every class in that window.
+ */
+export function shouldPollLiveClass(
+  events: AgendaEvent[],
+  today: string,
+  now: number,
+  live: LiveClass | null | undefined,
+): boolean {
+  const active = events.filter(
+    (event) =>
+      event.kind === "class" &&
+      event.date === today &&
+      eventTimestamp(event) - classPollMargin <= now &&
+      now <= endTimestamp(event) + classPollMargin,
+  );
+  if (!active.length) return false;
+  if (checkedIn(live) && active.every((event) => isLiveEvent(event, live!))) {
+    return false;
+  }
+  return true;
 }

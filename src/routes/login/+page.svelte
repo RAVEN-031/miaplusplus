@@ -299,7 +299,7 @@
   }
   .sources {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--space-2-5, 0.625rem);
     margin: var(--space-2) 0 0;
     padding: var(--space-4) 0 0;
     border-top: 1px solid var(--line);
@@ -317,6 +317,7 @@
     color: var(--fg);
   }
   .sources strong {
+    margin-inline-end: 0.125rem;
     color: var(--fg);
     font-weight: 500;
   }
@@ -402,9 +403,11 @@
     text-decoration: underline;
     text-decoration-color: var(--line-strong, var(--line));
     text-underline-offset: 0.15em;
+    transition: text-decoration-color var(--dur-1) var(--ease-out);
   }
   .credit a:hover {
     color: var(--fg);
+    text-decoration-color: currentColor;
   }
   @media (max-width: 63.99rem) {
     .login {

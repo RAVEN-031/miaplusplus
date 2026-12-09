@@ -28,6 +28,7 @@
     label,
     onselect,
     dense = false,
+    flush = false,
   }: {
     events: AgendaEvent[];
     now: number;
@@ -36,7 +37,20 @@
     label: string;
     onselect: (event: AgendaEvent) => void;
     dense?: boolean;
+    /** Outward hover/highlight bleed so text aligns flush with section headings. */
+    flush?: boolean;
   } = $props();
+
+  /** Highlight only one focal row: while a class is on now, don't also tint "next". */
+  const hasNow = $derived(
+    events.some(
+      (event) =>
+        event.kind === "class" &&
+        eventTimestamp(event) <= now &&
+        endTimestamp(event) >= now,
+    ),
+  );
+  const focalNext = $derived(hasNow ? undefined : next);
 
   function statusText(event: AgendaEvent, state: Standing) {
     const start = eventTimestamp(event);
@@ -68,7 +82,7 @@
   }
 </script>
 
-<ol class="board" class:dense aria-label={label}>
+<ol class="board" class:dense class:flush aria-label={label}>
   {#if !dense}
     <li class="columns" aria-hidden="true">
       <span>{t("Time")}</span><span>{t("Course")}</span><span>{t("Room")}</span
@@ -76,7 +90,7 @@
     </li>
   {/if}
   {#each events as event, index (event.id)}
-    {@const state = standing(event, now, next)}
+    {@const state = standing(event, now, focalNext)}
     {@const deadline = event.kind === "deadline"}
     <li class="enter" style:--i={index}>
       <button
@@ -98,12 +112,13 @@
           <span class="names">
             <span class="title">{event.title}</span>
             <span class="sub"
-              >{deadline
-                ? t("Deadline · {value1}", { value1: event.course })
-                : event.course && event.course !== event.title
-                  ? event.course
-                  : duration(event.time, event.endTime) ||
-                    t("Class")}{#if event.location}<span class="sub-room"
+              ><span class="sub-text"
+                >{deadline
+                  ? t("Deadline · {value1}", { value1: event.course })
+                  : event.course && event.course !== event.title
+                    ? event.course
+                    : duration(event.time, event.endTime) || t("Class")}</span
+              >{#if event.location}<span class="sub-room"
                   ><span class="plate small">{event.location}</span></span
                 >{/if}</span
             >
@@ -154,6 +169,22 @@
   }
   .dense {
     --cols: 3.25rem minmax(0, 1fr) auto;
+  }
+  .flush {
+    margin-inline: calc(var(--row-inset) * -1);
+    width: calc(100% + var(--row-inset) * 2);
+  }
+  .flush .row {
+    border-radius: var(--radius-md);
+  }
+  /* Keep overlapping live classes cleanly joined with a rounded outer frame. */
+  .flush li:has(.now) + li .now {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  .flush li:has(.now):has(+ li .now) .now {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
   }
   .columns {
     display: grid;
@@ -235,10 +266,11 @@
     min-width: 0;
   }
   .title,
-  .sub {
+  .sub-text {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    min-width: 0;
   }
   .title {
     font-size: var(--text-base);
@@ -248,18 +280,24 @@
     font-size: var(--text-sm);
   }
   .sub {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1-5);
+    min-width: 0;
     color: var(--fg-muted);
     font-size: var(--text-xs);
   }
   .plate {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
     max-width: 100%;
+    min-height: 1.25rem;
     overflow: hidden;
     padding: 0.125rem 0.375rem;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-xs);
     background: var(--surface);
-    font: 500 var(--text-xs) / 1.3 var(--font-mono);
+    font: 500 var(--text-xs) / 1.2 var(--font-mono);
     text-overflow: ellipsis;
     white-space: nowrap;
     vertical-align: middle;
@@ -271,15 +309,17 @@
     overflow-wrap: anywhere;
   }
   .sub-room {
-    margin-inline-start: var(--space-1-5);
+    flex: none;
   }
   .board:not(.dense) .sub-room {
     display: none;
   }
   .plate.small {
+    min-height: 1.125rem;
+    height: 1.125rem;
     padding: 0 0.3125rem;
     font-size: var(--text-2xs);
-    line-height: 1.45;
+    line-height: 1;
   }
   .muted {
     color: var(--fg-muted);
